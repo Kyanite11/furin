@@ -211,15 +211,24 @@ void main() {
   float light = 1.0 - smoothstep(0.15, 0.9, d);
   d *= 1.0 + light * (0.55 * (cloud - 0.5) + 0.35 * (tooth - 0.5)) - 0.35 * fib * smoothstep(0.0, 0.5, d);
   d = min(d, 1.65);
-  vec3 ratio = clamp(uInk / max(uPaperCol, vec3(1e-3)), vec3(1e-3), vec3(20.0));
-  vec3 col = paper * pow(ratio, vec3(d));
+  vec3 col;
+  if (uDark > 0.5) {
+    // light pigment on dark paper behaves like opacity, not absorption
+    col = mix(paper, uInk * (0.9 + 0.1 * cloud) * (0.93 + 0.07 * tooth), (1.0 - exp(-1.25 * d)) / (1.0 - exp(-1.25 * 1.65)));
+  } else {
+    vec3 ratio = clamp(uInk / max(uPaperCol, vec3(1e-3)), vec3(1e-3), vec3(1.0));
+    col = paper * pow(ratio, vec3(d));
+  }
   // diluted ink has a hue of its own
   float thin = smoothstep(0.02, 0.25, d) * (1.0 - smoothstep(0.35, 1.1, d));
   col *= mix(vec3(1.0), uThin, thin);
   // accent pigment (seal red / blossoms), granulating a little in the tooth
   float a = s.a * (0.8 + 0.4 * tooth);
-  vec3 aratio = clamp(uAccent / max(uPaperCol, vec3(1e-3)), vec3(1e-3), vec3(20.0));
-  col *= pow(aratio, vec3(clamp(a, 0.0, 1.1)));
+  if (uDark > 0.5) col = mix(col, uAccent, 1.0 - exp(-2.0 * clamp(a, 0.0, 1.1)));
+  else {
+    vec3 aratio = clamp(uAccent / max(uPaperCol, vec3(1e-3)), vec3(1e-3), vec3(1.0));
+    col *= pow(aratio, vec3(clamp(a, 0.0, 1.1)));
+  }
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -229,7 +238,7 @@ const palettes: Palette[] = [
   { id: 'shu', name: 'Shu', colors: ['#efe6d5', '#24201d', '#b5462a', '#9a7c5c'] },
   { id: 'indigo', name: 'Indigo', colors: ['#e6e3da', '#1b2944', '#6b7f99', '#5c6f8f'] },
   { id: 'moss', name: 'Moss', colors: ['#e3e0cf', '#283126', '#8a6a3a', '#6d7a5e'] },
-  { id: 'night', name: 'Night', colors: ['#191816', '#e6dcc8', '#b08d57', '#a89a82'], dark: true },
+  { id: 'night', name: 'Night', colors: ['#1e1c19', '#e8dfcc', '#d0a868', '#a89a82'], dark: true },
 ];
 
 interface Placed { box: [number, number, number, number]; w: number }

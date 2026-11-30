@@ -323,7 +323,11 @@ export class Stage {
       this.next = null;
       this.mixT = 0;
     }
-    if (!this.readyFired) { this.readyFired = true; this.onReady?.(); }
+    if (!this.readyFired) {
+      this.readyFired = true;
+      if (import.meta.env.DEV) console.info(`[furin] first frame at ${Math.round(performance.now())} ms`);
+      this.onReady?.();
+    }
     if (curFrame) this.onFrame?.(curFrame);
   };
 
