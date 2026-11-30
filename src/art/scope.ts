@@ -69,7 +69,9 @@ class Scope extends FlowArt {
     pts.length = 0;
     const R = 0.44 * this.scale;
     const g = 0.42 / this.rms;
-    for (let i = 0; i < WAVE_N - tau; i += 2) {
+    // only the newest stretch of the wave: one clear figure, not a tangle
+    const span = Math.min(WAVE_N - tau, 560);
+    for (let i = WAVE_N - tau - span; i < WAVE_N - tau; i += 2) {
       let rx = (s[i] - mean) * g, ry = (s[i + tau] - mean) * g;
       const tx = rx * ca - ry * sa; ry = rx * sa + ry * ca; rx = tx;
       // a soft limit: loud transients fold into a bright rim instead of
@@ -79,7 +81,7 @@ class Scope extends FlowArt {
       pts.push(cx + rx * lim * R, cy + ry * lim * R, hw, 0.6);
     }
     const c1 = this.col(1), c2 = this.col(2);
-    this.line(pts, c1, c2, 0.5, 5, 0.8);
+    this.line(pts, c1, c2, 0.55, 4, 0.8);
   }
   protected exposure() { return 1; }
 }
@@ -93,7 +95,7 @@ export const scope: ArtworkDef = {
   roles: ['Background', 'Line', 'Line end'],
   tint: 1,
   controls: [
-    { id: 'trail', label: 'Trail', hint: 'How long the phosphor glows', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'trail', label: 'Trail', hint: 'How long the phosphor glows', min: 0, max: 1, step: 0.01, default: 0.3 },
     { id: 'delay', label: 'Detail', hint: 'How much of the high end shows in the figure', min: 0, max: 1, step: 0.01, default: 0.4 },
     { id: 'weight', label: 'Line weight', hint: 'Thickness of the beam', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],

@@ -343,7 +343,7 @@ export const watercolor: ArtworkDef = {
   controls: [
     { id: 'water', label: 'Water', hint: 'How wet the paper is and how far colour runs', min: 0.4, max: 1.6, step: 0.01, default: 1 },
     { id: 'granulation', label: 'Granulation', hint: 'How much pigment settles into the paper grain', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'size', label: 'Wash size', hint: 'Size of each wash', min: 0.5, max: 1.6, step: 0.01, default: 1 },
+    { id: 'size', label: 'Brush size', hint: 'How broad the brush is', min: 1, max: 2.8, step: 0.01, default: 1.9 },
   ],
   finish: { grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
   ambientFps: 30,

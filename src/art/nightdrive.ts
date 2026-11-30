@@ -76,10 +76,12 @@ void main() {
     for (int i = 0; i < ${MAXL} + uZero_; i++) {
       float lz = uLamp[i];
       if (lz <= 0.0) continue;
+      float fa = smoothstep(12.0, 8.5, lz);
       for (int s = 0; s < 2; s++) {
         float sx = s == 0 ? -0.85 : 0.85;
-        vec2 dd = vec2(wx - sx * 0.66, (z - lz) * 0.35);
-        col += uLight * 0.7 * exp(-dot(dd, dd) * 8.0) * exp(-lz * 0.08);
+        // a pool of light of fixed size on the road under each lamp
+        vec2 dd = vec2((wx - sx * 0.62) * 5.0, (z - lz) * 2.2);
+        col += uLight * 0.14 * fa * exp(-dot(dd, dd)) * exp(-lz * 0.06);
       }
     }
     // the city's glow reflected on the wet road
@@ -91,6 +93,7 @@ void main() {
   for (int i = 0; i < ${MAXL} + uZero_; i++) {
     float lz = uLamp[i];
     if (lz <= 0.0) continue;
+    float fa = smoothstep(12.0, 8.5, lz);
     for (int s = 0; s < 2; s++) {
       float sx = s == 0 ? -0.85 : 0.85;
       // a ground point (X, z) projects to (cx + X / z, hz - 0.09 / z)
@@ -99,13 +102,13 @@ void main() {
       float topY = baseY + 0.36 / lz;
       float w = 0.006 / lz + 0.0006;
       float pole = step(abs(p.x - px), w) * step(baseY, p.y) * step(p.y, topY);
-      col = mix(col, uCity * 0.6, pole * 0.9);
+      col = mix(col, uCity * 0.6, pole * 0.9 * fa);
       vec2 lp = vec2(cx + sx * 0.66 / lz, topY);
       // the arm reaching over the road
       float arm = step(min(px, lp.x), p.x) * step(p.x, max(px, lp.x)) * step(abs(p.y - topY), w * 0.7);
-      col = mix(col, uCity * 0.6, arm * 0.9);
+      col = mix(col, uCity * 0.6, arm * 0.9 * fa);
       float r = length(p - lp);
-      col += uLight * (smoothstep(0.006 / lz + 0.002, 0.0, r) * 1.2 + exp(-r * lz * 18.0) * 0.18);
+      col += uLight * fa * (smoothstep(0.006 / lz + 0.002, 0.0, r) * 0.55 + exp(-r * lz * 18.0) * 0.07);
     }
   }
   fragColor = vec4(col, 1.0);
@@ -146,7 +149,7 @@ class NightDrive implements ArtworkInstance {
     for (let i = 0; i < MAXL; i++) {
       if (this.lamps[i] <= 0) continue;
       this.lamps[i] -= f.dt * speed * 0.6;
-      if (this.lamps[i] < 0.35) this.lamps[i] = 0;
+      if (this.lamps[i] < 0.08) this.lamps[i] = 0;  // gone past the camera, well off screen
     }
     const c = this.pal.colors.map(lin);
     this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uScroll', this.scroll / 0.09 * 0.6)

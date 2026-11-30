@@ -31,6 +31,8 @@ if (import.meta.env.DEV) {
     sheet.width = tw * cols; sheet.height = th * Math.ceil(n / cols);
     const g = sheet.getContext('2d')!;
     let i = 0, next = performance.now();
+    // never hang: if frames stop coming (e.g. a shader failed), give up after 20 s
+    setTimeout(() => { if (i < n) { app.stage.devCapture = null; done(); } }, 20000);
     app.stage.devCapture = (c) => {
       const now = performance.now();
       if (now < next) return;
