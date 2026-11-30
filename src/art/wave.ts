@@ -28,7 +28,14 @@ class Wave extends FlowArt {
     super(ctx, 'wave', palettes[0]);
     for (let i = 0; i < LINES; i++) this.hist.push(new Float32Array(SPEC_N));
   }
-  protected warp(): Warp { return { zoom: 1, rot: 0, dx: 0, dy: 0, flow: 0, flowScale: 1, keep: 0 }; }
+  protected warp(f: Frame): Warp {
+    // Trails: the past streams outward from the centre line and lingers as haze
+    const tr = f.params.trails ?? 0;
+    const p = this.persp;
+    return { zoom: 1 + 0.35 * tr, rot: 0, dx: 0, dy: 0, flow: 0.01 * tr, flowScale: 3, keep: tr > 0.01 ? 0.004 + 0.12 * tr * tr : 0, soften: 0.25 * tr,
+      cx: this.aspect / 2, cy: 0.5 - 0.1 * p };
+  }
+  private persp = 0;
   private shape(spec: Float32Array, u: number) {
     // bass in the middle of the line, treble toward both ends; Catmull-Rom between bars
     const m = Math.abs(u - 0.5) * 2;
@@ -51,6 +58,12 @@ class Wave extends FlowArt {
     const frac = this.acc / step;
     const A = this.aspect, margin = A * 0.08;
     const amp = (0.16 + 0.22 * (f.params.height ?? 0.5)) * lively;
+    const glow = f.params.glow ?? 0.3;
+    // with trails each frame only adds a little, so the haze settles instead of burning out
+    const tr = f.params.trails ?? 0;
+    const trailK = tr > 0.01 ? Math.min(1, (1 - Math.pow(0.004 + 0.12 * tr * tr, Math.max(f.dt, 1e-4))) * 3.5) : 1;
+    // Perspective: lay the stack down like a landscape, the far lines higher and narrower
+    this.persp = f.params.persp ?? 0;
     const gap = 0.42 / LINES;
     const c1 = this.col(1), c2 = this.col(2);
     for (let side = -1; side <= 1; side += 2) {
@@ -72,7 +85,19 @@ class Wave extends FlowArt {
         }
         const fade = j === 0 ? 1 : Math.pow(1 - d, 1.1) * (1 - Math.max(0, d - 0.8) * 5);
         const c = c1.map((x, i) => x + (c2[i] - x) * Math.min(1, d * 1.4));
-        this.line(pts, c, c, Math.max(0, fade) * (j === 0 ? 1.1 : 0.8), j === 0 ? 4 : 0, 0);
+        if (this.persp > 0.001) {
+          // tilt the plane: lines above the centre recede, those below come toward you
+          const pp = this.persp;
+          for (let i = 0; i < pts.length; i += 4) {
+            const dy = pts[i + 1] - 0.5;
+            // only the upper half recedes; the lower half is a mirror lying in front, kept gentle
+            const z = 1 + pp * 1.6 * Math.max(-0.2, dy * 2.2);
+            pts[i] = A / 2 + (pts[i] - A / 2) / z;
+            pts[i + 1] = 0.5 - 0.1 * pp + dy / z * (1 - 0.25 * pp);
+            pts[i + 2] /= Math.max(0.6, z);
+          }
+        }
+        this.line(pts, c, c, Math.max(0, fade) * (j === 0 ? 1.1 : 0.8) * trailK, j === 0 ? 4 + 10 * glow : 8 * glow, 0);
       }
     }
   }
@@ -89,8 +114,18 @@ export const wave: ArtworkDef = {
   controls: [
     { id: 'speed', label: 'Speed', hint: 'How fast the moments drift outward', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'height', label: 'Height', hint: 'How far the lines swing', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'glow', label: 'Glow', hint: 'A soft halo around every line', min: 0, max: 1, step: 0.01, default: 0.3 },
+    { id: 'trails', label: 'Trails', hint: 'Lines leave glowing trails that stream outward, like Tunnel', min: 0, max: 1, step: 0.01, default: 0 },
+    { id: 'persp', label: 'Perspective', hint: 'Lay the lines down like a landscape seen from above', min: 0, max: 1, step: 0.01, default: 0, group: 'camera' },
   ],
   finish: { grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.004, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Wave(ctx),
+  variants: [
+    { name: 'Print', params: { glow: 0.1, trails: 0, persp: 0 }, palette: 'outer' },
+    { name: 'Haze', params: { glow: 0.8, trails: 0.55, persp: 0 }, palette: 'cyan' },
+    { name: 'Landscape', params: { glow: 0.35, trails: 0, persp: 0.85, height: 0.7 }, palette: 'gold' },
+    { name: 'Afterglow', params: { glow: 0.6, trails: 0.85, persp: 0.3, speed: 0.7 }, palette: 'outer' },
+    { name: 'Cream', params: { glow: 0.2, trails: 0.2, persp: 0.5 }, palette: 'cream' },
+  ],
 };
