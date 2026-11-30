@@ -1,0 +1,388 @@
+// The stage owns the main canvas: one WebGL2 context, the current artwork (and
+// the one being crossfaded or hover-previewed), the shared finish, the render
+// loop and adaptive quality. GRAPHICS-PERFORMANCE-STANDARDS.md applies.
+
+import { createContext, Program, Target, type GL, type GLCaps } from '../gl/core';
+import { Finisher } from './finish';
+import { Conductor } from '../audio/conductor';
+import type { AudioEngine } from '../audio/engine';
+import type { ArtworkDef, ArtworkInstance, Frame, Palette, Shared } from '../art/types';
+import { hex } from '../art/types';
+import { clamp } from '../lib/rng';
+
+export interface ArtSettings {
+  palette: string;
+  custom?: string[];          // custom palette colours
+  params: Record<string, number>;
+  shared: Shared;
+}
+
+export const DEFAULT_SHARED: Shared = { sensitivity: 0.5, lively: 0.5, speed: 1, detail: 0.5 };
+
+interface Slot {
+  def: ArtworkDef;
+  inst: ArtworkInstance;
+  progs: Program[];
+  out: Target | null;
+  time: number;
+  ready: boolean;
+  palCur: number[][];   // displayed palette (interpolated), sRGB 0..1
+}
+
+const SCALES = [1, 0.85, 0.72, 0.6, 0.5, 0.42];
+
+export class Stage {
+  canvas: HTMLCanvasElement;
+  gl!: GL;
+  caps!: GLCaps;
+  private finisher!: Finisher;
+  private allProgs: Program[] = [];
+  private cur: Slot | null = null;
+  private next: Slot | null = null;     // incoming (commit crossfade)
+  private hover: Slot | null = null;    // gallery hover preview
+  private mixT = 0;                     // crossfade position toward `next` or `hover`
+  private raf = 0;
+  private last = 0;
+  private running = false;
+  private lostTimer = 0;
+  conductor = new Conductor();
+  ambient = false;
+  reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private scaleIdx: number;
+  private intervals: number[] = [];
+  private evalTimer = 0;
+  private lastDown = -1e9;
+  private goodTime = 0;
+  private clock = 0;
+  private lastDrawn = 0;
+  private fadeIn = 1; // 1 = black, fades to 0 once ready
+  baseTier: number;
+  private paletteOverride: string[] | null = null;
+  private pxPerCss = 1;
+  /** Called on every rendered frame (UI meter, logo sway). */
+  onFrame: ((f: Frame) => void) | null = null;
+  onReady: (() => void) | null = null;
+  onFail: ((msg: string) => void) | null = null;
+  private readyFired = false;
+
+  constructor(private host: HTMLElement, private audio: AudioEngine, private settingsFor: (id: string) => ArtSettings) {
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    this.baseTier = mobile ? 1 : 2;
+    this.scaleIdx = mobile ? 2 : 0;
+    this.canvas = this.makeCanvas();
+    host.appendChild(this.canvas);
+    if (!this.initGL()) return;
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => (this.reducedMotion = e.matches));
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.start()));
+    window.addEventListener('pagehide', () => this.stop());
+    window.addEventListener('pageshow', () => { if (this.gl?.isContextLost()) this.recover(); else this.start(); });
+  }
+
+  private makeCanvas() {
+    const c = document.createElement('canvas');
+    c.className = 'stage';
+    c.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.stop();
+      clearTimeout(this.lostTimer);
+      // evicted contexts often never come back: swap in a fresh canvas
+      this.lostTimer = window.setTimeout(() => this.recover(), 1000);
+    });
+    c.addEventListener('webglcontextrestored', () => { clearTimeout(this.lostTimer); this.recover(); });
+    return c;
+  }
+
+  private initGL() {
+    const r = createContext(this.canvas);
+    if (!r) { this.onFail?.('webgl'); return false; }
+    this.gl = r.gl;
+    this.caps = r.caps;
+    this.allProgs = [];
+    this.finisher = new Finisher(this.gl, this.caps.floatRT, (n, s) => this.program(n, s, this.allProgs));
+    return true;
+  }
+
+  private recover() {
+    const ids = { cur: this.cur?.def, next: this.next?.def };
+    this.cur = this.next = this.hover = null;
+    const fresh = this.makeCanvas();
+    this.canvas.replaceWith(fresh);
+    this.canvas = fresh;
+    this.readyFired = false;
+    if (!this.initGL()) return;
+    if (ids.next || ids.cur) this.setArtwork((ids.next || ids.cur)!, true);
+    this.start();
+  }
+
+  private program(name: string, src: string, list: Program[]) {
+    const p = new Program(this.gl, name, src);
+    list.push(p);
+    return p;
+  }
+
+  get tier() {
+    const s = this.settingsFor(this.cur?.def.id ?? '').shared ?? DEFAULT_SHARED;
+    const drop = this.scaleIdx >= 3 ? 1 : 0;
+    return clamp(Math.round(this.baseTier + (s.detail - 0.5) * 2.2) - drop, 0, 3);
+  }
+
+  private createSlot(def: ArtworkDef): Slot {
+    const progs: Program[] = [];
+    const inst = def.create({
+      gl: this.gl, caps: this.caps, tier: this.tier, preview: false, seed: Math.random(),
+      program: (n, s) => this.program(n, s, progs),
+    });
+    const st = this.settingsFor(def.id);
+    const pal = this.resolvePalette(def, st);
+    inst.setPalette?.(pal);
+    return { def, inst, progs, out: null, time: 0, ready: false, palCur: pal.colors.map(hex) };
+  }
+
+  private disposeSlot(s: Slot | null) {
+    if (!s) return;
+    s.inst.dispose();
+    s.out?.dispose();
+    for (const p of s.progs) p.dispose();
+  }
+
+  resolvePalette(def: ArtworkDef, st: ArtSettings): Palette {
+    if (st.palette === 'custom' && st.custom?.length) return { id: 'custom', name: 'Custom', colors: st.custom, dark: lumHex(st.custom[0]) < 0.3 };
+    return def.palettes.find((p) => p.id === st.palette) ?? def.palettes[0];
+  }
+
+  /** Switch artwork with a crossfade (or a cut). */
+  setArtwork(def: ArtworkDef, cut = false) {
+    if (this.hover && this.hover.def.id === def.id) {
+      // committing a hover preview: it is already running
+      this.disposeSlot(this.next);
+      this.next = this.hover;
+      this.hover = null;
+    } else {
+      this.disposeSlot(this.hover);
+      this.hover = null;
+      if (this.cur?.def.id === def.id && !this.next) return;
+      this.disposeSlot(this.next);
+      this.next = this.createSlot(def);
+    }
+    if (cut || !this.cur) {
+      this.disposeSlot(this.cur);
+      this.cur = this.next;
+      this.next = null;
+      this.mixT = 0;
+    }
+  }
+
+  /** Gallery hover: preview another artwork on the main canvas; null restores. */
+  preview(def: ArtworkDef | null) {
+    if (!def || def.id === this.cur?.def.id) {
+      if (this.hover) this.hoverRelease = true;
+      return;
+    }
+    this.hoverRelease = false;
+    if (this.hover?.def.id === def.id) return;
+    this.disposeSlot(this.hover);
+    this.hover = this.createSlot(def);
+    if (!this.next) this.mixT = 0;
+  }
+  private hoverRelease = false;
+
+  /** Live palette preview (Tune swatch hover). */
+  previewPalette(colors: string[] | null) { this.paletteOverride = colors; }
+
+  get current() { return this.cur?.def ?? null; }
+  get ready() { return !!this.cur?.ready; }
+
+  start() {
+    if (this.running || !this.gl || this.gl.isContextLost()) return;
+    this.running = true;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+  }
+
+  private pollSlot(s: Slot | null) {
+    if (!s || s.ready) return;
+    let all = true;
+    for (const p of s.progs) if (!p.poll(this.caps)) all = false;
+    if (!all) return;
+    if (s.progs.some((p) => p.failed)) { this.onFail?.(`artwork:${s.def.id}`); return; }
+    s.ready = true;
+  }
+
+  private resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = this.host.clientWidth || window.innerWidth, ch = this.host.clientHeight || window.innerHeight;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    const maxPx = mobile ? 1.6e6 : 3.0e6;
+    let s = dpr * SCALES[this.scaleIdx];
+    if (cw * ch * s * s > maxPx) s = Math.sqrt(maxPx / (cw * ch));
+    const w = Math.max(2, Math.round(cw * s)), h = Math.max(2, Math.round(ch * s));
+    this.pxPerCss = s;
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.finisher.resize(w, h);
+    for (const sl of [this.cur, this.next, this.hover]) if (sl) this.sizeSlot(sl, w, h);
+  }
+
+  private sizeSlot(s: Slot, w: number, h: number) {
+    if (!s.out || s.out.w !== w || s.out.h !== h) {
+      s.out?.dispose();
+      s.out = new Target(this.gl, w, h, this.caps.floatRT);
+    }
+    s.inst.resize(w, h, this.pxPerCss);
+  }
+
+  private frameFor(s: Slot, dt: number, realDt: number): Frame {
+    const st = this.settingsFor(s.def.id);
+    const pal = this.resolvePalette(s.def, st);
+    const target = (s === this.cur && this.paletteOverride) ? this.paletteOverride : pal.colors;
+    // ease the displayed palette toward the target (palette changes glide)
+    const k = 1 - Math.exp(-realDt / 0.12);
+    const tc = target.map(hex);
+    if (s.palCur.length !== tc.length) s.palCur = tc;
+    for (let i = 0; i < tc.length; i++) for (let j = 0; j < 3; j++) s.palCur[i][j] += (tc[i][j] - s.palCur[i][j]) * k;
+    const shown: Palette = { ...pal, colors: s.palCur.map(toHex) };
+    s.inst.setPalette?.(shown);
+    const params: Record<string, number> = {};
+    for (const c of s.def.controls) params[c.id] = st.params[c.id] ?? c.default;
+    const w = this.canvas.width, h = this.canvas.height;
+    return {
+      time: s.time, dt, realDt, audio: this.conductor.out, listening: !this.ambient,
+      shared: st.shared, params, palette: shown, motion: this.reducedMotion ? 0.5 : 1,
+      width: w, height: h, aspect: w / h,
+    };
+  }
+
+  private tick = (now: number) => {
+    if (!this.running) return;
+    this.raf = requestAnimationFrame(this.tick);
+    const realDt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.clock += realDt;
+
+    // compile progress (never blocks)
+    for (const p of this.allProgs) p.poll(this.caps);
+    const finOk = this.allProgs.every((p) => p.ok);
+    this.pollSlot(this.cur); this.pollSlot(this.next); this.pollSlot(this.hover);
+
+    // audio runs every frame, even when we skip drawing
+    this.audio.update(realDt);
+    this.conductor.update(this.audio.features, this.ambient, realDt);
+
+    if (!finOk || !this.cur?.ready) return;
+
+    // ambient frame cap: a living painting doesn't need 60 fps
+    const cap = this.ambient ? (this.cur.def.ambientFps ?? 30) : 0;
+    const since = now - this.lastDrawn;
+    if (cap && since < 1000 / cap - 2) return;
+    const frameDt = Math.min(0.1, this.lastDrawn ? since / 1000 : realDt);
+    this.lastDrawn = now;
+    this.measure(frameDt, cap);
+
+    this.resize();
+    const cur = this.cur;
+    const probe = import.meta.env.DEV ? this.gpuBegin() : null;
+    // crossfade bookkeeping
+    const incoming = this.next ?? this.hover;
+    if (this.next && this.next.ready) {
+      this.mixT = Math.min(1, this.mixT + frameDt / (this.reducedMotion ? 1.0 : 0.7));
+    } else if (this.hover && this.hover.ready && !this.hoverRelease) {
+      this.mixT = Math.min(1, this.mixT + frameDt / 0.45);
+    } else if (this.hover && this.hoverRelease) {
+      this.mixT = Math.max(0, this.mixT - frameDt / 0.35);
+      if (this.mixT <= 0) { this.disposeSlot(this.hover); this.hover = null; this.hoverRelease = false; }
+    }
+
+    let curFrame: Frame | null = null;
+    const draw = (s: Slot) => {
+      const st = this.settingsFor(s.def.id);
+      const sp = st.shared.speed * (this.reducedMotion ? 0.5 : 1);
+      const dt = frameDt * sp;
+      s.time += dt;
+      const fr = this.frameFor(s, dt, frameDt);
+      if (s === cur) curFrame = fr;
+      s.inst.render(fr, s.out!);
+    };
+    draw(cur);
+    const inc = incoming && incoming.ready ? incoming : null;
+    if (inc && this.mixT > 0) draw(inc);
+
+    this.fadeIn = Math.max(0, this.fadeIn - frameDt / 1.2);
+    const fadeBlack = this.fadeIn * this.fadeIn;
+    this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), cur.def.finish, inc ? inc.def.finish : null, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
+
+    if (probe) this.gpuEnd(probe);
+    if (this.next && this.mixT >= 1) {
+      this.disposeSlot(this.cur);
+      this.cur = this.next;
+      this.next = null;
+      this.mixT = 0;
+    }
+    if (!this.readyFired) { this.readyFired = true; this.onReady?.(); }
+    if (curFrame) this.onFrame?.(curFrame);
+  };
+
+  private measure(dt: number, cap: number) {
+    const ms = dt * 1000;
+    // throttled (occluded window, background pane, battery saver): not a GPU signal
+    if (ms > 250 || document.hidden) { this.intervals.length = 0; return; }
+    this.intervals.push(ms);
+    if (this.intervals.length > 120) this.intervals.shift();
+    this.evalTimer += dt;
+    if (this.evalTimer < 1) return;
+    this.evalTimer = 0;
+    if (this.intervals.length < 30) return;
+    const sorted = this.intervals.slice().sort((a, b) => a - b);
+    const p75 = sorted[Math.floor(sorted.length * 0.75)];
+    const budget = cap ? 1000 / cap : 1000 / 60;
+    const now = performance.now();
+    const median = sorted[Math.floor(sorted.length * 0.5)];
+    if (median > 90) return; // uniformly slow = throttled timer, not load
+    if (p75 > budget * 1.22 && this.scaleIdx < SCALES.length - 1) {
+      this.scaleIdx++;
+      this.lastDown = now;
+      this.goodTime = 0;
+      this.intervals.length = 0;
+    } else if (p75 < budget * 1.04 && this.scaleIdx > 0 && now - this.lastDown > 20000) {
+      this.goodTime += 1;
+      if (this.goodTime > 8) { this.scaleIdx--; this.goodTime = 0; this.intervals.length = 0; }
+    } else this.goodTime = 0;
+  }
+
+  get qualityScale() { return SCALES[this.scaleIdx]; }
+
+  // dev: GPU time per frame via timer queries (works even when the pane is throttled)
+  gpuMs: number[] = [];
+  private tq: any;
+  private pending: WebGLQuery[] = [];
+  private gpuBegin() {
+    if (this.tq === undefined) this.tq = this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (!this.tq || this.pending.length > 4) return null;
+    const q = this.gl.createQuery()!;
+    this.gl.beginQuery(this.tq.TIME_ELAPSED_EXT, q);
+    return q;
+  }
+  private gpuEnd(q: WebGLQuery) {
+    const gl = this.gl;
+    gl.endQuery(this.tq.TIME_ELAPSED_EXT);
+    this.pending.push(q);
+    this.pending = this.pending.filter((p) => {
+      if (!gl.getQueryParameter(p, gl.QUERY_RESULT_AVAILABLE)) return true;
+      if (!gl.getParameter(this.tq.GPU_DISJOINT_EXT)) this.gpuMs.push(gl.getQueryParameter(p, gl.QUERY_RESULT) / 1e6);
+      if (this.gpuMs.length > 200) this.gpuMs.shift();
+      gl.deleteQuery(p);
+      return false;
+    });
+  }
+}
+
+function smooth(t: number) { return t * t * (3 - 2 * t); }
+function toHex(c: number[]) {
+  return '#' + c.map((x) => Math.round(clamp(x) * 255).toString(16).padStart(2, '0')).join('');
+}
+function lumHex(c: string) { const [r, g, b] = hex(c); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }

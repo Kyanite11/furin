@@ -1,0 +1,320 @@
+// One audio engine for every input path. Only audio is ever used: video tracks
+// from screen/tab capture are stopped immediately and never rendered.
+
+import { FeatureExtractor, type AudioFeatures } from './features';
+
+export type InputKind = 'demo' | 'file' | 'tab' | 'system' | 'mic' | 'wallpaper';
+export type EngineState = 'idle' | 'starting' | 'playing' | 'paused' | 'error';
+
+export interface InputSupport {
+  tab: boolean;
+  system: boolean;
+  /** System audio may work but is not guaranteed (macOS 14.2+ with Chrome 141+). */
+  systemMaybe: boolean;
+  mic: boolean;
+  file: true;
+  demo: true;
+}
+
+export const DEMO = {
+  url: '/audio/gymnopedie-1.mp3',
+  title: 'Gymnopédie No. 1',
+  composer: 'Erik Satie',
+  performer: 'Robin Alciatore',
+  source: 'Musopen, via Wikimedia Commons. Public domain.',
+};
+
+export function detectSupport(): InputSupport {
+  const ua = navigator.userAgent;
+  const uaData = (navigator as any).userAgentData;
+  const mobile = uaData?.mobile ?? /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const chromium = !!uaData?.brands?.some((b: any) => /Chromium|Google Chrome|Microsoft Edge/.test(b.brand)) || /Chrome\/|Chromium\/|Edg\//.test(ua);
+  const hasDisplay = !!navigator.mediaDevices?.getDisplayMedia;
+  const tab = hasDisplay && chromium && !mobile;
+  const platform: string = uaData?.platform || navigator.platform || '';
+  const win = /Win/i.test(platform);
+  const cros = /CrOS|Chrome OS/i.test(ua) || /Chrome OS/i.test(platform);
+  const mac = /Mac/i.test(platform);
+  return {
+    tab,
+    system: tab && (win || cros),
+    systemMaybe: tab && mac,
+    mic: !!navigator.mediaDevices?.getUserMedia,
+    file: true,
+    demo: true,
+  };
+}
+
+type Listener = () => void;
+
+export class AudioEngine {
+  ctx: AudioContext | null = null;
+  analyser: AnalyserNode | null = null;
+  extractor = new FeatureExtractor();
+  kind: InputKind | null = null;
+  state: EngineState = 'idle';
+  error: string | null = null;
+  trackTitle = '';
+  private media: HTMLAudioElement;
+  private mediaNode: MediaElementAudioSourceNode | null = null;
+  private outGain: GainNode | null = null;
+  private stream: MediaStream | null = null;
+  private streamNode: MediaStreamAudioSourceNode | null = null;
+  private freq: Float32Array<ArrayBuffer> | null = null;
+  private mags: Float32Array | null = null;
+  private external: Float32Array | null = null;
+  private externalFresh = 0;
+  private objectUrl: string | null = null;
+  private listeners = new Set<Listener>();
+  support = detectSupport();
+
+  constructor() {
+    this.media = new Audio();
+    this.media.crossOrigin = 'anonymous';
+    this.media.preload = 'auto';
+    this.media.loop = true;
+    this.media.addEventListener('play', () => this.set('playing'));
+    this.media.addEventListener('pause', () => { if (this.kind === 'demo' || this.kind === 'file') this.set('paused'); });
+    this.media.addEventListener('error', () => {
+      if (!this.media.src) return;
+      this.fail(this.kind === 'file' ? 'This file can’t be played here. Try MP3, AAC or WAV.' : 'The demo track didn’t load. Check your connection.');
+    });
+    this.hookWallpaperHosts();
+  }
+
+  get features(): AudioFeatures { return this.extractor.f; }
+  get isPlaying() { return this.state === 'playing'; }
+
+  on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  private emit() { for (const l of this.listeners) l(); }
+  private set(s: EngineState) { this.state = s; if (s !== 'error') this.error = null; this.emit(); }
+  private fail(msg: string) { this.error = msg; this.state = 'error'; this.emit(); }
+
+  private ensureContext() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      this.ctx = new AC({ latencyHint: 'interactive' });
+      const a = this.ctx.createAnalyser();
+      a.fftSize = 2048;
+      a.smoothingTimeConstant = 0;
+      a.minDecibels = -110;
+      a.maxDecibels = -10;
+      this.analyser = a;
+      this.freq = new Float32Array(a.frequencyBinCount);
+      this.mags = new Float32Array(a.frequencyBinCount);
+      this.outGain = this.ctx.createGain();
+      this.outGain.connect(this.ctx.destination);
+    }
+    // iOS: must resume inside the user gesture or analysers read flat zeros
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    return this.ctx;
+  }
+
+  private disconnectAll() {
+    try { this.mediaNode?.disconnect(); } catch {}
+    try { this.streamNode?.disconnect(); } catch {}
+    this.streamNode = null;
+    if (this.stream) {
+      for (const t of this.stream.getTracks()) t.stop();
+      this.stream = null;
+    }
+    this.external = null;
+  }
+
+  private connectMedia() {
+    const ctx = this.ensureContext();
+    if (!this.mediaNode) this.mediaNode = ctx.createMediaElementSource(this.media);
+    this.mediaNode.connect(this.analyser!);
+    this.mediaNode.connect(this.outGain!);
+  }
+
+  /** Must be called from a user gesture for autoplay. Resolves false if blocked. */
+  async playDemo(): Promise<boolean> {
+    this.stopCapture();
+    this.kind = 'demo';
+    this.extractor.opts.kind = 'line';
+    this.trackTitle = `${DEMO.composer} · ${DEMO.title}`;
+    if (!this.media.src.endsWith(DEMO.url)) {
+      this.revokeUrl();
+      this.media.src = DEMO.url;
+      this.media.loop = true;
+    }
+    this.connectMedia();
+    return this.resumeMedia();
+  }
+
+  async playFile(file: File): Promise<boolean> {
+    this.stopCapture();
+    this.revokeUrl();
+    this.kind = 'file';
+    this.extractor.opts.kind = 'line';
+    this.extractor.reset();
+    this.objectUrl = URL.createObjectURL(file);
+    this.media.src = this.objectUrl;
+    this.media.loop = true;
+    this.trackTitle = file.name.replace(/\.[a-z0-9]+$/i, '');
+    this.connectMedia();
+    return this.resumeMedia();
+  }
+
+  private async resumeMedia() {
+    this.set('starting');
+    try {
+      await this.media.play();
+      return true;
+    } catch (e: any) {
+      if (e?.name === 'NotAllowedError') { this.set('paused'); return false; }
+      if (e?.name === 'AbortError') return false;
+      this.fail('Playback didn’t start. Try again.');
+      return false;
+    }
+  }
+
+  togglePlay() {
+    if (this.kind === 'demo' || this.kind === 'file') {
+      this.ensureContext();
+      if (this.media.paused) this.resumeMedia();
+      else this.media.pause();
+    }
+  }
+
+  /** Tab or system audio via getDisplayMedia. */
+  async captureDisplay(which: 'tab' | 'system'): Promise<boolean> {
+    this.ensureContext();
+    this.set('starting');
+    let stream: MediaStream;
+    try {
+      const opts: any = {
+        video: which === 'tab' ? { displaySurface: 'browser' } : { displaySurface: 'monitor' },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+        systemAudio: 'include',
+        selfBrowserSurface: 'exclude',
+        surfaceSwitching: 'include',
+        preferCurrentTab: false,
+        monitorTypeSurfaces: which === 'system' ? 'include' : 'exclude',
+      };
+      stream = await navigator.mediaDevices.getDisplayMedia(opts);
+    } catch (e: any) {
+      this.restoreAfterFailedCapture(e?.name === 'NotAllowedError' ? null : 'Sharing didn’t start. Try again.');
+      return false;
+    }
+    for (const v of stream.getVideoTracks()) v.stop(); // never show or keep video
+    if (!stream.getAudioTracks().length) {
+      for (const t of stream.getTracks()) t.stop();
+      this.restoreAfterFailedCapture(which === 'tab'
+        ? 'No sound came through. Share again and keep “Share tab audio” on.'
+        : 'No sound came through. Share your entire screen with “Share system audio” on.');
+      return false;
+    }
+    this.attachStream(stream, which, which === 'tab' ? 'Browser tab' : 'Computer audio');
+    return true;
+  }
+
+  async captureMic(): Promise<boolean> {
+    this.ensureContext();
+    this.set('starting');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } as MediaTrackConstraints,
+      });
+    } catch (e: any) {
+      this.restoreAfterFailedCapture(e?.name === 'NotAllowedError'
+        ? 'Microphone access is off. Allow it in the address bar, then try again.'
+        : 'No microphone was found.');
+      return false;
+    }
+    this.attachStream(stream, 'mic', 'Microphone');
+    return true;
+  }
+
+  private restoreAfterFailedCapture(msg: string | null) {
+    if (msg) this.fail(msg);
+    else this.set(this.kind && this.kind !== 'demo' && this.kind !== 'file' ? 'playing' : (this.media.paused ? 'paused' : 'playing'));
+  }
+
+  private attachStream(stream: MediaStream, kind: InputKind, title: string) {
+    this.media.pause();
+    this.disconnectAll();
+    try { this.mediaNode?.disconnect(); } catch {}
+    const ctx = this.ensureContext();
+    this.stream = stream;
+    this.kind = kind;
+    this.trackTitle = title;
+    this.extractor.opts.kind = kind === 'mic' ? 'mic' : 'line';
+    this.extractor.reset();
+    this.streamNode = ctx.createMediaStreamSource(stream);
+    this.streamNode.connect(this.analyser!); // never to destination: no echo
+    const track = stream.getAudioTracks()[0];
+    track.addEventListener('ended', () => {
+      if (this.stream === stream) {
+        this.disconnectAll();
+        this.kind = null;
+        this.trackTitle = '';
+        this.set('idle');
+      }
+    });
+    this.set('playing');
+  }
+
+  /** Stop any capture, keep the media element for demo/file. */
+  stopCapture() {
+    if (this.stream) this.disconnectAll();
+  }
+
+  stop() {
+    this.media.pause();
+    this.disconnectAll();
+    this.kind = null;
+    this.trackTitle = '';
+    this.set('idle');
+  }
+
+  private revokeUrl() {
+    if (this.objectUrl) { URL.revokeObjectURL(this.objectUrl); this.objectUrl = null; }
+  }
+
+  // Wallpaper Engine and Lively give system audio without a prompt.
+  private hookWallpaperHosts() {
+    const w = window as any;
+    const take = (arr: ArrayLike<number>) => {
+      const n = Math.min(64, Math.floor(arr.length / 2));
+      if (!this.external || this.external.length !== n) this.external = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const l = +arr[i] || 0, r = +arr[i + n] || 0;
+        this.external[i] = Math.min(1.5, Math.max(0, (l + r) * 0.5));
+      }
+      this.externalFresh = performance.now();
+      if (this.kind !== 'wallpaper' && !this.stream && this.media.paused) {
+        this.kind = 'wallpaper';
+        this.trackTitle = 'Computer audio';
+        this.set('playing');
+      }
+    };
+    if (typeof w.wallpaperRegisterAudioListener === 'function') {
+      w.wallpaperRegisterAudioListener(take);
+    }
+    // Lively calls this global when "--audio" is set in LivelyInfo.json
+    w.livelyAudioListener = (arr: number[]) => take(arr.length === 128 ? arr : [...arr, ...arr]);
+  }
+
+  /** Per animation frame. */
+  update(dt: number) {
+    dt = Math.min(dt, 0.1);
+    const ex = this.extractor;
+    if (this.kind === 'wallpaper' && this.external && performance.now() - this.externalFresh < 500) {
+      ex.process(this.external, 0, dt);
+      return;
+    }
+    const live = this.analyser && this.ctx && this.ctx.state === 'running' &&
+      ((this.stream && this.streamNode) || ((this.kind === 'demo' || this.kind === 'file') && !this.media.paused));
+    if (!live) { ex.idle(dt); return; }
+    const a = this.analyser!;
+    const fr = this.freq!, m = this.mags!;
+    a.getFloatFrequencyData(fr);
+    for (let i = 0; i < fr.length; i++) m[i] = fr[i] === -Infinity ? 0 : Math.pow(10, fr[i] / 20);
+    ex.process(m, this.ctx!.sampleRate / a.fftSize, dt);
+  }
+
+  get currentTime() { return this.media.currentTime; }
+}

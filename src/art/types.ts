@@ -1,0 +1,106 @@
+import type { AudioFeatures } from '../audio/features';
+import type { GL, GLCaps, Program, Target } from '../gl/core';
+
+export type Collection = 'Ink & Paint' | 'Nature' | 'Line' | 'Retro-future';
+
+export interface Palette {
+  id: string;
+  name: string;
+  /** Hex colours, meaning defined by the artwork (documented per artwork). */
+  colors: string[];
+  /** Dark artworks pick a light UI tint, light ones a dark tint. */
+  dark?: boolean;
+}
+
+export interface ControlDef {
+  id: string;
+  label: string;
+  /** One short line, shown as the tooltip. */
+  hint: string;
+  min: number;
+  max: number;
+  step?: number;
+  default: number;
+  /** Format for the editable value. */
+  format?: (v: number) => string;
+}
+
+export interface FinishParams {
+  grain: number;      // 0..~0.12
+  bloom: number;      // mix 0..0.15
+  vignette: number;   // 0..0.25
+  lift: [number, number, number];   // shadow tint (added)
+  gain: [number, number, number];   // highlight multiply
+  gamma: number;
+  saturation: number;
+}
+
+export interface Shared {
+  sensitivity: number; // 0..1
+  lively: number;      // 0 calm .. 1 lively
+  speed: number;       // 0.25..2
+  detail: number;      // 0..1 (quality/detail)
+}
+
+export interface Frame {
+  time: number;       // artwork's own clock, already scaled by speed
+  dt: number;         // scaled dt
+  realDt: number;
+  audio: AudioFeatures;
+  /** Listening (true) or ambient (false). In ambient, audio is synthetic and gentle. */
+  listening: boolean;
+  shared: Shared;
+  params: Record<string, number>;
+  palette: Palette;
+  /** Reduced motion: scale motion amplitudes by this. */
+  motion: number;
+  width: number;  // target width in px
+  height: number;
+  aspect: number;
+}
+
+export interface ArtContext {
+  gl: GL;
+  caps: GLCaps;
+  /** Create a program registered for async compile; the instance is not ready until all of its programs are. */
+  program(name: string, frag: string): Program;
+  /** A tier hint 0 (low) .. 3 (high) picked from measured frame time. */
+  tier: number;
+  /** Preview instances (gallery tiles) run smaller sims. */
+  preview: boolean;
+  seed: number;
+}
+
+export interface ArtworkInstance {
+  /** Called whenever the output target size changes (and once before the first render). */
+  resize(w: number, h: number, pxPerCss: number): void;
+  /** Render into `out` (RGBA16F/8, size w×h). */
+  render(f: Frame, out: Target): void;
+  /** Palette changed: rebuild any baked textures. */
+  setPalette?(p: Palette): void;
+  dispose(): void;
+}
+
+export interface ArtworkDef {
+  id: string;
+  name: string;
+  collection: Collection;
+  /** One-line description for the gallery. */
+  blurb: string;
+  palettes: Palette[];
+  controls: ControlDef[];
+  finish: FinishParams;
+  /** Preferred ambient frame rate cap. */
+  ambientFps?: number;
+  create(ctx: ArtContext): ArtworkInstance;
+}
+
+export function hex(c: string): [number, number, number] {
+  const v = parseInt(c.slice(1), 16);
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+}
+
+/** sRGB hex → linear-light triple (shaders work in linear light). */
+export function lin(c: string): [number, number, number] {
+  return hex(c).map((x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))) as [number, number, number];
+}

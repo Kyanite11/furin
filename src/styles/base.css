@@ -1,0 +1,41 @@
+:root {
+  --ink-0: #0d0c0b;
+  --ink-1: #161412;
+  --paper-0: #f1ece3;
+  --paper-1: rgba(241, 236, 227, 0.72);
+  --paper-2: rgba(241, 236, 227, 0.48);
+  --line: rgba(241, 236, 227, 0.12);
+  --line-strong: rgba(241, 236, 227, 0.22);
+  --tint: #a8432f;
+  --accent: color-mix(in oklab, var(--tint) 62%, var(--paper-0));
+  --surface: color-mix(in oklab, rgba(20, 18, 16, 0.58), var(--tint) 6%);
+  --surface-solid: rgba(20, 18, 16, 0.94);
+  --danger: #c8735a;
+  --hair: 1px;
+  --r-surface: 10px;
+  --r-control: 7px;
+  --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --t-exit: 140ms;
+  --t-panel: 260ms;
+  --font-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Spectral', 'Iowan Old Style', Georgia, serif;
+  color-scheme: dark;
+}
+@media (min-resolution: 2dppx) { :root { --hair: 0.5px; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ink-1); overflow: hidden; }
+body {
+  font: 400 12.5px/1.35 var(--font-ui);
+  color: var(--paper-0);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+#app { position: fixed; inset: 0; }
+canvas.stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; }
