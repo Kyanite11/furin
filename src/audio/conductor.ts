@@ -2,7 +2,7 @@
 // plays; a slow generative score in Ambient mode or when nothing is playing,
 // cross-blended so the artwork never snaps between the two.
 
-import { emptyFeatures, env, type AudioFeatures } from './features';
+import { emptyFeatures, env, SPEC_N, type AudioFeatures } from './features';
 import { noise1, Rng } from '../lib/rng';
 
 export class AmbientScore {
@@ -22,6 +22,12 @@ export class AmbientScore {
     f.level = f.energyFast;
     for (let b = 0; b < 6; b++) f.bands[b] = env(f.bands[b], f.energySlow * (0.5 + 0.5 * noise1(t / (3 + b), 10 + b)), dt, 0.5, 1);
     f.centroid = env(f.centroid, noise1(t / 31, 4), dt, 3, 3);
+    for (let k = 0; k < SPEC_N; k++) {
+      const shape = Math.exp(-Math.pow((k - 6 - 8 * noise1(t / 11, 7)) / 7, 2));
+      f.spectrum[k] = env(f.spectrum[k], f.energyFast * (0.25 + 0.75 * shape) * (0.6 + 0.4 * noise1(t / 0.9 + k * 0.37, 20)), dt, 0.15, 0.4);
+    }
+    f.kick *= Math.exp(-dt / 0.3);
+    f.snap *= Math.exp(-dt / 0.2);
     f.silence = 0;
     f.tempo = 0;
     f.tempoConfidence = 0;
@@ -34,6 +40,8 @@ export class AmbientScore {
       f.onset = true;
       f.onsetStrength = 0.15 + 0.45 * this.rng.next() * (0.5 + f.energySlow);
       f.onsetEnv = Math.max(f.onsetEnv, 0.3 + 0.5 * f.onsetStrength);
+      if (this.rng.next() < 0.6) f.kick = Math.max(f.kick, 0.25 + 0.4 * f.onsetStrength);
+      else f.snap = Math.max(f.snap, 0.25 + 0.4 * f.onsetStrength);
       this.nextOnset = this.rng.range(1.4, 4.2) * (1.2 - f.energySlow * 0.6);
     }
     this.nextBig -= dt;
@@ -50,33 +58,46 @@ export class Conductor {
   ambient = new AmbientScore();
   /** 0 = live audio, 1 = ambient score. */
   weight = 1;
+  /** How loud the ambient score is: full in Ambient mode, a faint breath at rest. */
+  private ambGain = 1;
+  /** 1 while music is playing in Listen mode; eases to 0 when it stops. */
+  playing = 0;
   private noSignal = 0;
 
   update(live: AudioFeatures, ambientMode: boolean, dt: number) {
     this.ambient.update(dt);
     const hasMusic = live.active && live.silence < 0.6;
     this.noSignal = hasMusic ? 0 : this.noSignal + dt;
-    // in Listen mode, fall back to the ambient score only after a long silence
-    const want = ambientMode ? 1 : !live.active ? 1 : this.noSignal > 8 ? 0.85 : 0;
-    this.weight = env(this.weight, want, dt, 1.5, 0.6);
-    const w = this.weight;
+    // Listen mode: live audio, and when nothing plays the work comes to rest
+    // (a faint breath, no hits) so pressing play visibly wakes it.
+    const resting = !ambientMode && this.noSignal > 0.4;
+    const want = ambientMode ? 1 : resting ? 1 : 0;
+    this.weight = env(this.weight, want, dt, 0.25, 0.25);
+    this.ambGain = env(this.ambGain, ambientMode ? 1 : 0.18, dt, 0.8, 0.8);
+    this.playing = env(this.playing, !ambientMode && hasMusic ? 1 : 0, dt, 0.3, 0.8);
+    const w = this.weight, g = this.ambGain;
     const a = this.ambient.f, o = this.out;
-    const mixv = (x: number, y: number) => x + (y - x) * w;
+    const mixv = (x: number, y: number) => x + (y * g - x) * w;
     for (let b = 0; b < 6; b++) o.bands[b] = mixv(live.bands[b], a.bands[b]);
+    for (let k = 0; k < SPEC_N; k++) o.spectrum[k] = mixv(live.spectrum[k], a.spectrum[k]);
     o.level = mixv(live.level, a.level);
     o.energyFast = mixv(live.energyFast, a.energyFast);
     o.energySlow = mixv(live.energySlow, a.energySlow);
-    o.centroid = mixv(live.centroid, a.centroid);
+    o.centroid = live.centroid + (a.centroid - live.centroid) * w;
     o.onsetEnv = mixv(live.onsetEnv, a.onsetEnv);
-    o.silence = mixv(live.silence, 0);
-    const src = w < 0.5 ? live : a;
-    o.onset = src.onset;
-    o.onsetStrength = src.onsetStrength;
-    o.bigMoment = src.bigMoment;
-    o.tempo = w < 0.5 ? live.tempo : 0;
-    o.tempoConfidence = w < 0.5 ? live.tempoConfidence : 0;
+    o.kick = mixv(live.kick, a.kick);
+    o.snap = mixv(live.snap, a.snap);
+    o.silence = live.silence + (resting ? 1 - live.silence : -live.silence) * w;
+    const fromAmb = w >= 0.5;
+    const src = fromAmb ? a : live;
+    const hits = !resting || ambientMode;
+    o.onset = hits && src.onset;
+    o.onsetStrength = src.onsetStrength * (fromAmb ? g : 1);
+    o.bigMoment = hits && ambientMode ? a.bigMoment : !fromAmb && live.bigMoment;
+    o.tempo = fromAmb ? 0 : live.tempo;
+    o.tempoConfidence = fromAmb ? 0 : live.tempoConfidence;
     o.beatPhase = live.beatPhase;
-    o.beat = w < 0.5 && live.beat;
+    o.beat = !fromAmb && live.beat;
     o.active = live.active;
   }
 }

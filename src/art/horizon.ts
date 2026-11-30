@@ -21,6 +21,19 @@ uniform float uSun;       // sun size
 uniform float uHaze;
 uniform float uLift;      // big-moment glow
 uniform vec3 uSkyHi, uSkyLo, uSunCol, uLand, uLines;
+uniform float uSpec[24];  // spectrum, bass at the centre of the skyline
+uniform float uKick;      // low hit envelope
+uniform float uSnap;      // bright hit envelope
+uniform float uEnergy;
+
+// smooth spectrum lookup: x 0..1 → bar value (Catmull-free, cosine blend)
+float spec(float x) {
+  float fx = clamp(x, 0.0, 1.0) * 22.999;
+  int i = int(fx);
+  float a = uSpec[i], b = uSpec[i + 1];
+  float t = fx - float(i);
+  return mix(a, b, t * t * (3.0 - 2.0 * t));
+}
 
 float ridgeLine(float x, float seed, float amp, float fr) {
   float h = 0.0, a = amp, f = fr;
@@ -46,11 +59,11 @@ void main() {
   vec2 sp = p * 140.0;
   float star = step(0.9985, hash12(floor(sp))) * smoothstep(0.45, 0.85, t);
   star *= 0.5 + 0.5 * sin(uTime * (1.0 + hash12(floor(sp) + 3.0) * 2.0) + hash12(floor(sp)) * 6.28);
-  col += star * 0.35 * smoothstep(0.35, 0.0, length(uSkyHi));
+  col += star * (0.3 + 0.9 * uSnap) * smoothstep(0.35, 0.0, length(uSkyHi));
 
   // --- sun: flat disc, horizontal cuts growing toward the horizon
   vec2 sc = vec2(uAspect * 0.5, hz + 0.16);
-  float R = (0.2 + 0.05 * uSun) * (1.0 + 0.018 * uSunPulse);
+  float R = (0.2 + 0.05 * uSun) * (1.0 + 0.035 * uSunPulse + 0.05 * uKick);
   float d = length(p - sc);
   float disc = smoothstep(R + 0.0015, R - 0.0015, d);
   float sy = (p.y - (sc.y - R)) / (2.0 * R); // 0 bottom .. 1 top
@@ -63,12 +76,20 @@ void main() {
   disc *= clamp(stripes, 0.0, 1.0);
   vec3 sunCol = mix(uSunCol * 0.92, mix(uSunCol, vec3(1.0), 0.18), sy);
   // soft glow around the sun, restrained
-  float glow = exp(-max(d - R, 0.0) * 9.0) * (0.12 + 0.18 * uLift);
+  float glow = exp(-max(d - R, 0.0) * (9.0 - 3.0 * uEnergy)) * (0.1 + 0.18 * uLift + 0.12 * uEnergy + 0.2 * uKick);
   col += mix(uSunCol, uSkyLo, 0.4) * glow * step(hz, p.y);
   col = mix(col, sunCol, disc * step(hz, p.y));
 
   // --- ridges: two flat layers, the far one lost in haze
-  float far = hz + 0.02 + ridgeLine(p.x, 3.7, 0.085, 1.3);
+  // the far range is the music: a mirrored spectrum, bass under the sun,
+  // treble out to the edges, carved into the ridge so it stays a landscape
+  float sx = abs(p.x - sc.x) / (uAspect * 0.5);
+  float sxx = pow(sx, 0.8);
+  float sv = spec(sxx);
+  // rugged relief rides on the bars, so the range reads as mountains, not a chart
+  float rug = ridgeLine(abs(p.x - sc.x) * 1.6, 5.1, 0.55, 2.4);
+  float peak = sv * (0.35 + 0.75 * rug);
+  float far = hz + 0.012 + ridgeLine(p.x, 3.7, 0.05, 1.3) * (0.6 + 0.4 * sv) + peak * 0.19 * (1.0 - 0.55 * sx);
   float nearR = hz - 0.005 + ridgeLine(p.x + 9.0, 7.3, 0.06, 2.2) * (0.6 + 0.4 * smoothstep(0.0, uAspect, abs(p.x - sc.x) * 2.0));
   vec3 farCol = mix(uLand, uSkyLo, 0.55 + 0.2 * uHaze);
   vec3 nearCol = mix(uLand, uSkyLo, 0.22);
@@ -90,9 +111,9 @@ void main() {
     float pulse = uWave >= 0.0 ? exp(-abs(z - pz) * 1.4) * uWaveAmp : 0.0;
     float fade = smoothstep(0.0, 0.08, depth);
     float far2 = exp(-z * 0.12);
-    col = mix(col, uLines, line * fade * (0.2 + 0.25 * uGrid + pulse) * (0.35 + 0.65 * far2));
+    col = mix(col, uLines, min(1.0, line * fade * (0.18 + 0.25 * uGrid + pulse + 0.55 * uKick + 0.2 * uEnergy) * (0.35 + 0.65 * far2)));
     // sun reflection: a soft vertical smear on the ground
-    float refl = exp(-abs(p.x - sc.x) * 9.0) * exp(-depth * 7.0) * 0.22;
+    float refl = exp(-abs(p.x - sc.x) * (9.0 - 4.0 * uEnergy)) * exp(-depth * 7.0) * (0.18 + 0.25 * uEnergy + 0.3 * uKick);
     col += uSunCol * refl;
     // haze where the ground meets the sky
     col = mix(col, mix(uSkyLo, uSunCol, 0.25), exp(-depth * 40.0) * (0.5 + 0.3 * uHaze));
@@ -126,10 +147,11 @@ class Horizon implements ArtworkInstance {
     const lively = 0.4 + f.shared.lively * 1.2;
     // tempo walks the grid; energy leans on it
     const bpm = a.tempoConfidence > 0.3 ? a.tempo : 84;
-    this.scroll += f.dt * (bpm / 60) * (0.12 + 0.35 * a.energySlow * lively) * f.motion;
-    this.stripe += f.dt * (0.05 + 0.25 * a.energyFast * lively) * f.motion;
+    // the grid runs with the music and all but stops when it rests
+    this.scroll += f.dt * (bpm / 60) * (0.04 + 0.8 * a.energyFast * lively + 0.6 * a.kick) * f.motion;
+    this.stripe += f.dt * (0.02 + 0.5 * a.energyFast * lively) * f.motion;
     this.pulse = env(this.pulse, a.bands[0] * 0.6 + a.bands[1] * 0.4, f.realDt, 0.08, 0.6);
-    if (a.onset && a.onsetStrength > 0.25 && this.wave < 0) { this.wave = 0; this.waveAmp = 0.35 + 0.6 * a.onsetStrength * f.shared.lively; }
+    if (a.onset && a.onsetStrength > 0.15 && (this.wave < 0 || this.wave > 0.45)) { this.wave = 0; this.waveAmp = 0.35 + 0.6 * a.onsetStrength * f.shared.lively; }
     if (this.wave >= 0) { this.wave += f.realDt * 0.7; if (this.wave > 1) this.wave = -1; }
     this.lift = env(this.lift, a.bigMoment ? 1 : 0, f.realDt, 0.15, 3);
     const c = this.pal.colors;
@@ -138,6 +160,7 @@ class Horizon implements ArtworkInstance {
       .f('uScroll', this.scroll).f('uSunPulse', this.pulse * lively).f('uStripe', this.stripe)
       .f('uWave', this.wave).f('uWaveAmp', this.waveAmp * (1 - Math.max(0, this.wave)))
       .f('uGrid', f.params.grid ?? 0.5).f('uSun', f.params.sun ?? 0.5).f('uHaze', f.params.haze ?? 0.5).f('uLift', this.lift)
+      .fv('uSpec', a.spectrum).f('uKick', a.kick * lively).f('uSnap', a.snap * lively).f('uEnergy', a.energyFast * lively)
       .v3('uSkyHi', lin(c[0])).v3('uSkyLo', lin(c[1])).v3('uSunCol', lin(c[2])).v3('uLand', lin(c[3])).v3('uLines', lin(c[4]));
     blit(this.ctx.gl, out);
   }
@@ -148,7 +171,7 @@ export const horizon: ArtworkDef = {
   id: 'horizon',
   name: 'Horizon',
   collection: 'Retro-future',
-  blurb: 'An airbrushed dusk. The grid walks with the tempo.',
+  blurb: 'An airbrushed dusk. The far range is the spectrum; the grid runs with the beat.',
   palettes,
   roles: ['Sky high', 'Sky low', 'Sun', 'Land', 'Lines'],
   tint: 2,
@@ -157,7 +180,7 @@ export const horizon: ArtworkDef = {
     { id: 'sun', label: 'Sun', hint: 'Size of the sun', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'haze', label: 'Haze', hint: 'Warm haze along the horizon', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
-  finish: { grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.012, 0.008, 0.014], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.9 },
+  finish: { pulse: 0.7, grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.012, 0.008, 0.014], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.9 },
   ambientFps: 30,
   create: (ctx) => new Horizon(ctx),
 };

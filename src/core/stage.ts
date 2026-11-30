@@ -336,7 +336,12 @@ export class Stage {
 
     this.fadeIn = Math.max(0, this.fadeIn - frameDt / 1.2);
     const fadeBlack = this.fadeIn * this.fadeIn;
-    this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), cur.def.finish, inc ? inc.def.finish : null, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
+    const ca = this.conductor.out;
+    const cst = this.settingsFor(cur.def.id).shared;
+    const react = (0.35 + 1.3 * cst.lively) * (cur.def.finish.pulse ?? 1) * (this.reducedMotion ? 0.3 : 1);
+    const curPal = (curFrame as Frame | null)?.palette;
+    this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), cur.def.finish, inc ? inc.def.finish : null, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack,
+      [ca.kick, ca.snap, ca.energyFast * (1 - ca.silence), react], curPal?.dark ? 1 : 0);
 
     if (probe) this.gpuEnd(probe);
     if (this.next && this.mixT >= 1) {

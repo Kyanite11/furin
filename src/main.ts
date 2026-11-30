@@ -15,6 +15,13 @@ if (import.meta.env.DEV) {
     if (app.art.id !== id) app.setArtwork(byId(id)!, true);
     return app.stage.snap(name ?? id, frames);
   };
+  w.art = (id: string) => app.setArtwork(byId(id)!, true);
+  // dev: play the synthetic electronic test loop (public/test-loop.wav, untracked)
+  w.loop = async () => {
+    app.stage.ambient = false;
+    const b = await (await fetch('test-loop.wav')).blob();
+    return app.playFile(new File([b], 'test-loop.wav', { type: 'audio/wav' }));
+  };
 }
 
 // installable and offline after the first visit (not in dev, not from a folder)

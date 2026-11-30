@@ -33,13 +33,22 @@ export interface AudioFeatures {
   silence: number;
   /** Is any input feeding us data at all? */
   active: boolean;
+  /** 24 log-spaced spectrum bars, 0..1, auto-gained against the programme. */
+  spectrum: Float32Array;
+  /** Low-end hit envelope: jumps on a kick/bass note, decays in ~0.25 s. */
+  kick: number;
+  /** Bright-end hit envelope (snare, hats, piano attacks), decays in ~0.15 s. */
+  snap: number;
 }
+
+export const SPEC_N = 24;
 
 export function emptyFeatures(): AudioFeatures {
   return {
     bands: new Float32Array(6), level: 0, energyFast: 0, energySlow: 0, onset: false,
     onsetStrength: 0, onsetEnv: 0, bigMoment: false, centroid: 0.5, tempo: 0,
     tempoConfidence: 0, beatPhase: 0, beat: false, silence: 1, active: false,
+    spectrum: new Float32Array(SPEC_N), kick: 0, snap: 0,
   };
 }
 
@@ -89,6 +98,13 @@ export class FeatureExtractor {
   private tempoTimer = 0;
   private quietTime = 0;
   private time = 0;
+  private specRange = new RangeTracker(-70, 30);
+  private specDb = new Float32Array(SPEC_N);
+  private barRange = Array.from({ length: SPEC_N }, () => new RangeTracker(-70, 24));
+  private lowPrev = 0;
+  private highPrev = 0;
+  private lowAvg = 0;
+  private highAvg = 0;
   onsetCount = 0;
   opts: ExtractorOptions = { kind: 'line', sensitivity: 0.5 };
 
@@ -153,6 +169,52 @@ export class FeatureExtractor {
     f.energyFast = env(f.energyFast, level, dt, 0.07, 0.45);
     f.energySlow = env(f.energySlow, level, dt, 1.2, 3.5);
 
+    // --- spectrum bars (40 Hz – 14 kHz, log spaced) and hit envelopes ---
+    let specMax = -120;
+    for (let k = 0; k < SPEC_N; k++) {
+      let lo: number, hi: number;
+      if (binHz > 0) {
+        const f0 = 40 * Math.pow(350, k / SPEC_N), f1 = 40 * Math.pow(350, (k + 1) / SPEC_N);
+        lo = Math.max(1, Math.floor(f0 / binHz));
+        hi = Math.min(n, Math.max(lo + 1, Math.ceil(f1 / binHz)));
+      } else {
+        lo = Math.floor((k / SPEC_N) * n);
+        hi = Math.max(lo + 1, Math.floor(((k + 1) / SPEC_N) * n));
+      }
+      let p = 0;
+      for (let i = lo; i < hi; i++) p = Math.max(p, mags[i] * mags[i]);
+      // tilt: +3 dB/oct so treble bars read as tall as bass
+      const db = 10 * Math.log10(p + 1e-12) + k * 1.5;
+      this.specDb[k] = db;
+      if (db > specMax) specMax = db;
+    }
+    this.specRange.minRange = minRange + 14;
+    this.specRange.update(Math.max(specMax, floorDb), dt, mic ? 10 : 6, 6);
+    let lowRaw = 0, hiRaw = 0;
+    for (let k = 0; k < SPEC_N; k++) {
+      const br = this.barRange[k];
+      br.minRange = minRange;
+      br.update(Math.max(this.specDb[k], floorDb), dt, 8, 8);
+      // half the programme's spectral shape, half each bar against its own range
+      const v = Math.pow(this.specRange.norm(this.specDb[k]) * 0.55 + br.norm(this.specDb[k]) * 0.45, 1.3);
+      if (k < 4) lowRaw += v * 0.25;
+      if (k >= 16) hiRaw += v * 0.125;
+      f.spectrum[k] = env(f.spectrum[k], v, dt, 0.03, 0.18);
+    }
+    {
+      // kick: a sudden rise in the low bars; snap: a sudden rise in the top bars
+      const dl = lowRaw - this.lowPrev;
+      this.lowAvg += (Math.abs(dl) - this.lowAvg) * Math.min(1, dt / 0.5);
+      if (dl > Math.max(0.08, this.lowAvg * 2.2) && lowRaw > 0.25) f.kick = Math.max(f.kick, Math.min(1, 0.5 + dl * 1.5));
+      this.lowPrev = lowRaw;
+      const dh = hiRaw - this.highPrev;
+      this.highAvg += (Math.abs(dh) - this.highAvg) * Math.min(1, dt / 0.5);
+      if (dh > Math.max(0.07, this.highAvg * 2.2) && hiRaw > 0.2) f.snap = Math.max(f.snap, Math.min(1, 0.45 + dh * 1.5));
+      this.highPrev = hiRaw;
+    }
+    f.kick *= Math.exp(-dt / 0.22);
+    f.snap *= Math.exp(-dt / 0.14);
+
     // --- silence ---
     const silentNow = mic ? totalDb < Math.max(floorDb, this.levelRange.lo + 4) : totalDb < floorDb + 4 || wsum < 1e-4;
     this.quietTime = silentNow ? this.quietTime + dt : 0;
@@ -201,6 +263,8 @@ export class FeatureExtractor {
       f.onsetStrength = strength;
       this.lastOnset = this.time;
       f.onsetEnv = Math.max(f.onsetEnv, 0.35 + 0.65 * strength);
+      if (f.centroid < 0.45) f.kick = Math.max(f.kick, 0.3 + 0.6 * strength);
+      else f.snap = Math.max(f.snap, 0.3 + 0.6 * strength);
       // big moments: top decile of the last 20 s, plus enough energy
       const sh = this.strengthHist;
       sh.push({ t: this.time, s: strength * (0.5 + f.energyFast) });
@@ -289,6 +353,9 @@ export class FeatureExtractor {
     f.energyFast = env(f.energyFast, 0, dt, 0.1, 0.6);
     f.energySlow = env(f.energySlow, 0, dt, 1, 3);
     f.onsetEnv *= Math.exp(-dt / 0.35);
+    for (let k = 0; k < SPEC_N; k++) f.spectrum[k] = env(f.spectrum[k], 0, dt, 0.1, 0.5);
+    f.kick *= Math.exp(-dt / 0.22);
+    f.snap *= Math.exp(-dt / 0.14);
     f.silence = env(f.silence, 1, dt, 0.6, 0.6);
   }
 }

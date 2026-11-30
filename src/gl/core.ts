@@ -138,6 +138,12 @@ export class Program {
     if (l) this.gl.uniform3fv(l, a as Float32Array);
     return this;
   }
+  /** float[] uniform (pass the name without [0]). */
+  fv(n: string, a: Float32Array) {
+    const l = this.loc(n + '[0]');
+    if (l) this.gl.uniform1fv(l, a);
+    return this;
+  }
   v4(n: string, a: Float32Array) {
     const l = this.loc(n);
     if (l) this.gl.uniform4fv(l, a);
