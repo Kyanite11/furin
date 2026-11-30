@@ -29,12 +29,21 @@ export interface Warp {
   cy?: number;
   /** A little softening of the trail each frame, 0..1. */
   soften?: number;
+  /** ProjectM-style radial vortex swirl (radians per second per unit radius). */
+  swirl?: number;
+  /** ProjectM-style radial wave ripple strength (frame units per second). */
+  ripple?: number;
+  /** Frequency of the radial ripple (default 18). */
+  rippleFreq?: number;
+  /** Extra soft atmospheric glow in the default show pass (0..1, default 0.16). */
+  glow?: number;
 }
 
 const WARP = PRELUDE + `
 uniform sampler2D uPrev;
 uniform float uAspect, uTime, uDt;
 uniform float uZoom, uRot, uFlow, uFlowScale, uKeep, uSoften;
+uniform float uSwirl, uRipple, uRippleFreq;
 uniform vec2 uDrift, uC, uTexel;
 // curl of a 2D noise potential: divergence-free, so the flow swirls instead of pooling
 vec2 curl(vec2 p) {
@@ -45,22 +54,33 @@ vec2 curl(vec2 p) {
 }
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y) - uC;
+  float r = length(p);
   // step backwards in time: where did this pixel come from one frame ago?
   float z = pow(uZoom, uDt);
-  float a = -uRot * uDt;
-  p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p / z;
+  // non-uniform per-pixel swirl & radial ripple (MilkDrop / ProjectM warp fields)
+  float a = -(uRot + uSwirl * (0.35 + r * 1.4)) * uDt;
+  float cA = cos(a), sA = sin(a);
+  p = mat2(cA, -sA, sA, cA) * p / z;
+  if (abs(uRipple) > 1e-4 && r > 1e-4) {
+    float wave = sin(r * uRippleFreq - uTime * 2.2) * uRipple * uDt;
+    p -= (p / r) * wave;
+  }
   p -= uDrift * uDt;
   vec2 q = p + uC;
-  q -= curl(q * uFlowScale + uTime * 0.05) * uFlow * uDt;
+  if (uFlow > 1e-4) q -= curl(q * uFlowScale + uTime * 0.05) * uFlow * uDt;
   vec2 uv = vec2(q.x / uAspect, q.y);
   vec3 c = texture(uPrev, uv).rgb;
   if (uSoften > 0.0) {
-    vec3 s = texture(uPrev, uv + vec2(uTexel.x, 0.0)).rgb + texture(uPrev, uv - vec2(uTexel.x, 0.0)).rgb
-           + texture(uPrev, uv + vec2(0.0, uTexel.y)).rgb + texture(uPrev, uv - vec2(0.0, uTexel.y)).rgb;
+    // diagonal 4-tap filter avoids axis-aligned streaking on curved trails
+    vec2 d = uTexel * 0.85;
+    vec3 s = texture(uPrev, uv + vec2(d.x, d.y)).rgb + texture(uPrev, uv + vec2(-d.x, d.y)).rgb
+           + texture(uPrev, uv + vec2(d.x, -d.y)).rgb + texture(uPrev, uv + vec2(-d.x, -d.y)).rgb;
     c = mix(c, s * 0.25, uSoften);
   }
-  // outside the old frame there is nothing to carry
-  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+  // smooth border fade so zooming/drifting never cuts a hard edge
+  vec2 e = uTexel * 3.0;
+  float inside = smoothstep(0.0, e.x, uv.x) * smoothstep(0.0, e.x, 1.0 - uv.x)
+               * smoothstep(0.0, e.y, uv.y) * smoothstep(0.0, e.y, 1.0 - uv.y);
   fragColor = vec4(c * pow(uKeep, uDt) * inside, 1.0);
 }`;
 
@@ -80,11 +100,20 @@ void main() {
 const SHOW = PRELUDE + `
 uniform sampler2D uSrc;
 uniform vec3 uBg;
-uniform float uExposure;
+uniform float uExposure, uGlow;
+uniform vec2 uTexel;
 void main() {
   vec3 c = texture(uSrc, vUv).rgb * uExposure;
+  if (uGlow > 0.001) {
+    vec2 r1 = uTexel * 2.5, r2 = uTexel * 5.5;
+    vec3 h = texture(uSrc, vUv + vec2(r1.x, r1.y)).rgb + texture(uSrc, vUv + vec2(-r1.x, r1.y)).rgb
+           + texture(uSrc, vUv + vec2(r1.x, -r1.y)).rgb + texture(uSrc, vUv + vec2(-r1.x, -r1.y)).rgb
+           + (texture(uSrc, vUv + vec2(r2.x, 0.0)).rgb + texture(uSrc, vUv - vec2(r2.x, 0.0)).rgb
+           +  texture(uSrc, vUv + vec2(0.0, r2.y)).rgb + texture(uSrc, vUv - vec2(0.0, r2.y)).rgb) * 0.65;
+    c += (h / 6.6) * uExposure * uGlow;
+  }
   // light added over a background, rolled off softly so highlights never clip harshly
-  c = uBg + c / (1.0 + max(c - 0.6, 0.0) * 0.8);
+  c = uBg + c / (1.0 + max(c - 0.62, 0.0) * 0.85);
   fragColor = vec4(c, 1.0);
 }`;
 
@@ -137,6 +166,7 @@ export abstract class FlowArt implements ArtworkInstance {
       .f('uZoom', wp.zoom).f('uRot', wp.rot).f('uDrift', wp.dx, wp.dy)
       .f('uFlow', wp.flow).f('uFlowScale', wp.flowScale).f('uKeep', wp.keep)
       .f('uC', wp.cx ?? this.aspect / 2, wp.cy ?? 0.5).f('uSoften', wp.soften ?? 0)
+      .f('uSwirl', wp.swirl ?? 0).f('uRipple', wp.ripple ?? 0).f('uRippleFreq', wp.rippleFreq ?? 18)
       .f('uTexel', 1 / this.w, 1 / this.h);
     blit(gl, this.fb.write);
     this.fb.swap();
@@ -147,7 +177,8 @@ export abstract class FlowArt implements ArtworkInstance {
     blendOff(gl);
     // 3. show it
     const bg = this.bg();
-    this.pShow.use().tex('uSrc', this.fb.read.tex).f('uBg', bg[0], bg[1], bg[2]).f('uExposure', this.exposure(f));
+    this.pShow.use().tex('uSrc', this.fb.read.tex).f('uBg', bg[0], bg[1], bg[2])
+      .f('uExposure', this.exposure(f)).f('uGlow', wp.glow ?? 0.16).f('uTexel', 1 / this.w, 1 / this.h);
     this.showExtra();
     blit(gl, out);
   }

@@ -1,5 +1,14 @@
 # Fūrin — Night log
 
+## Round 8 (2026-11-30, Gemini): Hallway rebuild, ProjectM-inspired FlowArt, structural variants
+
+- **Handoff & preview:** created `CLAUDE.md` (auto-loaded on startup and after `/compact`) and updated `AGENTS.md`, `GEMINI.md`, and `HANDOFF.md` with clear git pull/push sync rules; added `server: { host: true, allowedHosts: true }` to `vite.config.ts` so remote previews work without 403s.
+- **Hallway rebuilt (`src/art/hallway.ts`):** fixed uninitialized ring-buffer texture, moiré aliasing (`fwidth`), clamped floor reflection smearing, negative distance fade, and inverted ceiling lines. Rebuilt with 5 architectural forms (Cathedral Columns, Light Lanes, Spectrogram Tiles, Vaulted Arch, Brutalist Monoliths), continuous linear ring-buffer scrolling, atmospheric vanishing mist, and accurate Schlick Fresnel floor reflections.
+- **FlowArt engine (`src/art/lib/flow.ts`):** inspired by `Kyanite11/projectm`, added per-pixel radial `swirl`, radial `ripple`, diagonal 4-tap softening, smooth border fade, and an 8-tap soft atmospheric `glow` halo in `SHOW`.
+- **Tunnel (`src/art/tunnel.ts`):** added *Warp field* modes (Clean, Vortex, Ripple, Drift) and *Star* + *Harmonic* (nested live waveform ring) shapes while preserving *Classic*.
+- **Structural variants pass:** replaced color-only variants with real geometric/behavioral modes on `Strings` (Harp/Loom/Fan/Weave + string count), `Corridor` (Box/Archway/Diamond/Twin + twist), `Slinky` (Diagonal/Twin braid/Helix/Concentric + Circle/Square/Hexagon), `Light Fall` (Waterfall/Twin falls/Fountain/Curtain + thread density), `Cymatics` (Round/Square/Hexagon/Twin plates + Sand/Relief contours), `Corona` (Totality/Diamond ring/Magnetic dipole/Ice halo), and `Aurora` (Spruce lake/Open sea/Fjord/Overhead crown + curtain count).
+- **Verified:** `npm run build` clean; all 9 modified artworks (22+ variants) compiled and visually verified in headless Chrome with zero WebGL or console errors.
+
 ## Round 7 (2026-11-30): breadth (VIZZ study), variants, camera, the brief's fixes
 
 The user's brief (notes plus voice memo, full list in WISHLIST.md "Round 7
