@@ -107,13 +107,23 @@ class Harmonograph implements ArtworkInstance {
       { f: base * a, p: r.next() * 6.28, a: r.range(0.1, 0.35), d: r.range(0.003, 0.01) },
     ];
     this.t = 0;
+    this.amp = 1;
     this.last = null;
     this.figureAge = 0;
   }
+  /** Swing amplitude: decays like a real pendulum, and every beat pushes it back out. */
+  private amp = 1;
+  private shimmer = 0;
+  private kickScale = 0;
   private pos(t: number, aspect: number): [number, number] {
     let x = 0, y = 0;
-    for (const o of this.x) x += o.a * Math.sin(o.f * t + o.p) * Math.exp(-o.d * t);
-    for (const o of this.y) y += o.a * Math.sin(o.f * t + o.p) * Math.exp(-o.d * t);
+    for (const o of this.x) x += o.a * Math.sin(o.f * t + o.p);
+    for (const o of this.y) y += o.a * Math.sin(o.f * t + o.p);
+    const k = this.amp * (1 + this.kickScale);
+    x *= k; y *= k;
+    // bright hits make the pen chatter: a fine ripple on the line
+    x += this.shimmer * 0.035 * Math.sin(t * 23.0);
+    y += this.shimmer * 0.035 * Math.cos(t * 29.0);
     const s = 0.36 / 1.3;
     return [aspect / 2 + x * s * Math.min(aspect, 1.6) * 0.95, 0.5 + y * s];
   }
@@ -137,9 +147,16 @@ class Harmonograph implements ArtworkInstance {
     if (this.dirty) { this.pPaper.use().f('uPx', this.px); blit(gl, this.paper); this.dirty = false; }
     this.figureAge += f.dt;
     // a phrase (big moment) or a spent figure starts anew
-    const spent = Math.exp(-this.x[0].d * this.t) < 0.25;
-    if ((a.bigMoment && this.figureAge > 25) || spent || this.figureAge > 150) this.newFigure(a.centroid);
-    this.weight = env(this.weight, 0.35 + 0.65 * a.energyFast * (0.4 + f.shared.lively), f.realDt, 0.1, 0.8);
+    const lively = 0.4 + f.shared.lively * 1.2;
+    // the pendulums lose swing on their own; beats push them back out, so the
+    // figure breathes outward with the music and spirals in when it rests
+    this.amp *= Math.exp(-f.dt * (0.05 + 0.1 * (1 - a.energySlow)));
+    this.amp = Math.min(1.08, this.amp + (a.kick * 0.5 + a.energyFast * 0.25) * lively * f.realDt * (1.1 - this.amp) * 1.5);
+    this.shimmer = Math.max(this.shimmer * Math.exp(-f.realDt / 0.12), a.snap * lively);
+    this.kickScale = a.kick * lively * 0.07 * f.motion;
+    const spent = this.amp < 0.12;
+    if ((a.bigMoment && this.figureAge > 12) || spent || this.figureAge > 150) this.newFigure(a.centroid);
+    this.weight = env(this.weight, 0.25 + 0.6 * a.energyFast * lively + 0.8 * a.kick * lively, f.realDt, 0.03, 0.3);
 
     // fade the sheet slowly: old figures become ghosts
     gl.enable(gl.BLEND);
@@ -149,11 +166,11 @@ class Harmonograph implements ArtworkInstance {
     blit(gl, this.acc);
 
     // the pen: advance pendulum time; draw at ~1 point per 0.6 px
-    const speed = (0.9 + 1.6 * a.energySlow * f.shared.lively) * (f.params.speedRatio ?? 1);
+    const speed = (0.25 + 2.4 * a.energyFast * lively) * (f.params.speedRatio ?? 1) * f.motion;
     const dtT = f.dt * speed;
     const steps = Math.min(800, Math.max(8, Math.round(dtT * 400)));
     const pts: number[] = [];
-    const hw = (0.0006 + 0.0011 * (f.params.weight ?? 0.5)) * (0.75 + 0.5 * this.weight);
+    const hw = (0.0006 + 0.0011 * (f.params.weight ?? 0.5)) * (0.6 + 0.9 * this.weight);
     const alpha = (this.pal.dark ? 0.55 : 0.95) * (0.6 + 0.4 * this.weight);
     if (this.last) pts.push(this.last[0], this.last[1], hw, alpha);
     for (let i = 1; i <= steps; i++) {
@@ -184,7 +201,7 @@ export const harmonograph: ArtworkDef = {
   id: 'harmonograph',
   name: 'Harmonograph',
   collection: 'Line',
-  blurb: 'Pendulum figures drawn by a fine pen.',
+  blurb: 'Pendulum figures. Beats push the swing out, loudness drives the pen, silence lets it spiral in.',
   palettes,
   roles: ['Ground', 'Line', 'Settled line'],
   tint: 1,
@@ -192,7 +209,7 @@ export const harmonograph: ArtworkDef = {
     { id: 'weight', label: 'Line weight', hint: 'Thickness of the pen', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'speedRatio', label: 'Pen speed', hint: 'How fast the pendulums swing', min: 0.4, max: 2, step: 0.01, default: 1 },
   ],
-  finish: { grain: 0.04, bloom: 0.06, vignette: 0.16, lift: [0.004, 0.004, 0.006], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
+  finish: { pulse: 0.8, grain: 0.04, bloom: 0.06, vignette: 0.16, lift: [0.004, 0.004, 0.006], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Harmonograph(ctx),
 };
