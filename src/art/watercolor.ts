@@ -6,7 +6,8 @@
 import { PRELUDE, Target, blit, type GL, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
 import { paperGlsl } from './lib/gfx';
-import { Rng, clamp } from '../lib/rng';
+import { Rng, clamp, noise1 } from '../lib/rng';
+import { env } from '../audio/features';
 
 const MAXB = 16;
 
@@ -32,8 +33,9 @@ uniform sampler2D uWet, uFix, uPaper;
 uniform vec2 uRes;
 uniform float uAspect, uDiff, uCarry, uDep, uEvap, uEdge, uGran, uFade, uTime;
 uniform int uN;
-uniform vec4 uBA[${MAXB}];  // x, y, r, water
-uniform vec4 uBB[${MAXB}];  // pigment density rgb, seed
+uniform vec4 uBA[${MAXB}];  // segment start xy, end xy
+uniform vec4 uBB[${MAXB}];  // pigment density rgb, radius
+uniform vec4 uBC[${MAXB}];  // water, seed, dryness, along
 void main() {
   ivec2 ip = ivec2(gl_FragCoord.xy);
   ivec2 mx = ivec2(uRes) - 1;
@@ -76,14 +78,22 @@ void main() {
   vec2 q = vec2(uv.x * uAspect, uv.y);
   vec3 sP = vec3(0.0); float sW = 0.0;
   for (int i = 0; i < uN + uZero_; i++) {
-    vec4 A = uBA[i], B = uBB[i];
+    vec4 A = uBA[i], B = uBB[i], C = uBC[i];
+    // a brush segment: distance to the segment, a ragged edge, bristle streaks when dry
+    vec2 ab = A.zw - A.xy;
+    float L = max(length(ab), 1e-5);
+    vec2 dir = ab / L;
     vec2 d = q - A.xy;
-    float ang = atan(d.y, d.x);
-    float wob = 1.0 + 0.42 * (vnoise(vec2(ang * 1.3 + B.w, B.w)) - 0.5) + 0.2 * (vnoise(vec2(ang * 4.0 - B.w, 3.0)) - 0.5) + 0.08 * (vnoise(vec2(ang * 13.0, B.w * 2.0)) - 0.5);
-    float r = A.z * wob;
-    float m = smoothstep(r, r * 0.9, length(d * vec2(0.75, 1.15)));
+    float tt = clamp(dot(d, dir), 0.0, L);
+    vec2 off = d - dir * tt;
+    float r = B.a;
+    float across = dot(off, vec2(-dir.y, dir.x)) / r;
+    float rag = 1.0 + 0.22 * (vnoise(q * 38.0 + C.y) - 0.5) + 0.1 * (vnoise(q * 110.0 - C.y) - 0.5);
+    float m = smoothstep(r * rag, r * rag * 0.82, length(off));
+    float bristle = vnoise(vec2(across * 7.0 + C.y, (C.w + tt) * 1.5));
+    m *= mix(1.0, smoothstep(C.z * 0.75, C.z * 0.75 + 0.12, bristle), C.z);
     sP = max(sP, B.rgb * m);
-    sW = max(sW, A.w * m);
+    sW = max(sW, C.x * m);
   }
   // water dropped into a damp wash pushes the old pigment outward (a bloom / backrun)
   float bloomPush = step(0.001, sW) * smoothstep(0.02, 0.25, water) * (1.0 - smoothstep(0.4, 0.9, water));
@@ -155,11 +165,18 @@ class Watercolor implements ArtworkInstance {
   private w = 0; private h = 0; private px = 1;
   private pal = palettes[0];
   private rng = new Rng();
+  private seed = Math.random() * 40;
   private ba = new Float32Array(MAXB * 4); private bb = new Float32Array(MAXB * 4);
-  private pending: { x: number; y: number; r: number; water: number; pig: number[] }[] = [];
-  private washes: { x: number; y: number; r: number; age: number }[] = [];
+  private pending: { x0: number; y0: number; x1: number; y1: number; r: number; water: number; pig: number[]; dry: number; along: number }[] = [];
+  private bc = new Float32Array(MAXB * 4);
   private t = 0; private wait = 0;
   private dirty = true;
+  // the brush
+  private bx = 0; private by = 0; private heading = 0; private turn = 0;
+  private painting = false; private load = 0; private along = 0; private strokeAge = 0;
+  private pig: number[] = [0, 0, 0]; private pigIdx = 0; private press = 0; private fat = 1;
+  private kickPrev = 0;
+  private trail: { x: number; y: number }[] = [];
   constructor(private ctx: ArtContext) {
     this.pPaper = ctx.program('watercolor.paper', PAPER);
     this.pSim = ctx.program('watercolor.sim', SIM);
@@ -178,7 +195,6 @@ class Watercolor implements ArtworkInstance {
       this.a?.dispose(); this.b?.dispose();
       this.a = new MRT(gl, sw, sh, this.ctx.caps.floatRT);
       this.b = new MRT(gl, sw, sh, this.ctx.caps.floatRT);
-      this.washes = [];
     }
     this.dirty = true;
   }
@@ -187,78 +203,102 @@ class Watercolor implements ArtworkInstance {
     const c = lin(hex);
     return c.map((x) => -Math.log(Math.max(x, 0.02)) * conc);
   }
-  private wash(f: Frame, big: boolean) {
+  /** Set the brush down somewhere with room, heading across the sheet. */
+  private begin(f: Frame, big: boolean) {
     const r = this.rng, A = f.aspect;
-    const a = f.audio;
     const pigs = this.pal.colors.slice(1);
-    // centroid picks between the cooler and warmer pigments
-    const idx = clamp(Math.floor((a.centroid * 0.8 + r.next() * 0.4) * pigs.length), 0, pigs.length - 1);
-    const size = (f.params.size ?? 1);
-    if (big) {
-      let best = { x: A / 2, y: 0.5 }, bs = -1e9;
-      for (let k = 0; k < 12; k++) {
-        const x = r.range(A * 0.15, A * 0.85), y = r.range(0.2, 0.8);
-        let s = -Math.min(Math.abs(x / A - 1 / 3), Math.abs(x / A - 2 / 3)) + r.next() * 0.3;
-        for (const w of this.washes) s -= Math.exp(-w.age / 40) * 0.25 / (0.05 + Math.hypot(x - w.x, y - w.y));
-        if (s > bs) { bs = s; best = { x, y }; }
-      }
-      const rad = r.range(0.06, 0.11) * size * (0.75 + 0.5 * a.energyFast);
-      // a wash is brushed, not stamped: overlapping pools along a gentle curve,
-      // densest where the brush landed, paler as it runs out
-      const ang = r.range(-0.5, 0.5) + (r.chance(0.5) ? 0 : Math.PI);
-      const bend = r.range(-0.8, 0.8);
-      const n = r.int(4, 7);
-      const conc = r.range(0.65, 1.1);
-      const pig = pigs[idx];
-      for (let k = 0; k < n; k++) {
-        const t = k / (n - 1) - 0.5;
-        const aa = ang + bend * t;
-        const x = best.x + Math.cos(aa) * t * rad * 3.2;
-        const y = best.y + Math.sin(aa) * t * rad * 3.2 * 0.7 + Math.sin(t * 3 + bend) * rad * 0.3;
-        const rr = rad * (0.65 + 0.45 * Math.sin(Math.PI * (t + 0.5))) * r.range(0.85, 1.15);
-        this.pending.push({ x, y, r: rr, water: 1.25 * (f.params.water ?? 1), pig: this.density(pig, conc * (1.15 - 0.6 * (t + 0.5))) });
-      }
-      // sometimes a second pigment charged into the wet edge
-      if (r.chance(0.55)) {
-        const k = r.next() - 0.5;
-        this.pending.push({ x: best.x + Math.cos(ang) * k * rad * 3, y: best.y + Math.sin(ang) * k * rad * 2 + rad * 0.4, r: rad * 0.6, water: 1.2, pig: this.density(pigs[(idx + 1) % pigs.length], conc * 0.8) });
-      }
-      this.washes.push({ ...best, r: rad * 1.8, age: 0 });
-      if (this.washes.length > 8) this.washes.shift();
-    } else if (this.washes.length) {
-      // a drop into a recent, still-damp wash: wet-in-wet
-      const w = this.washes[this.washes.length - 1 - Math.floor(r.next() * Math.min(2, this.washes.length))];
-      const ang = r.next() * 6.28, d = Math.sqrt(r.next()) * w.r * 0.8;
-      this.pending.push({ x: w.x + Math.cos(ang) * d, y: w.y + Math.sin(ang) * d, r: r.range(0.008, 0.025) * size, water: 0.9, pig: this.density(r.pick(pigs), r.range(0.6, 1.1)) });
+    // brightness of the music picks between the pigments; consecutive strokes tend to change colour
+    let idx = clamp(Math.floor((f.audio.centroid * 0.75 + r.next() * 0.35) * pigs.length), 0, pigs.length - 1);
+    if (idx === this.pigIdx && r.chance(0.6)) idx = (idx + 1 + r.int(0, pigs.length - 2)) % pigs.length;
+    this.pigIdx = idx;
+    this.pig = this.density(pigs[idx], r.range(0.75, 1.15));
+    const left = r.chance(0.5);
+    this.bx = left ? r.range(A * 0.08, A * 0.3) : r.range(A * 0.7, A * 0.92);
+    this.by = r.range(0.2, 0.8);
+    this.heading = (left ? 0 : Math.PI) + r.range(-0.6, 0.6) + (this.by > 0.5 ? -0.25 : 0.25) * (left ? 1 : -1);
+    this.turn = r.range(-0.9, 0.9);
+    this.painting = true;
+    this.load = 1;
+    this.along = r.next() * 10;
+    this.strokeAge = 0;
+    this.fat = big ? 2.2 : r.range(0.8, 1.25);
+    this.trail = [];
+  }
+  /** A drop of another pigment into the wet stroke: wet-in-wet. */
+  private drop(f: Frame) {
+    if (this.trail.length < 4) return;
+    const r = this.rng;
+    const p = this.trail[Math.floor(r.next() * this.trail.length)];
+    const pigs = this.pal.colors.slice(1);
+    const rr = r.range(0.018, 0.04) * (f.params.size ?? 1);
+    this.pending.push({ x0: p.x, y0: p.y, x1: p.x + 0.002, y1: p.y + 0.001, r: rr, water: 1.5, pig: this.density(pigs[(this.pigIdx + 1 + r.int(0, 2)) % pigs.length], r.range(0.45, 0.75)), dry: 0, along: 0 });
+  }
+  private stroke(f: Frame) {
+    const a = f.audio, A = f.aspect;
+    const lively = 0.4 + f.shared.lively * 1.2;
+    const dt = f.dt;
+    this.strokeAge += dt;
+    // the brush travels faster with louder music and turns in long, calm arcs
+    this.turn += (noise1(this.t * 0.3, 3) - 0.5) * 1.3 * dt - this.turn * 0.5 * dt;
+    const speed = (0.07 + 0.32 * a.energyFast * lively) * f.motion;
+    let h = this.heading + this.turn * dt;
+    // stay on the sheet: lean back toward the middle near the edges
+    const cx = A / 2 - this.bx, cy = 0.5 - this.by;
+    const edge = Math.max(0, Math.abs(cx) / (A * 0.5) - 0.65) + Math.max(0, Math.abs(cy) / 0.5 - 0.6);
+    if (edge > 0) {
+      const want = Math.atan2(cy, cx);
+      let dh = want - h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      h += dh * Math.min(1, edge * 6 * dt);
     }
+    this.heading = h;
+    const x0 = this.bx, y0 = this.by;
+    this.bx += Math.cos(h) * speed * dt;
+    this.by += Math.sin(h) * speed * dt;
+    // pressure: loudness presses the brush down, each beat swells it
+    this.press = env(this.press, 0.35 + 0.65 * a.energyFast * lively + 0.6 * a.kick * lively, f.realDt, 0.05, 0.25);
+    const taperIn = Math.min(1, this.strokeAge / 0.35);
+    const size = f.params.size ?? 1;
+    const r = size * this.fat * (0.006 + 0.026 * this.press) * (0.35 + 0.65 * taperIn) * (0.55 + 0.45 * this.load);
+    this.along += speed * dt * 40;
+    const water = (f.params.water ?? 1) * (0.55 + 0.7 * this.load);
+    const conc = 0.3 + 0.5 * this.load;
+    this.pending.push({ x0, y0, x1: this.bx, y1: this.by, r, water, pig: this.pig.map((v) => v * conc), dry: clamp(1 - this.load * 1.6, 0, 0.85), along: this.along });
+    this.trail.push({ x: this.bx, y: this.by });
+    if (this.trail.length > 60) this.trail.shift();
+    // the brush runs out of paint; louder music spends it faster
+    this.load -= dt * (0.09 + 0.12 * a.energyFast) / this.fat;
+    if (this.load < 0.08 || a.silence > 0.6) this.painting = false;
   }
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
     const a = f.audio;
     this.t += f.dt;
-    for (const w of this.washes) w.age += f.dt;
     if (this.dirty) { this.pPaper.use().f('uPx', this.px).f('uSeed', Math.random() * 10); blit(gl, this.paper); this.dirty = false; }
-    // bass blooms new washes; highs drop colour into wet ones
+    // the music holds the brush: onsets set it down, loudness drives it, beats swell it,
+    // bright hits drop a second colour into the wet stroke, silence lifts it
     this.wait += f.dt;
     const lively = 0.4 + f.shared.lively * 1.2;
-    const coverage = this.washes.reduce((s, w) => s + Math.exp(-w.age / 40) * w.r * w.r * 12, 0);
-    if (a.silence < 0.6 && coverage < 2.4 && ((a.onset && (a.bands[0] + a.bands[1]) * 0.5 > 0.45 && this.wait > 1.8 / lively) || this.wait > 7 || (a.bigMoment && this.wait > 1))) { this.wash(f, true); this.wait = 0; }
-    if (a.onset && (a.bands[4] > 0.5 || a.bands[5] > 0.45) && this.rng.chance(0.5 * lively)) this.wash(f, false);
-    if (!this.washes.length) this.wash(f, true);
+    const kickHit = a.kick > 0.4 && a.kick > this.kickPrev + 0.12;
+    this.kickPrev = a.kick;
+    if (!this.painting && a.silence < 0.6 && (a.onset || kickHit || a.bigMoment) && this.wait > 0.5 / lively) this.begin(f, a.bigMoment);
+    if (this.painting) { this.stroke(f); this.wait = 0; }
+    if ((a.snap > 0.5 || (a.onset && a.centroid > 0.6)) && this.painting && this.rng.chance(0.18 * lively)) this.drop(f);
 
     const steps = this.ctx.preview ? 3 : 5;
     const stepDt = f.dt / steps;
     const water = f.params.water ?? 1;
-    const half = a.silence > 0.5 ? 25 : 70;
+    const half = a.silence > 0.5 ? 30 : 40;
     const fade = 1 - Math.pow(0.5, f.dt / half);
     for (let s = 0; s < steps; s++) {
       const n = s === 0 ? Math.min(MAXB, this.pending.length) : 0;
       for (let i = 0; i < n; i++) {
         const b = this.pending[i];
-        this.ba.set([b.x, b.y, b.r, b.water], i * 4);
-        this.bb.set([b.pig[0], b.pig[1], b.pig[2], this.rng.next() * 30], i * 4);
+        this.ba.set([b.x0, b.y0, b.x1, b.y1], i * 4);
+        this.bb.set([b.pig[0], b.pig[1], b.pig[2], b.r], i * 4);
+        this.bc.set([b.water, this.seed, b.dry, b.along], i * 4);
       }
       if (s === 0) this.pending.splice(0, n);
+      if (this.pending.length > MAXB * 2) this.pending.splice(0, this.pending.length - MAXB);
       this.b.bind();
       const p = this.pSim.use();
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.a.tex[0]); gl.uniform1i(p.loc('uWet'), 0);
@@ -268,7 +308,7 @@ class Watercolor implements ArtworkInstance {
         .f('uDiff', Math.min(0.155, 80 * water * stepDt)).f('uCarry', 0.85)
         .f('uDep', 0.5 * stepDt).f('uEvap', 0.28 * stepDt / Math.max(0.5, water)).f('uEdge', 40 * stepDt)
         .f('uGran', f.params.granulation ?? 0.5).f('uFade', fade / steps).f('uTime', this.t).i('uN', n);
-      if (n) p.v4('uBA', this.ba).v4('uBB', this.bb);
+      if (n) p.v4('uBA', this.ba).v4('uBB', this.bb).v4('uBC', this.bc);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       const tmp = this.a; this.a = this.b; this.b = tmp;
     }
@@ -288,7 +328,7 @@ export const watercolor: ArtworkDef = {
   id: 'watercolor',
   name: 'Watercolor',
   collection: 'Ink & Paint',
-  blurb: 'Pigment blooms into wet paper and dries in soft edges.',
+  blurb: 'A loaded brush the music moves: louder runs faster, beats swell the stroke, colour bleeds into the wet.',
   palettes,
   roles: ['Paper', 'Pigment 1', 'Pigment 2', 'Pigment 3', 'Pigment 4'],
   tint: 1,
@@ -297,7 +337,7 @@ export const watercolor: ArtworkDef = {
     { id: 'granulation', label: 'Granulation', hint: 'How much pigment settles into the paper grain', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'size', label: 'Wash size', hint: 'Size of each wash', min: 0.5, max: 1.6, step: 0.01, default: 1 },
   ],
-  finish: { grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
+  finish: { pulse: 0.6, grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
   ambientFps: 30,
   create: (ctx) => new Watercolor(ctx),
 };
