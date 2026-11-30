@@ -79,6 +79,10 @@ class Murmuration implements ArtworkInstance {
   private aspect = 1.6;
   private t = 0;
   private roost = { x: 0.8, y: 0.62, z: 0 };
+  private waves: { dx: number; dy: number; front: number; end: number; k: number; side: number }[] = [];
+  private agit = new Float32Array(0);
+  private kickPrev = 0;
+  private swoop = 0;
   private hawk = { x: -1, y: 0, vx: 0, vy: 0, t: 0 };
   private tight = 0.5;
   private cellStart: Int32Array | null = null;
@@ -99,6 +103,7 @@ class Murmuration implements ArtworkInstance {
     this.pos = new Float32Array(n * 3);
     this.vel = new Float32Array(n * 3);
     this.flap = new Float32Array(n);
+    this.agit = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const r = this.rng;
       this.pos[i * 3] = this.aspect * 0.5 + r.gauss() * 0.12;
@@ -115,12 +120,27 @@ class Murmuration implements ArtworkInstance {
     const want = Math.round((this.ctx.preview ? 500 : [1400, 2200, 3200, 4200][this.ctx.tier] ?? 2200) * (0.4 + 1.2 * (f.params.flock ?? 0.5)));
     if (want !== this.n) this.init(Math.min(4800, want));
     const lively = 0.4 + f.shared.lively * 1.2;
-    this.tight = env(this.tight, clamp(0.25 + a.energySlow * 0.9 * lively, 0, 1.2), f.dt, 1.2, 3);
+    this.tight = env(this.tight, clamp(0.2 + (a.energySlow * 0.5 + a.energyFast * 0.6) * lively, 0, 1.3), f.realDt, 0.4, 1.6);
+    // every beat sends a wave of agitation through the flock, as real starlings do
+    const kickHit = a.kick > 0.4 && a.kick > this.kickPrev + 0.12;
+    this.kickPrev = a.kick;
+    if ((kickHit || (a.onset && a.onsetStrength > 0.5)) && this.waves.length < 4) {
+      const ang = this.rng.next() * Math.PI * 2;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      // start just outside the flock on the far side
+      const c = this.roost.x * dx + this.roost.y * dy;
+      this.waves.push({ dx, dy, front: c - 0.35, end: c + 0.35, k: (0.5 + 0.7 * Math.max(a.kick, a.onsetStrength)) * lively, side: this.rng.sign() });
+    }
+    for (const w of this.waves) w.front += f.realDt * 1.1;
+    this.waves = this.waves.filter((w) => w.front < w.end);
     const coh = (0.6 + 1.4 * this.tight) * (0.5 + (f.params.cohesion ?? 0.5));
     // the roost drifts in slow loops over the trees
     const A = this.aspect;
-    this.roost.x = A * (0.5 + 0.16 * Math.sin(this.t * 0.05) + 0.08 * (noise1(this.t * 0.03, 2) - 0.5));
-    this.roost.y = 0.56 + 0.08 * Math.sin(this.t * 0.07 + 1) + 0.04 * a.energySlow;
+    // louder passages make the flock swoop in wider, faster loops
+    this.swoop += f.dt * (0.04 + 0.12 * a.energySlow * lively);
+    const span = 0.1 + 0.14 * a.energySlow * lively;
+    this.roost.x = A * (0.5 + span * Math.sin(this.swoop * 1.3) + 0.08 * (noise1(this.t * 0.03, 2) - 0.5));
+    this.roost.y = 0.56 + span * 0.6 * Math.sin(this.swoop * 1.9 + 1);
     this.roost.z = 0.05 * Math.sin(this.t * 0.04);
     if (a.bigMoment && this.hawk.t <= 0) {
       const side = this.rng.sign();
@@ -151,7 +171,9 @@ class Murmuration implements ArtworkInstance {
     for (let i = 0; i < N; i++) { const c = cellOf[i]; sorted[start[c] + fill[c]++] = i; }
     this.frame++;
     const dt = Math.min(f.dt, 0.04) * f.motion;
-    const speed = (0.16 + 0.12 * a.energyFast * lively) * (0.8 + 0.3 * f.shared.speed);
+    const speed = (0.12 + 0.22 * a.energyFast * lively) * (0.8 + 0.3 * f.shared.speed);
+    const waves = this.waves;
+    const agit = this.agit;
     const nd = new Float32Array(7), ni = new Int32Array(7);
     const NB = this.nbr!;
     for (let i = 0; i < N; i++) {
@@ -209,6 +231,17 @@ class Murmuration implements ArtworkInstance {
       const pull = 0.22 + rd * 1.9;
       ax += rx * pull; ay += ry * pull * 1.3; az += rz * pull * 2;
       if (y < 0.3) ay += (0.3 - y) * 8;
+      // waves of agitation: birds in the passing front bank hard to one side
+      let ag = agit[i] * Math.exp(-dt / 0.25);
+      for (const w of waves) {
+        const pr = x * w.dx + y * w.dy - w.front;
+        if (pr > -0.025 && pr < 0.025) {
+          const s = w.k * (1 - Math.abs(pr) / 0.025);
+          ax += -w.dy * w.side * s * 0.7; ay += w.dx * w.side * s * 0.7;
+          ag = Math.max(ag, s);
+        }
+      }
+      agit[i] = ag;
       // the hawk
       if (this.hawk.t > 0) {
         const hx = x - this.hawk.x, hy = y - this.hawk.y;
@@ -232,7 +265,8 @@ class Murmuration implements ArtworkInstance {
       const persp = 1 / (1 + z * 2.2);
       const o = i * 8;
       d[o] = P[i * 3]; d[o + 1] = P[i * 3 + 1];
-      d[o + 2] = Math.max(base * persp, 1.4 / Math.max(1, f.height));
+      // banking birds show their wings: the wave reads as a dark band rolling through
+      d[o + 2] = Math.max(base * persp * (1 + 0.9 * Math.min(1, this.agit[i])), 1.4 / Math.max(1, f.height));
       d[o + 3] = Math.atan2(V[i * 3 + 1], V[i * 3]);
       d[o + 4] = clamp(0.95 - z * 1.6, 0.35, 1);
       d[o + 5] = 0.5 + 0.5 * Math.sin(this.flap[i]);
@@ -253,7 +287,7 @@ export const murmuration: ArtworkDef = {
   id: 'murmuration',
   name: 'Murmuration',
   collection: 'Nature',
-  blurb: 'Starlings at dusk, tightening and releasing with the music.',
+  blurb: 'Starlings at dusk. Every beat sends a wave through the flock; loudness draws it tight and fast.',
   palettes,
   roles: ['Sky high', 'Sky low', 'Sun', 'Birds', 'Ground'],
   tint: 2,
