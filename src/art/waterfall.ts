@@ -15,21 +15,33 @@ uniform float uAspect;
 void main() { gl_Position = vec4(aPos.x / uAspect * 2.0 - 1.0, aPos.y * 2.0 - 1.0, 0.0, 1.0); }`;
 // a large low moon behind the range (drawn first, so the ridges hide it)
 const MOON = PRELUDE + `
-uniform float uAspect;
+uniform float uAspect, uTime, uShow;
 uniform vec2 uC;
 uniform float uR;
-uniform vec3 uCol;
+uniform vec3 uCol, uStar;
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
-  float d = length(p - uC);
-  float disc = smoothstep(uR + 0.002, uR - 0.002, d);
-  // faint maria and a soft halo
-  float maria = 0.9 + 0.1 * fbm((p - uC) * 9.0, 3);
-  vec3 col = uCol * (disc * 0.55 * maria + exp(-max(d - uR, 0.0) * 9.0) * 0.07);
+  vec3 col = vec3(0.0);
+  // stars that breathe slowly, thinning toward the horizon
+  vec2 sp = p * 210.0;
+  vec2 cell = floor(sp);
+  float h = hash12(cell);
+  float tw = 0.55 + 0.45 * sin(uTime * (0.4 + h * 0.8) + h * 40.0);
+  col += uStar * step(0.9965, h) * (1.0 - smoothstep(0.04, 0.32, length(fract(sp) - 0.5))) * tw * 0.35 * smoothstep(0.5, 0.95, vUv.y);
+  if (uShow > 0.5) {
+    float d = length(p - uC);
+    float disc = smoothstep(uR + 0.002, uR - 0.002, d);
+    float maria = 0.9 + 0.1 * fbm((p - uC) * 9.0, 3);
+    col += uCol * (disc * 0.55 * maria + exp(-max(d - uR, 0.0) * 9.0) * 0.07);
+  }
+  // thin high cloud drifting across, catching a little of the moonlight
+  float cl = smoothstep(0.55, 0.8, fbm(vec2(p.x * 1.4 - uTime * 0.012, p.y * 7.0), 4)) * smoothstep(0.55, 0.85, vUv.y);
+  col = col * (1.0 - cl * 0.6) + uCol * cl * 0.025;
   fragColor = vec4(col, 1.0);
 }`;
 const FILL_FRAG = PRELUDE.replace('in vec2 vUv;', '') + `
-void main() { fragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
+uniform float uOcc;
+void main() { fragColor = vec4(0.0, 0.0, 0.0, uOcc); }`;
 
 const palettes: Palette[] = [
   // background, near ridge, far ridge
@@ -89,9 +101,13 @@ class Ridges extends FlowArt {
     const A = this.aspect;
     // the camera sways slowly, as if gliding over the range
     const cx = A / 2 + 0.03 * Math.sin(this.t * 0.06) * A;
-    if ((f.params.moon ?? 1) > 0.5) {
-      const mc = this.col(1);
-      this.pMoon.use().f('uAspect', A).f('uC', A / 2 + A * 0.12, 0.66).f('uR', 0.11).f('uCol', mc[0], mc[1], mc[2]);
+    {
+      // the moon crosses the sky over several minutes, rising and setting behind the range
+      const mc = this.col(1), sc = this.col(2);
+      const ang = 0.35 + this.t * 0.006;
+      const mx = A / 2 + A * 0.42 * Math.cos(ang), my = 0.6 + 0.26 * Math.sin(ang);
+      this.pMoon.use().f('uAspect', A).f('uTime', this.t).f('uShow', (f.params.moon ?? 1) > 0.5 ? 1 : 0)
+        .f('uC', mx, my).f('uR', 0.1).f('uCol', mc[0], mc[1], mc[2]).f('uStar', sc[0] * 0.5 + 0.5, sc[1] * 0.5 + 0.5, sc[2] * 0.5 + 0.5);
       blit(gl, this.fb.read);
     }
     const height = 0.22 + 0.26 * (f.params.height ?? 0.5);
@@ -130,12 +146,14 @@ class Ridges extends FlowArt {
         fill[o++] = x; fill[o++] = y;
         fill[o++] = x; fill[o++] = base - 0.002;
       }
-      // hide what's behind this ridge
-      blendOffFill(gl);
+      // hide what's behind this ridge; the farthest ridges hide less and less, so
+      // they dissolve instead of vanishing
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindVertexArray(this.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, fill, 0, o);
-      this.pFill.use().f('uAspect', A);
+      this.pFill.use().f('uAspect', A).f('uOcc', 1 - smoothstep01(0.5, 1, d));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, o / 2);
       gl.bindVertexArray(null);
       // and draw the ridge itself
@@ -154,7 +172,6 @@ class Ridges extends FlowArt {
 
 function smoothstep01(a: number, b: number, x: number) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
-function blendOffFill(gl: WebGL2RenderingContext) { gl.disable(gl.BLEND); }
 
 export const ridges: ArtworkDef = {
   id: 'ridges',
