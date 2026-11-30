@@ -6,6 +6,13 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 
 ## What has worked (keep doing this)
 
+- **Round 4 verdict (2026-11-30): big progress.** Tunnel is "amazing, the
+  quintessential music visualizer"; Aurora beautiful (the lake reflection
+  especially); Rings (Saturn) really cool; Night Drive and Ridges cool
+  concepts; Rain loved as an idea; Impression's stroke variety liked. The
+  winning recipe: a classic, legible music form (spectrum ring, spectrum
+  curtain, spectrum rings) rendered with the house look and kept moving.
+
 - **Round 4: the music must be visible.** Horizon was the one piece that
   worked with real funk, because the spectrum is the landscape. Every new piece
   starts from a legible form (spectrum, wave, hits): Scope, Ridges, Tunnel,

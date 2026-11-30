@@ -54,23 +54,29 @@ export function slider(o: SliderOpts) {
   render();
 
   // drag: anywhere on the row's track area; Shift scales movement by 0.1
-  let dragging = false, lastX = 0;
+  // the knob follows the pointer; with Shift it moves a tenth as far. The raw
+  // (unrounded) position is tracked separately so slow drags never get stuck
+  // on the step rounding.
+  let dragging = false, lastX = 0, raw = value;
   hit.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     dragging = true;
     hit.setPointerCapture(e.pointerId);
     row.classList.add('active');
     const r = track.getBoundingClientRect();
-    if (!e.shiftKey) set(o.min + ((e.clientX - r.left) / r.width) * (o.max - o.min));
+    raw = e.shiftKey ? value : o.min + ((e.clientX - r.left) / r.width) * (o.max - o.min);
+    set(raw);
     lastX = e.clientX;
+    e.preventDefault();
   });
   hit.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const r = track.getBoundingClientRect();
-    const dx = e.clientX - lastX;
+    if (e.shiftKey) raw += ((e.clientX - lastX) / r.width) * (o.max - o.min) * 0.1;
+    else raw = o.min + ((e.clientX - r.left) / r.width) * (o.max - o.min);
+    raw = Math.min(o.max, Math.max(o.min, raw));
     lastX = e.clientX;
-    const k = e.shiftKey ? 0.1 : 1;
-    set(value + (dx / r.width) * (o.max - o.min) * k);
+    set(raw);
   });
   const end = () => { dragging = false; row.classList.remove('active'); };
   hit.addEventListener('pointerup', end);

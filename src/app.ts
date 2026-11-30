@@ -189,7 +189,61 @@ export class App {
   }
 
   // ------------------------------------------------------------------ frame
+  private tuneSliders: Record<string, { set: (v: number) => void }> = {};
+  private evo: { target: Record<string, number>; next: Record<string, number>; held: Record<string, number>; pal: number; saved: number; clock: number } =
+    { target: {}, next: {}, held: {}, pal: 0, saved: 0, clock: 0 };
+  /** The user just moved a control by hand: leave it where they put it for a while. */
+  private evoHold(id: string) { this.evo.held[id] = this.evo.clock + 20; this.evo.target[id] = NaN; }
+  /** Evolve: chosen controls drift toward new random values; palettes may cycle. */
+  private evolve(f: Frame) {
+    const a = this.art;
+    const st = this.settings.get(a.id);
+    const ev = st.evolve;
+    const E = this.evo;
+    E.clock += f.realDt;
+    if (!ev || (!ev.on && !ev.palettes)) return;
+    // only while something is playing (or in Ambient)
+    if (!this.stage.ambient && this.stage.conductor.playing < 0.5) return;
+    const rnd = Math.random;
+    if (ev.on) {
+      for (const c of a.controls) {
+        if (ev.off.includes(c.id)) continue;
+        if ((E.held[c.id] ?? 0) > E.clock) continue;
+        const span = c.max - c.min;
+        const discrete = c.step === 1 && !!c.format && span <= 4;
+        const cur = st.params[c.id] ?? c.default;
+        if (!(E.next[c.id] > E.clock) || !Number.isFinite(E.target[c.id])) {
+          // a new destination every 8-20 s (named options change less often)
+          E.target[c.id] = discrete ? c.min + Math.floor(rnd() * (span + 1)) : c.min + span * (0.08 + 0.84 * rnd());
+          E.next[c.id] = E.clock + (discrete ? 25 + 25 * rnd() : 8 + 12 * rnd());
+        }
+        let v: number;
+        if (discrete) v = E.target[c.id];
+        else {
+          // glide: a slow ease toward the target, a little quicker when the music is lively
+          const k = 1 - Math.exp(-f.realDt * (0.12 + 0.25 * f.audio.energySlow));
+          v = cur + (E.target[c.id] - cur) * k;
+        }
+        st.params[c.id] = v;
+        this.tuneSliders[c.id]?.set(v);
+      }
+    }
+    if (ev.palettes && a.palettes.length > 1) {
+      E.pal += f.realDt;
+      // every 30-60 s, a little sooner on a big moment
+      if (E.pal > 60 || (E.pal > 30 && f.audio.bigMoment)) {
+        E.pal = 0;
+        const i = a.palettes.findIndex((p) => p.id === st.palette);
+        st.palette = a.palettes[(i + 1) % a.palettes.length].id;
+        this.applyTheme();
+        if (this.open === 'tune') this.renderTune();
+      }
+    }
+    if (E.clock - E.saved > 3) { E.saved = E.clock; this.settings.set(a.id, st); }
+  }
+
   private onFrame(f: Frame) {
+    this.evolve(f);
     // bell strip: a damped pendulum pushed by the music
     const s = this.sway;
     const push = (f.audio.onset ? f.audio.onsetStrength * 2.2 : 0) + (f.audio.energyFast - 0.3) * 0.15;
@@ -457,9 +511,53 @@ export class App {
 
     // artwork-specific controls
     body.append(h('div', { class: 'section-label' }, 'Artwork'));
+    // Evolve: chosen controls wander on their own while the music plays
+    const ev = st.evolve ?? { on: false, off: [], palettes: false };
+    const evoBtn = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(ev.on), 'data-tip': 'Let the settings wander on their own while the music plays' });
+    evoBtn.append(svg(icons.shuffle), 'Evolve');
+    evoBtn.addEventListener('click', () => { st.evolve = { ...ev, on: !ev.on }; save(); this.renderTune(); });
+    const palBtn = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(ev.palettes), 'data-tip': 'Move to the next palette every so often' });
+    palBtn.append(svg(icons.gallery), 'Cycle palettes');
+    palBtn.addEventListener('click', () => { st.evolve = { ...ev, palettes: !ev.palettes }; save(); this.renderTune(); });
+    body.append(h('div', { class: 'evo' }, evoBtn, palBtn));
+    this.tuneSliders = {};
     for (const c of a.controls) {
-      body.append(slider({ label: c.label, hint: c.hint, min: c.min, max: c.max, step: c.step, value: st.params[c.id] ?? c.default, def: c.default, format: c.format,
-        onInput: (v) => { st.params[c.id] = v; save(); } }).el);
+      const val = st.params[c.id] ?? c.default;
+      let row: HTMLElement;
+      const options = c.step === 1 && !!c.format && c.max - c.min <= 4;
+      if (options) {
+        // a few named options: a segmented choice, not a slider
+        const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': c.label, 'data-tip': c.hint });
+        const btns: HTMLElement[] = [];
+        for (let v = c.min; v <= c.max; v++) {
+          const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(Math.round(val) === v) }, c.format!(v));
+          b.addEventListener('click', () => { st.params[c.id] = v; save(); this.evoHold(c.id); btns.forEach((x, i) => x.setAttribute('aria-checked', String(c.min + i === v))); });
+          btns.push(b); seg.append(b);
+        }
+        row = h('div', { class: 'seg-row' }, h('div', { class: 'sl-head' }, h('span', { class: 'sl-label' }, c.label)), seg);
+        this.tuneSliders[c.id] = { set: (v: number) => btns.forEach((x, i) => x.setAttribute('aria-checked', String(c.min + i === Math.round(v)))) };
+      } else {
+        const sl = slider({ label: c.label, hint: c.hint, min: c.min, max: c.max, step: c.step, value: val, def: c.default, format: c.format,
+          onInput: (v) => { st.params[c.id] = v; save(); this.evoHold(c.id); } });
+        row = sl.el;
+        this.tuneSliders[c.id] = sl;
+      }
+      if (ev.on) {
+        const included = !ev.off.includes(c.id);
+        const w = h('button', { class: 'wander', type: 'button', 'aria-pressed': String(included), 'aria-label': `Let ${c.label} evolve`, 'data-tip': included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve' });
+        w.append(svg(icons.shuffle));
+        w.addEventListener('click', () => {
+          const off = new Set(ev.off);
+          if (off.has(c.id)) off.delete(c.id); else off.add(c.id);
+          st.evolve = { ...ev, off: [...off] };
+          save();
+          this.renderTune();
+        });
+        const head = row.querySelector('.sl-head')!;
+        head.insertBefore(w, head.lastChild === head.firstChild ? null : head.lastChild);
+        if (included) row.classList.add('wandering');
+      }
+      body.append(row);
     }
     // shared controls
     body.append(h('div', { class: 'section-label' }, 'Motion'));

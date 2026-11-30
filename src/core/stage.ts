@@ -15,6 +15,8 @@ export interface ArtSettings {
   custom?: string[];          // custom palette colours
   params: Record<string, number>;
   shared: Shared;
+  /** Evolve: chosen controls wander on their own while music plays; palettes may cycle. */
+  evolve?: { on: boolean; off: string[]; palettes: boolean };
 }
 
 export const DEFAULT_SHARED: Shared = { sensitivity: 0.5, lively: 0.5, speed: 1, detail: 0.5 };

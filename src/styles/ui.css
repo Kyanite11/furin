@@ -164,6 +164,23 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 .sl-hit:focus-visible { outline-offset: 0; }
 @media (pointer: coarse) { .sl-hit { height: 34px; } .sl-knob { width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; } }
 
+/* ---------- segmented choice (a few named options) ---------- */
+.seg-row { padding: 7px 0 9px; }
+.seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-control); box-shadow: inset 0 0 0 var(--hair) var(--line); margin-top: 4px; }
+.seg button { flex: 1; height: 26px; border-radius: calc(var(--r-control) - 2px); font-size: 12.5px; color: var(--fg-2);
+  transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
+.seg button:hover { color: var(--fg); }
+.seg button[aria-checked='true'] { color: var(--fg); background: var(--wash-strong); }
+
+/* ---------- evolve ---------- */
+.evo { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
+.tb[aria-pressed='true'] { color: var(--fg); background: var(--wash-strong); box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }
+.wander { width: 22px; height: 22px; margin: -3px 6px -3px auto; border-radius: 6px; color: var(--fg-3); display: inline-grid; place-items: center; }
+.wander svg { width: 14px; height: 14px; }
+.wander:hover { color: var(--fg); background: var(--wash); }
+.wander[aria-pressed='true'] { color: var(--accent); }
+.sl.wandering .sl-fill { opacity: 0.6; }
+
 /* ---------- text buttons ---------- */
 .tb {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-control);
