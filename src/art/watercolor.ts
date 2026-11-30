@@ -333,7 +333,7 @@ class Watercolor implements ArtworkInstance {
 export const watercolor: ArtworkDef = {
   id: 'watercolor',
   name: 'Watercolor',
-  collection: 'Ink & Paint',
+  collection: 'Painterly',
   blurb: 'A loaded brush the music moves: louder runs faster, beats swell the stroke, colour bleeds into the wet.',
   palettes,
   roles: ['Paper', 'Pigment 1', 'Pigment 2', 'Pigment 3', 'Pigment 4'],

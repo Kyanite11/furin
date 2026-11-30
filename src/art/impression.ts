@@ -268,7 +268,7 @@ class Impression implements ArtworkInstance {
 export const impression: ArtworkDef = {
   id: 'impression',
   name: 'Impression',
-  collection: 'Ink & Paint',
+  collection: 'Painterly',
   blurb: 'A lily pond in oil. The painter works with the music: beats drop ripples, cymbals dab light on the water.',
   palettes,
   roles: ['Deep water', 'Sky light', 'Willow', 'Lily pads', 'Flowers', 'Warm light'],

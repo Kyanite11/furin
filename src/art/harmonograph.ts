@@ -200,7 +200,7 @@ class Harmonograph implements ArtworkInstance {
 export const harmonograph: ArtworkDef = {
   id: 'harmonograph',
   name: 'Harmonograph',
-  collection: 'Line',
+  collection: 'Signal',
   blurb: 'Pendulum figures. Beats push the swing out, loudness drives the pen, silence lets it spiral in.',
   palettes,
   roles: ['Ground', 'Line', 'Settled line'],

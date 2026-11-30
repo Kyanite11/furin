@@ -211,7 +211,7 @@ class Feathers implements ArtworkInstance {
 export const feathers: ArtworkDef = {
   id: 'feathers',
   name: 'Feathers',
-  collection: 'Nature',
+  collection: 'Painterly',
   blurb: 'Down and contour feathers in moving air. Beats lift them, loudness quickens their flutter.',
   palettes,
   roles: ['Sky high', 'Sky low', 'Glow', 'Feather', 'Feather tip', 'Shaft'],

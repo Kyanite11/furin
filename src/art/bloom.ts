@@ -317,7 +317,7 @@ class Bloom implements ArtworkInstance {
 export const bloom: ArtworkDef = {
   id: 'bloom',
   name: 'Bloom',
-  collection: 'Nature',
+  collection: 'Painterly',
   blurb: 'Buds that open with the music, breathe on the beat and let petals go on every hit.',
   palettes,
   roles: ['Ground', 'Petal', 'Petal tip', 'Centre', 'Stem', 'Petal base'],

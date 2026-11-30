@@ -512,7 +512,7 @@ function thinTint(thin: string, paper: string): [number, number, number] {
 export const sumi: ArtworkDef = {
   id: 'sumi',
   name: 'Sumi',
-  collection: 'Ink & Paint',
+  collection: 'Painterly',
   blurb: 'Ink on washi. Strokes land, bleed and fade.',
   palettes,
   roles: ['Paper', 'Ink', 'Accent', 'Thin ink'],

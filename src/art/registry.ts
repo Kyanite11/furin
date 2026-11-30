@@ -1,16 +1,15 @@
 import type { ArtworkDef } from './types';
-import { sumi } from './sumi';
-import { watercolor } from './watercolor';
-import { impression } from './impression';
-import { calligraphy } from './calligraphy';
-import { bloom } from './bloom';
-import { feathers } from './feathers';
-import { murmuration } from './murmuration';
-import { codex } from './codex';
+import { scope } from './scope';
 import { harmonograph } from './harmonograph';
 import { horizon } from './horizon';
+import { impression } from './impression';
+import { sumi } from './sumi';
+import { watercolor } from './watercolor';
+import { bloom } from './bloom';
+import { feathers } from './feathers';
 
-// Gallery order: the painterly, organic pieces lead.
-export const ARTWORKS: ArtworkDef[] = [sumi, watercolor, impression, calligraphy, bloom, feathers, murmuration, codex, harmonograph, horizon];
-export const COLLECTIONS = ['Ink & Paint', 'Nature', 'Line', 'Retro-future'] as const;
+// Retired after round 3 (code kept): calligraphy, codex, murmuration.
+// Gallery order: the pieces where you can see the music itself lead.
+export const ARTWORKS: ArtworkDef[] = [scope, harmonograph, horizon, impression, sumi, watercolor, bloom, feathers];
+export const COLLECTIONS = ['Signal', 'Cosmos', 'Landscape', 'Painterly'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);

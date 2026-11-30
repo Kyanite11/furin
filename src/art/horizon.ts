@@ -170,7 +170,7 @@ class Horizon implements ArtworkInstance {
 export const horizon: ArtworkDef = {
   id: 'horizon',
   name: 'Horizon',
-  collection: 'Retro-future',
+  collection: 'Landscape',
   blurb: 'An airbrushed dusk. The far range is the spectrum; the grid runs with the beat.',
   palettes,
   roles: ['Sky high', 'Sky low', 'Sun', 'Land', 'Lines'],
