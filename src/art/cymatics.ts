@@ -30,23 +30,31 @@ void main() {
     // the plate: dark brushed metal, a soft rim
     float brushed = 0.92 + 0.08 * vnoise(vec2(atan(p.y, p.x) * 40.0, r * 3.0));
     vec3 plate = uPlate * brushed * (1.0 - 0.25 * r * r);
-    float rim = smoothstep(1.0, 1.04, r) * smoothstep(1.12, 1.06, r);
-    col = mix(col, plate, smoothstep(1.1, 1.08, r));
-    col += uRim * rim * 0.5;
+    // a turned metal edge: a fine bright lip and a darker bevel, crisp at any size
+    float px = fwidth(r);
+    col = mix(col, plate, smoothstep(1.06 + px, 1.06 - px, r));
+    float lip = 1.0 - smoothstep(0.0, px * 1.5, abs(r - 1.045));
+    float bevel = smoothstep(1.0, 1.04, r) * smoothstep(1.06, 1.045, r);
+    col = mix(col, uRim * 0.35, bevel * 0.6);
+    col += uRim * lip * 0.55;
     if (r < 1.0) {
       // the standing wave: the sand rests where it is zero
       vec2 q = p * 0.98;
-      float f = mix(chladni(q, uA), chladni(q, uB), uMix) + uOver * chladni(q, uC) * 0.35;
-      // shaking blurs the lines; dancing grains jitter
-      float jitter = (vnoise(q * 34.0 + uTime * 1.5) - 0.5) * uDance * 0.06;
-      float w = 0.05 + 0.35 * uShake;
-      // shaken sand spreads thinner, never brighter: the light stays even
-      float dens = exp(-pow((f + jitter) / w, 2.0)) * (0.05 / w);
-      // grains: speckle the sand so it reads as particles, not paint
-      float g = hash12(floor(gl_FragCoord.xy * 0.75) + 13.0);
-      float grain = smoothstep(1.0 - dens * 0.95, 1.0 - dens * 0.95 + 0.08, g);
-      float haze = dens * 0.25 * (1.0 - uShake * 0.5);
-      col = mix(col, uSand, clamp(grain * 0.95 + haze, 0.0, 1.0) * smoothstep(1.0, 0.97, r));
+      float f = mix(chladni(q, uA), chladni(q, uB), uMix) + uOver * chladni(q, uC) * 0.25;
+      // a beat sends a soft ripple out from the centre that nudges the sand sideways
+      float rr = length(q);
+      float ripple = uShake * 0.05 * sin((rr - uTime * 0.0) * 18.0 - uShake * 6.0) * exp(-pow((rr - (1.0 - uShake)) * 4.0, 2.0));
+      // the grains drift gently with loudness (smooth noise, never sparkle)
+      float drift = (vnoise(q * 22.0 + uTime * 0.6) - 0.5) * uDance * 0.035;
+      float fe = f + ripple + drift;
+      // line width in screen pixels keeps the figures crisp and even at any size
+      float aa = fwidth(fe);
+      float w = 0.045 + aa * 1.5;
+      float dens = exp(-pow(fe / w, 2.0));
+      // a fixed, fine sand texture modulates the line a little: grain, not glitter
+      float g = vnoise(gl_FragCoord.xy * 0.9);
+      float sand = dens * (0.78 + 0.22 * g) + dens * dens * 0.15;
+      col = mix(col, uSand, clamp(sand, 0.0, 1.0) * smoothstep(1.0, 0.97, r));
     }
   }
   fragColor = vec4(col, 1.0);
@@ -83,14 +91,14 @@ class Cymatics implements ArtworkInstance {
     const want = Math.max(0, Math.min(MODES.length - 1, Math.round(this.pitch * (MODES.length - 1) * range)));
     // figures melt into one another, never faster than every 1.5 s
     this.hold -= f.realDt;
-    if (this.mix >= 1 && want !== this.cur && this.hold <= 0) { this.next = want; this.mix = 0; this.hold = 1.5; }
+    if (this.mix >= 1 && want !== this.cur && this.hold <= 0) { this.next = want; this.mix = 0; this.hold = 3.5; }
     if (this.mix < 1) {
-      this.mix = Math.min(1, this.mix + f.realDt / 1.2);
+      this.mix = Math.min(1, this.mix + f.realDt / 2.6);
       if (this.mix >= 1) this.cur = this.next;
     }
     const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
     this.kickPrev = a.kick;
-    this.shake = kickHit ? Math.max(this.shake, 0.35 + 0.4 * a.kick * lively) : this.shake * Math.exp(-f.realDt / 0.35);
+    this.shake = kickHit ? Math.max(this.shake, 0.5 + 0.4 * a.kick * lively) : Math.max(0, this.shake - f.realDt / 1.1);
     this.dance = env(this.dance, a.energyFast * lively, f.realDt, 0.05, 0.3);
     this.over = env(this.over, a.snap * lively, f.realDt, 0.03, 0.4);
     const A = MODES[this.cur], B = MODES[this.mix < 1 ? this.next : this.cur];
