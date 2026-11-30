@@ -303,7 +303,7 @@ export const codex: ArtworkDef = {
     { id: 'annotation', label: 'Annotation', hint: 'Blocks of handwriting-like marks', min: 0, max: 1, step: 0.01, default: 0.6 },
     { id: 'weight', label: 'Line weight', hint: 'Thickness of pen and chalk', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
-  finish: { pulse: 0.6, grain: 0.04, bloom: 0, vignette: 0.12, lift: [0.006, 0.004, 0.002], gain: [1, 0.99, 0.96], gamma: 1, saturation: 0.92 },
+  finish: { grain: 0.04, bloom: 0, vignette: 0.12, lift: [0.006, 0.004, 0.002], gain: [1, 0.99, 0.96], gamma: 1, saturation: 0.92 },
   ambientFps: 30,
   create: (ctx) => new Codex(ctx),
 };

@@ -286,7 +286,7 @@ class Bloom implements ArtworkInstance {
     for (let i = 0; i < 3; i++) {
       const fl = this.flowers[i];
       if (!fl) continue;
-      this.ua.set([fl.x, fl.y, fl.r * (1 + (0.035 * a.kick + 0.015 * a.energyFast) * lively * f.motion), fl.rot], i * 4);
+      this.ua.set([fl.x, fl.y, fl.r, fl.rot], i * 4);
       this.ub.set([fl.open, type, type === 0 ? 5 : petals, fl.tremble], i * 4);
     }
     this.p.use().f('uAspect', f.aspect).f('uPx', this.px).f('uTime', this.t).i('uCount', n)
@@ -327,7 +327,7 @@ export const bloom: ArtworkDef = {
     { id: 'petals', label: 'Petal count', hint: 'Petals per ring on peony and lotus', min: 6, max: 14, step: 1, default: 9, format: (v) => String(Math.round(v)) },
     { id: 'wind', label: 'Wind', hint: 'How far loose petals travel', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
-  finish: { pulse: 0.8, grain: 0.03, bloom: 0.05, vignette: 0.14, lift: [0.004, 0.003, 0.004], gain: [1, 0.99, 0.98], gamma: 1, saturation: 0.95 },
+  finish: { grain: 0.03, bloom: 0.05, vignette: 0.14, lift: [0.004, 0.003, 0.004], gain: [1, 0.99, 0.98], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Bloom(ctx),
 };

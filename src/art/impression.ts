@@ -255,12 +255,8 @@ class Impression implements ArtworkInstance {
     this.fx = Math.min(f.aspect - 0.1, Math.max(0.1, this.fx)); this.fy = Math.min(0.9, Math.max(0.08, this.fy));
     this.strokes(f, 5 * area * pace, 0.06 * ss, 0.7);
     this.strokes(f, 24 * area * pace * detail, 0.028 * ss, 0.85);
-    this.strokes(f, 90 * pace * detail, 0.03 * ss, 0.9, [this.fx, this.fy, 0.16]);
-    this.strokes(f, 160 * pace * detail, 0.016 * ss, 0.92, [this.fx, this.fy, 0.12]);
-    // each drop is painted in with a quick burst of small strokes
-    for (const [x, y] of drops) this.strokes(f, 260 * detail, 0.014 * ss, 0.95, [x, y, 0.13]);
-    // bright hits dab light into the sun's column on the water
-    if (this.glint > 0.3) this.strokes(f, 60 * this.glint * detail, 0.012 * ss, 0.95, [this.sunX + this.rng.range(-0.12, 0.12), this.rng.range(0.05, 0.5), 0.07]);
+    this.strokes(f, 120 * area * pace * detail, 0.016 * ss, 0.9);
+    void drops;
     if (a.bigMoment) this.strokes(f, 900 * area, 0.022 * ss, 0.85);
     blendOff(gl);
     this.pShow.use().tex('uAcc', this.acc.tex).f('uPx', this.px);

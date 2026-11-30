@@ -153,7 +153,7 @@ class Harmonograph implements ArtworkInstance {
     this.amp *= Math.exp(-f.dt * (0.05 + 0.1 * (1 - a.energySlow)));
     this.amp = Math.min(1.08, this.amp + (a.kick * 0.5 + a.energyFast * 0.25) * lively * f.realDt * (1.1 - this.amp) * 1.5);
     this.shimmer = Math.max(this.shimmer * Math.exp(-f.realDt / 0.12), a.snap * lively);
-    this.kickScale = a.kick * lively * 0.07 * f.motion;
+    this.kickScale = 0;
     const spent = this.amp < 0.12;
     if ((a.bigMoment && this.figureAge > 12) || spent || this.figureAge > 150) this.newFigure(a.centroid);
     this.weight = env(this.weight, 0.25 + 0.6 * a.energyFast * lively + 0.8 * a.kick * lively, f.realDt, 0.03, 0.3);
@@ -209,7 +209,7 @@ export const harmonograph: ArtworkDef = {
     { id: 'weight', label: 'Line weight', hint: 'Thickness of the pen', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'speedRatio', label: 'Pen speed', hint: 'How fast the pendulums swing', min: 0.4, max: 2, step: 0.01, default: 1 },
   ],
-  finish: { pulse: 0.8, grain: 0.04, bloom: 0.06, vignette: 0.16, lift: [0.004, 0.004, 0.006], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
+  finish: { grain: 0.04, bloom: 0.06, vignette: 0.16, lift: [0.004, 0.004, 0.006], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Harmonograph(ctx),
 };

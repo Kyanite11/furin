@@ -266,7 +266,7 @@ class Murmuration implements ArtworkInstance {
       const o = i * 8;
       d[o] = P[i * 3]; d[o + 1] = P[i * 3 + 1];
       // banking birds show their wings: the wave reads as a dark band rolling through
-      d[o + 2] = Math.max(base * persp * (1 + 0.9 * Math.min(1, this.agit[i])), 1.4 / Math.max(1, f.height));
+      d[o + 2] = Math.max(base * persp, 1.4 / Math.max(1, f.height));
       d[o + 3] = Math.atan2(V[i * 3 + 1], V[i * 3]);
       d[o + 4] = clamp(0.95 - z * 1.6, 0.35, 1);
       d[o + 5] = 0.5 + 0.5 * Math.sin(this.flap[i]);

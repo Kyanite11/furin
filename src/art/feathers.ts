@@ -221,7 +221,7 @@ export const feathers: ArtworkDef = {
     { id: 'wind', label: 'Wind', hint: 'How hard the music blows', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'dof', label: 'Depth of field', hint: 'How soft near and far feathers are', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
-  finish: { pulse: 0.6, grain: 0.03, bloom: 0.06, vignette: 0.14, lift: [0.004, 0.004, 0.005], gain: [1, 0.995, 0.99], gamma: 1, saturation: 0.95 },
+  finish: { grain: 0.03, bloom: 0.06, vignette: 0.14, lift: [0.004, 0.004, 0.005], gain: [1, 0.995, 0.99], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Feathers(ctx),
 };

@@ -258,7 +258,7 @@ class Watercolor implements ArtworkInstance {
     this.by += Math.sin(h) * speed * dt;
     // pressure: loudness presses the brush down, each beat swells it
     this.press = env(this.press, 0.25 + 0.6 * a.energySlow * lively, f.realDt, 0.3, 0.6);
-    const swell = this.press + 0.75 * a.kick * lively;
+    const swell = this.press;
     // bright hits charge the wet stroke with a second pigment, which bleeds in along it
     this.charge = Math.max(this.charge * Math.exp(-f.realDt / 0.6), (a.snap > 0.45 ? a.snap : 0) * lively * 0.9);
     const pigNow = this.pig.map((v, i) => v * (1 - Math.min(0.85, this.charge)) + this.pig2[i] * Math.min(0.85, this.charge));
@@ -343,7 +343,7 @@ export const watercolor: ArtworkDef = {
     { id: 'granulation', label: 'Granulation', hint: 'How much pigment settles into the paper grain', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'size', label: 'Wash size', hint: 'Size of each wash', min: 0.5, max: 1.6, step: 0.01, default: 1 },
   ],
-  finish: { pulse: 0.6, grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
+  finish: { grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
   ambientFps: 30,
   create: (ctx) => new Watercolor(ctx),
 };

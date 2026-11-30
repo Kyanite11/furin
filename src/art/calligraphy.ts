@@ -151,8 +151,8 @@ class Calligraphy extends PenArt {
     // --- pressure: music presses the brush down; silence lifts it
     // every beat presses the brush down, and it lifts between: the line takes
     // the rhythm as thick accents and thin connecting strokes
-    const want = a.silence > 0.6 ? 0 : clamp(0.32 + 0.45 * a.energySlow * lively + 1.1 * a.kick * lively, 0, 1.7);
-    this.down = env(this.down, want, f.realDt, 0.03, 0.18);
+    const want = a.silence > 0.6 ? 0 : clamp(0.5 + 0.6 * a.energySlow * lively, 0, 1.2);
+    this.down = env(this.down, want, f.realDt, 0.3, 0.6);
     // a broad brush held at an angle: thick on the diagonal down-stroke, hairline across it
     const ang = Math.atan2(this.vel.y, this.vel.x);
     const nib = 0.25 + 0.75 * Math.abs(Math.sin(ang - 0.7));
@@ -180,7 +180,7 @@ class Calligraphy extends PenArt {
         this.pBrush.use().f('uAspect', f.aspect).f('uPx', this.px).f('uSeed', this.brushSeed).f('uDry', dry);
         this.ribbon.draw();
         // bright hits flick ink off the brush
-        if (a.snap > 0.6 && this.rng.chance(0.12 * lively)) {
+        if (false) {
           const fl: number[] = [];
           const n = 1;
           for (let i = 0; i < n; i++) {
@@ -229,7 +229,7 @@ export const calligraphy: ArtworkDef = {
     { id: 'dry', label: 'Dryness', hint: 'How soon the brush breaks into streaks', min: 0, max: 1, step: 0.01, default: 0.35 },
     { id: 'trail', label: 'Trail', hint: 'How long old strokes stay', min: 0.3, max: 3, step: 0.01, default: 1 },
   ],
-  finish: { pulse: 0.6, grain: 0.035, bloom: 0, vignette: 0.14, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.95 },
+  finish: { grain: 0.035, bloom: 0, vignette: 0.14, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Calligraphy(ctx),
 };

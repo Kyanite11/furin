@@ -52,31 +52,17 @@ uniform float uGrainSeed;
 uniform float uGrainScale;
 uniform vec2 uRes;
 uniform float uFadeBlack;
-uniform vec4 uMus;   // kick, snap, energy, react
-uniform float uDark; // 1 for dark artworks (light adds), 0 for paper (ink deepens)
 vec3 toSrgb(vec3 c) {
   c = max(c, 0.0);
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 void main() {
-  float kick = uMus.x * uMus.w, snap = uMus.y * uMus.w, en = uMus.z * uMus.w;
-  // the whole frame leans in on a kick: a heartbeat, not a shake
-  vec2 uv = 0.5 + (vUv - 0.5) * (1.0 - 0.014 * kick - 0.006 * en);
-  vec3 c = texture(uSrc, uv).rgb;
-  if (uDark > 0.5 && snap > 0.01) {
-    // bright hits split the light a touch at the edges
-    vec2 d = (uv - 0.5) * 0.004 * snap;
-    c.r = texture(uSrc, uv + d).r;
-    c.b = texture(uSrc, uv - d).b;
+  // The finish never reacts to the music. Only things inside the picture do.
+  vec3 c = texture(uSrc, vUv).rgb;
+  if (uBloomAmt > 0.0) {
+    vec3 b = texture(uBloom, vUv).rgb / 4.0;
+    c = mix(c, max(c, b), min(1.0, uBloomAmt * 3.0)) + b * uBloomAmt * 0.6;
   }
-  float bAmt = uBloomAmt * (1.0 + uDark * (1.0 * kick + 0.5 * en + 0.6 * snap));
-  if (bAmt > 0.0) {
-    vec3 b = texture(uBloom, uv).rgb / 4.0;
-    c = mix(c, max(c, b), min(1.0, bAmt * 3.0)) + b * bAmt * 0.6;
-  }
-  // light work brightens with the music; paper work deepens its ink
-  c *= mix(1.0, 1.0 + 0.2 * kick + 0.08 * en + 0.1 * snap, uDark);
-  c = mix(c, pow(max(c, 0.0), vec3(1.0 + 0.35 * kick + 0.15 * en)), 1.0 - uDark);
   // grade in linear light
   c = c * uGain + uLift * (1.0 - c);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -86,7 +72,7 @@ void main() {
   c = pow(max(c, 0.0), vec3(uGamma));
   // vignette, elliptical and gentle
   vec2 v = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-  float vig = 1.0 - uVignette * (1.0 - 0.45 * en * uDark) * smoothstep(0.35, 1.15, length(v) * 1.1);
+  float vig = 1.0 - uVignette * smoothstep(0.35, 1.15, length(v) * 1.1);
   c *= vig;
   c *= 1.0 - uFadeBlack;
   vec3 s = toSrgb(c);
@@ -138,8 +124,7 @@ export class Finisher {
    * Render A (and B, mixed by t) to the canvas with finishing.
    * Finish params are interpolated between fa and fb by t.
    */
-  run(a: Target, b: Target | null, t: number, fa: FinishParams, fb: FinishParams | null, time: number, grainScale: number, fadeBlack: number,
-    mus: [number, number, number, number] = [0, 0, 0, 0], dark = 0) {
+  run(a: Target, b: Target | null, t: number, fa: FinishParams, fb: FinishParams | null, time: number, grainScale: number, fadeBlack: number) {
     const gl = this.gl;
     let src = a;
     if (b && t > 0.001) {
@@ -174,8 +159,7 @@ export class Finisher {
       .f('uGain', L(fa.gain[0], fbb.gain[0]), L(fa.gain[1], fbb.gain[1]), L(fa.gain[2], fbb.gain[2]))
       .f('uGamma', L(fa.gamma, fbb.gamma)).f('uSat', L(fa.saturation, fbb.saturation))
       .f('uGrainSeed', Math.floor(time * 24) % 997).f('uGrainScale', grainScale)
-      .f('uRes', this.w, this.h).f('uFadeBlack', fadeBlack)
-      .f('uMus', mus[0], mus[1], mus[2], mus[3]).f('uDark', dark);
+      .f('uRes', this.w, this.h).f('uFadeBlack', fadeBlack);
     blit(gl, null);
   }
 

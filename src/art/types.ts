@@ -33,8 +33,6 @@ export interface FinishParams {
   gain: [number, number, number];   // highlight multiply
   gamma: number;
   saturation: number;
-  /** Scales the shared music response of the finish pass (default 1). */
-  pulse?: number;
 }
 
 export interface Shared {
