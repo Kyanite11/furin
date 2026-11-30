@@ -176,6 +176,7 @@ class Watercolor implements ArtworkInstance {
   private painting = false; private load = 0; private along = 0; private strokeAge = 0;
   private pig: number[] = [0, 0, 0]; private pigIdx = 0; private press = 0; private fat = 1;
   private kickPrev = 0;
+  private charge = 0; private pig2: number[] = [0, 0, 0];
   private trail: { x: number; y: number }[] = [];
   constructor(private ctx: ArtContext) {
     this.pPaper = ctx.program('watercolor.paper', PAPER);
@@ -212,6 +213,7 @@ class Watercolor implements ArtworkInstance {
     if (idx === this.pigIdx && r.chance(0.6)) idx = (idx + 1 + r.int(0, pigs.length - 2)) % pigs.length;
     this.pigIdx = idx;
     this.pig = this.density(pigs[idx], r.range(0.75, 1.15));
+    this.pig2 = this.density(pigs[(idx + 1 + r.int(0, pigs.length - 2)) % pigs.length], r.range(0.8, 1.2));
     const left = r.chance(0.5);
     this.bx = left ? r.range(A * 0.08, A * 0.3) : r.range(A * 0.7, A * 0.92);
     this.by = r.range(0.2, 0.8);
@@ -255,14 +257,18 @@ class Watercolor implements ArtworkInstance {
     this.bx += Math.cos(h) * speed * dt;
     this.by += Math.sin(h) * speed * dt;
     // pressure: loudness presses the brush down, each beat swells it
-    this.press = env(this.press, 0.35 + 0.65 * a.energyFast * lively + 0.6 * a.kick * lively, f.realDt, 0.05, 0.25);
+    this.press = env(this.press, 0.25 + 0.6 * a.energySlow * lively, f.realDt, 0.3, 0.6);
+    const swell = this.press + 0.75 * a.kick * lively;
+    // bright hits charge the wet stroke with a second pigment, which bleeds in along it
+    this.charge = Math.max(this.charge * Math.exp(-f.realDt / 0.6), (a.snap > 0.45 ? a.snap : 0) * lively * 0.9);
+    const pigNow = this.pig.map((v, i) => v * (1 - Math.min(0.85, this.charge)) + this.pig2[i] * Math.min(0.85, this.charge));
     const taperIn = Math.min(1, this.strokeAge / 0.35);
     const size = f.params.size ?? 1;
-    const r = size * this.fat * (0.006 + 0.026 * this.press) * (0.35 + 0.65 * taperIn) * (0.55 + 0.45 * this.load);
+    const r = size * this.fat * (0.005 + 0.024 * swell) * (0.35 + 0.65 * taperIn) * (0.55 + 0.45 * this.load);
     this.along += speed * dt * 40;
     const water = (f.params.water ?? 1) * (0.55 + 0.7 * this.load);
     const conc = 0.3 + 0.5 * this.load;
-    this.pending.push({ x0, y0, x1: this.bx, y1: this.by, r, water, pig: this.pig.map((v) => v * conc), dry: clamp(1 - this.load * 1.6, 0, 0.85), along: this.along });
+    this.pending.push({ x0, y0, x1: this.bx, y1: this.by, r, water, pig: pigNow.map((v) => v * conc), dry: clamp(1 - this.load * 1.6, 0, 0.85), along: this.along });
     this.trail.push({ x: this.bx, y: this.by });
     if (this.trail.length > 60) this.trail.shift();
     // the brush runs out of paint; louder music spends it faster
@@ -282,7 +288,7 @@ class Watercolor implements ArtworkInstance {
     this.kickPrev = a.kick;
     if (!this.painting && a.silence < 0.6 && (a.onset || kickHit || a.bigMoment) && this.wait > 0.5 / lively) this.begin(f, a.bigMoment);
     if (this.painting) { this.stroke(f); this.wait = 0; }
-    if ((a.snap > 0.5 || (a.onset && a.centroid > 0.6)) && this.painting && this.rng.chance(0.18 * lively)) this.drop(f);
+    if (a.bigMoment && this.painting) { this.drop(f); this.drop(f); }
 
     const steps = this.ctx.preview ? 3 : 5;
     const stepDt = f.dt / steps;
