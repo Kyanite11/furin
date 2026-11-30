@@ -2,6 +2,8 @@ import type { ArtworkDef } from './types';
 import { scope } from './scope';
 import { strings } from './strings';
 import { orb } from './orb';
+import { cymatics } from './cymatics';
+import { contours } from './contours';
 import { tunnel } from './tunnel';
 import { ridges } from './waterfall';
 import { rain } from './rain';
@@ -9,6 +11,7 @@ import { aurora } from './aurora';
 import { nightdrive } from './nightdrive';
 import { embers } from './embers';
 import { rings } from './rings';
+import { warp } from './warp';
 import { horizon } from './horizon';
 import { impression } from './impression';
 import { sumi } from './sumi';
@@ -18,6 +21,6 @@ import { feathers } from './feathers';
 
 // Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5).
 // Gallery order: the pieces where you can see the music itself lead.
-export const ARTWORKS: ArtworkDef[] = [strings, orb, scope, ridges, tunnel, rings, aurora, embers, horizon, nightdrive, rain, impression, sumi, watercolor, bloom, feathers];
+export const ARTWORKS: ArtworkDef[] = [strings, orb, cymatics, contours, scope, ridges, tunnel, warp, rings, aurora, embers, horizon, nightdrive, rain, impression, sumi, watercolor, bloom, feathers];
 export const COLLECTIONS = ['Signal', 'Cosmos', 'Landscape', 'Painterly'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);
