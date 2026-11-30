@@ -6,7 +6,6 @@ import { Stage, type ArtSettings } from './core/stage';
 import { Settings, prefs } from './core/settings';
 import { ARTWORKS, COLLECTIONS, byId } from './art/registry';
 import type { ArtworkDef, Frame, Palette } from './art/types';
-import { hex } from './art/types';
 import { h, setOpen, svg, trapFocus, isTouch } from './ui/dom';
 import { icons, bellGlyph } from './ui/icons';
 import { installTooltips } from './ui/tooltip';
@@ -58,7 +57,7 @@ export class App {
       this.settings.set(shared.art, { ...cur, ...shared.settings, shared: { ...cur.shared, ...shared.settings.shared }, params: { ...cur.params, ...shared.settings.params } });
       history.replaceState(null, '', location.pathname);
     }
-    this.art = byId(shared?.art ?? prefs.get('artwork', 'sumi')) ?? ARTWORKS[0];
+    this.art = byId(shared?.art ?? prefs.get('artwork', 'tunnel')) ?? ARTWORKS[0];
     this.stage = new Stage(this.root, this.audio, (id) => this.settings.get(id));
     if (!this.stage.gl) { this.unsupported(); return; }
     this.stage.onFail = (m) => { if (m === 'webgl') this.unsupported(); else this.notice('This artwork couldn’t start on this device.', true); };
@@ -294,7 +293,8 @@ export class App {
   private currentPalette(): Palette {
     return this.stage.resolvePalette(this.art, this.settings.get(this.art.id));
   }
-  /** UI follows the artwork: light washi glass over light work, dark over dark. */
+  /** UI follows the artwork: light glass over light work, dark over dark. It changes only when
+   *  the artwork or palette is chosen (never on hover), and fades slowly. */
   applyTheme(pal = this.currentPalette()) {
     const dark = !!pal.dark;
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -381,7 +381,7 @@ export class App {
           h('div', { class: 'tile-meta' }, h('span', { class: 'tile-name' }, a.name), fav ?? ''),
           h('div', { class: 'tile-blurb' }, a.blurb));
         let hoverT = 0;
-        const preview = () => { clearTimeout(hoverT); hoverT = window.setTimeout(() => { this.stage.preview(a); this.previews && (this.previews.focus = a.id); this.applyTheme(this.stage.resolvePalette(a, this.settings.get(a.id))); }, 90); };
+        const preview = () => { clearTimeout(hoverT); hoverT = window.setTimeout(() => { this.stage.preview(a); this.previews && (this.previews.focus = a.id); }, 90); };
         t.addEventListener('pointerenter', (e) => { if ((e as PointerEvent).pointerType !== 'touch') preview(); });
         t.addEventListener('focus', () => { if (t.matches(':focus-visible')) preview(); });
         t.addEventListener('pointerleave', () => clearTimeout(hoverT));
@@ -392,7 +392,7 @@ export class App {
       }
     }
     // moving off the grid restores the committed artwork
-    body.addEventListener('pointerleave', () => { this.stage.preview(null); this.applyTheme(); });
+    body.addEventListener('pointerleave', () => { this.stage.preview(null); });
     // arrow keys move between tiles
     body.addEventListener('keydown', (e) => {
       const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
@@ -430,8 +430,8 @@ export class App {
       else disc.append(svg(icons.plus));
       const id = p ? p.id : 'custom';
       const b = h('button', { class: `sw${isCustom ? ' custom' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(st.palette === id), 'aria-label': p ? p.name : 'Custom palette', 'data-tip': p ? p.name : 'Custom colours' }, disc);
-      b.addEventListener('pointerenter', () => { if (colors) { this.stage.previewPalette(colors); this.applyTheme({ id, name: '', colors, dark: p ? p.dark : lum(colors[0]) < 0.3 }); } });
-      b.addEventListener('pointerleave', () => { this.stage.previewPalette(null); this.applyTheme(); });
+      b.addEventListener('pointerenter', () => { if (colors) this.stage.previewPalette(colors); });
+      b.addEventListener('pointerleave', () => { this.stage.previewPalette(null); });
       b.addEventListener('click', () => {
         if (isCustom && !st.custom) st.custom = [...this.currentPalette().colors];
         st.palette = id;
@@ -764,4 +764,3 @@ export class App {
   }
 }
 
-function lum(c: string) { const [r, g, b] = hex(c); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
