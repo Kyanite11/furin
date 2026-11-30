@@ -1,0 +1,108 @@
+# Fūrin — wishlist and running notes
+
+A living list so work can pick up after a context reset. Newest notes at the
+top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
+(what was built when).
+
+## What has worked (keep doing this)
+
+- **The house look:** warm tones, film grain, soft glow, restrained, elegant
+  palettes. It works on the painterly pieces *and* on Horizon. Keep it
+  everywhere.
+- **Horizon / retro-future:** the spectrum as a mountain range under a cut sun,
+  without flashes. Wanted: many more pieces in this vein.
+- **Impression** is the favourite so far (after round 3), with "kind of
+  beautiful" and still room to go.
+- **The Watercolor brush idea:** one loaded brush that the music moves.
+- **Feathers:** pleasant; things suspended and drifting in moving air.
+- **The bottom bar** and the overall UI layout.
+- **RETHINK.md** (round 3): removing every global pulse, music acting through
+  the picture's own physics. "Definitely an improvement."
+
+## What has failed (don't repeat)
+
+- Whole-frame pulse, flash, zoom or exposure on the beat (round 2).
+- Beat-driven swelling of lines: Calligraphy became a tapeworm, Watercolor
+  beads.
+- Disc-shaped stroke clusters in Impression (a "ball of energy" travelling).
+- Judging motion from screenshots.
+
+## Open problems in the current pieces
+
+- **Impression:** every stroke is the same shape at different sizes. It needs
+  organic variety (stroke families, irregular lengths, bristle loads, dry
+  brush, curved strokes), and the scene is always the same lily pond. The
+  scene is a procedural formula (noise fields for water, willow reflections,
+  pads and flowers), not an image.
+- **Watercolor:** strokes too thin and too even, worm-like, visible ridges
+  between stamped segments. Not yet natural watercolour.
+- **Calligraphy:** still squiggles. Either a real glyph grammar or retire it.
+- **Codex:** unclear what it shows. Retire candidate.
+- **Murmuration:** reads as locusts; odd rendering artefacts. Retire or rework.
+- **Bloom:** "interesting idea", not sure it works.
+- **UI:** the switch between light and dark glass as you change artwork is too
+  sudden, almost strobing. It needs a slow, gentle transition, or one neutral
+  surface for all. (Keep the warm look for now; bigger UI pass later.)
+
+## Ideas (unbuilt)
+
+**A modern, tasteful MilkDrop** (the original inspiration): see
+"Direction under discussion" below.
+
+**Retro-future:** more Horizon-like pieces: night drive (road and the
+spectrum as a city skyline), a desert at noon, a moonrise over the sea, an
+orbital view, a 70s sci-fi paperback-cover sunset.
+
+**Space:** a nebula painted by fluid; a ringed planet whose rings carry the
+spectrum; a slow star tunnel (a calm version of the *2001* star gate);
+eclipses; a comet.
+
+**Nature:** a waterfall; wind through tall grass; falling leaves; cherry
+petals in the wind (a "drift" family with Feathers); an aurora; the sea at
+night; rain on a pond; snow.
+
+**Line:** more harmonograph-like pieces; spirographs; contour lines of a
+moving terrain; a single endless line drawing (Picasso-style one-liners
+assembled from the melody); Lissajous figures from the stereo channels.
+
+**Kinetic** (for beat-driven music, no flashing): a ring tunnel, an aurora
+with the spectrum in its folds, ferrofluid, a curl-noise particle field.
+
+**Product:** a "journey" mode that moves between pieces on the music's
+section changes; a live spectrum line in the bar.
+
+## Demo tracks to add (licences checked, not downloaded yet)
+
+- **Bach, Goldberg Variations, Kimiko Ishizaka** (the *Open Goldberg
+  Variations*): released CC0, so it can ship in the app. Variation 1 or 5 are
+  bright, elegant and quicker than the Satie. (opengoldbergvariations.org,
+  archive.org)
+- **Bach, Well-Tempered Clavier, Kimiko Ishizaka:** also an open (CC0)
+  release. Prelude in C major is flowing and moderate.
+- **Musopen** recordings are public domain (Chopin, Debussy, Mozart and more);
+  free accounts have a daily download cap.
+- **Electronic test track:** OpenGameArt lists CC0 electronic packs (for
+  example a rhythm-game pack with trance, techno and drum and bass). Check each
+  track's own page for the licence before using it.
+
+## Direction under discussion (round 4 brainstorm)
+
+Summary of the proposal discussed with the user on 2026-11-29. Not yet
+agreed.
+
+- Build one great **engine** instead of ten one-off simulations. MilkDrop's
+  magic is a feedback loop: every frame warps the previous frame (zoom,
+  rotate, a per-pixel motion field), fades it a little, and draws a few new
+  things on top. That one idea gives endless, flowing, hypnotic motion and
+  scales to thousands of presets.
+- The modern, tasteful version: the same loop, but the warp is a smooth
+  physical flow (fluid), the new marks are well drawn (soft particles, fine
+  lines, brush strokes), and the finish is our house look. No strobing, no
+  rainbow, no kaleidoscope by default.
+- **Pieces become presets** (small files describing a flow, emitters, a
+  palette and how the music drives them), so making a new world is quick and
+  many registers fit one engine: retro-future, space, nature, line, ink.
+- **Music across timescales:** beat (marks), bar (gestures), phrase (the
+  scene evolves), section (journey moves on). Not only loudness and beats.
+- Keep the best bespoke pieces (Impression, Horizon, Sumi, Watercolor as a
+  real painting) as "hero" works alongside the engine presets.
