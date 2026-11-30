@@ -3,6 +3,7 @@ import { scope } from './scope';
 import { strings } from './strings';
 import { wave } from './wave';
 import { wisp } from './wisp';
+import { bounce } from './bounce';
 import { orbits } from './orbits';
 import { corridor } from './corridor';
 import { orb } from './orb';
@@ -27,6 +28,6 @@ import { feathers } from './feathers';
 
 // Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5).
 // Gallery order: the pieces where you can see the music itself lead.
-export const ARTWORKS: ArtworkDef[] = [wave, wisp, strings, orb, cymatics, contours, scope, ridges, tunnel, mandala, warp, corona, rings, aurora, embers, orbits, corridor, horizon, nightdrive, rain, impression, sumi, watercolor, bloom, feathers];
+export const ARTWORKS: ArtworkDef[] = [wave, wisp, strings, orb, bounce, cymatics, contours, scope, ridges, tunnel, mandala, warp, corona, rings, aurora, embers, orbits, corridor, horizon, nightdrive, rain, impression, sumi, watercolor, bloom, feathers];
 export const COLLECTIONS = ['Signal', 'Cosmos', 'Poster', 'Landscape', 'Painterly'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);
