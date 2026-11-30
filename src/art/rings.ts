@@ -10,7 +10,8 @@ import { env, SPEC_N } from '../audio/features';
 const MAXW = 6;
 
 const FRAG = PRELUDE + `
-uniform float uAspect, uTime, uTilt, uSpin;
+uniform float uAspect, uTime, uTilt, uSpin, uZoom, uRoll;
+uniform vec4 uMoons;   // two moons: angle, radius ; angle, radius
 uniform float uSpec[${SPEC_N}];
 uniform float uWave[${MAXW}];   // radius of each travelling wave (0 = none)
 uniform vec3 uSpace, uPlanet, uBand, uRingLo, uRingHi, uSun;
@@ -45,10 +46,10 @@ vec4 ringAt(float r) {
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
   vec2 c = vec2(uAspect * 0.5, 0.5);
-  float R = 0.19;
+  float R = 0.19 * uZoom;
   vec2 q = (p - c) / R;                          // in planet radii
   // a slight roll of the whole system
-  float roll = -0.18;
+  float roll = uRoll;
   q = mat2(cos(roll), -sin(roll), sin(roll), cos(roll)) * q;
   vec3 col = uSpace;
   // stars
@@ -105,6 +106,8 @@ class Rings implements ArtworkInstance {
   private waves = new Float32Array(MAXW);
   private kickPrev = 0;
   private spin = 0;
+  private cam = 0;
+  private moon = [0.4, 2.1];
   private pal = palettes[0];
   constructor(private ctx: ArtContext) { this.p = ctx.program('rings', FRAG); }
   resize() {}
@@ -124,9 +127,15 @@ class Rings implements ArtworkInstance {
       if (this.waves[i] > 2.8) this.waves[i] = 0;
     }
     this.spin += f.dt * 0.03;
+    // the camera breathes: a slow drift in, out and around over tens of seconds
+    this.cam += f.dt;
+    const zoom = 1 + 0.08 * Math.sin(this.cam * 0.11) + 0.04 * Math.sin(this.cam * 0.047 + 1);
+    const roll = -0.18 + 0.06 * Math.sin(this.cam * 0.07);
+    this.moon[0] += f.dt * (0.08 + 0.12 * a.energySlow);
+    this.moon[1] += f.dt * (0.05 + 0.08 * a.energySlow);
     const c = this.pal.colors.map(lin);
-    const tilt = 0.2 + 0.25 * (f.params.tilt ?? 0.5);
-    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin)
+    const tilt = (0.2 + 0.25 * (f.params.tilt ?? 0.5)) * (1 + 0.12 * Math.sin(this.cam * 0.083 + 2));
+    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin).f('uZoom', zoom).f('uRoll', roll).f('uMoons', this.moon[0], 3.3, this.moon[1], 4.3)
       .fv('uSpec', this.sm).fv('uWave', this.waves)
       .v3('uSpace', c[0]).v3('uPlanet', c[1]).v3('uBand', c[2]).v3('uRingLo', c[3]).v3('uRingHi', c[4]).v3('uSun', c[5]);
     blit(this.ctx.gl, out);
