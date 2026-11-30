@@ -114,7 +114,8 @@ class Wash implements ArtworkInstance {
         out.push(ax, ay, av);
         const len = Math.hypot(bx - ax, by - ay);
         const v = (av + bv) * 0.5;
-        out.push((ax + bx) / 2 + this.rng.gauss() * len * amt * v, (ay + by) / 2 + this.rng.gauss() * len * amt * v, v * 0.9);
+        // open lines (band edges) only move up and down, so the fill below never folds over itself
+        out.push((ax + bx) / 2 + (open ? 0 : this.rng.gauss() * len * amt * v), (ay + by) / 2 + this.rng.gauss() * len * amt * v * (open ? 0.55 : 1), v * 0.9);
       }
       p = out;
     }
@@ -155,7 +156,7 @@ class Wash implements ArtworkInstance {
         const y0 = 0.45 + r.next() * 0.1;
         const sky: number[] = [];
         for (let i = 0; i <= 10; i++) sky.push(-0.05 + (A + 0.1) * i / 10, y0 + 0.03 * Math.sin(i * 1.3 + r.next() * 6));
-        this.queue(sky, c[1], 0.7, L, 1.6, 1.05);
+        this.queue(sky, c[1], 0.7, L, 0.9, 1.05);
         // sometimes a sun
         if (r.chance(0.6)) {
           const sx = A * (0.25 + 0.5 * r.next()), sy = 0.68 + 0.12 * r.next(), sr = 0.05 + 0.03 * r.next();
