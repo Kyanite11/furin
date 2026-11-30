@@ -1,0 +1,8 @@
+{
+  "title": "Fūrin",
+  "description": "Living artworks that move with your music.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "icons/icon-512.png",
+  "general": { "supportsaudioprocessing": true }
+}

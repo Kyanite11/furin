@@ -291,3 +291,10 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 }
 
 .panel:focus, .sheet:focus, .gallery:focus { outline: none; }
+
+/* wallpaper hosts: the artwork only */
+body.wallpaper .ui, body.wallpaper .tip { display: none !important; }
+body.wallpaper, body.wallpaper * { cursor: none !important; }
+
+.bell .tanzaku { fill: var(--accent); }
+.veil .bell .tanzaku { fill: #b5462a; }

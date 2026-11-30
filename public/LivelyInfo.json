@@ -1,0 +1,14 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Fūrin",
+  "Thumbnail": "icons/icon-512.png",
+  "Preview": "",
+  "Desc": "Living artworks that move with your music. Hears system audio through Lively.",
+  "Author": "Stefan Tilke",
+  "License": "",
+  "Contact": "",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "--audio",
+  "IsAbsolutePath": false
+}

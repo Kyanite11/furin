@@ -4,7 +4,7 @@
 
 import { PRELUDE, blit, type Program, type Target } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
-import { Instances, QUAD_VERT_HEAD, PAPER_GLSL, blendAlpha, blendOff } from './lib/gfx';
+import { Instances, QUAD_VERT_HEAD, blendAlpha, blendOff } from './lib/gfx';
 import { Rng, clamp, noise1 } from '../lib/rng';
 import { env } from '../audio/features';
 
@@ -18,7 +18,7 @@ float petalShape(float u, float v, float type, float ruffle, float seed) {
     u += notch;
   } else if (type < 1.5) { // peony: broad, ruffled edge
     w = pow(max(sin(3.14159 * clamp(u, 0.0, 1.0)), 0.0), 0.45);
-    w *= 1.0 + ruffle * 0.12 * (sin(v * 9.0 + seed * 7.0) * 0.5 + (vnoise(vec2(v * 5.0, seed * 13.0)) - 0.5));
+    w *= 1.0 + ruffle * 0.12 * (sin(v * 9.0 + seed * 7.0) * 0.5 + sin(v * 4.3 + seed * 13.0) * 0.35);
   } else {                 // lotus: long and pointed
     w = pow(max(sin(3.14159 * clamp(u, 0.0, 1.0)), 0.0), 0.8) * (1.0 - 0.35 * u);
   }
@@ -28,7 +28,7 @@ float petalShape(float u, float v, float type, float ruffle, float seed) {
 }
 `;
 
-const FRAG = PRELUDE + PAPER_GLSL + PETAL_GLSL + `
+const FRAG = PRELUDE + PETAL_GLSL + `
 uniform float uAspect, uPx, uTime;
 uniform vec4 uF[3];   // x, y, radius, rotation
 uniform vec4 uG[3];   // open 0..1, type, petals, tremble
@@ -41,7 +41,7 @@ vec4 over(vec4 top, vec4 under) { return vec4(top.rgb * top.a + under.rgb * unde
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
   vec2 q = gl_FragCoord.xy / uPx;
-  vec3 pt = paperTex(q, 0.0);
+  vec3 pt = vec3(vnoise(q * 0.09) * 0.7 + vnoise(q * 0.03) * 0.3, 0.0, vnoise(q * 0.6));
   // ground: soft, slightly uneven gouache wash
   vec3 bg = uBg * (0.93 + 0.1 * fbm(p * 2.0, 3)) * (0.985 + 0.03 * pt.r);
   float shadow = 0.0;
@@ -82,7 +82,7 @@ void main() {
         float lm = smoothstep(-aa, aa, lsd);
         // leaf: darker at the edge, a pale midrib and side veins
         float lu = lp.x / LL, lv = lp.y / LW;
-        vec3 lc = mix(uStem * 0.75, uStem * 1.3, smoothstep(0.0, 1.0, lu)) * (0.9 + 0.1 * vnoise(lp * 90.0));
+        vec3 lc = mix(uStem * 0.75, uStem * 1.3, smoothstep(0.0, 1.0, lu)) * (0.95 + 0.05 * sin(lp.x * 140.0) * sin(lp.y * 90.0));
         lc = mix(lc, lc * 0.78, smoothstep(0.0, LW * 0.25, -lsd + LW * 0.25) * 0.0 + smoothstep(LW * 0.2, 0.0, lsd) * 0.6);
         lc = mix(lc, lc * 1.35 + 0.02, smoothstep(0.006, 0.0, abs(lp.y)) * step(0.02, lu));
         float sv = smoothstep(0.08, 0.0, abs(fract((lu - abs(lv) * 0.35) * 7.0) - 0.5)) * smoothstep(0.05, 0.3, abs(lv)) * 0.5;
@@ -118,13 +118,13 @@ void main() {
         vec3 col = mix(uDeep, uPetal, smoothstep(0.0, 0.35, u));
         col = mix(col, uPetalTip, smoothstep(0.45, 1.0, u) * 0.8);
         col *= 0.92 + 0.08 * (1.0 - rk * 0.3);
-        float vein = (0.5 + 0.5 * sin(v * 11.0 + vnoise(vec2(u * 6.0, seed)) * 2.0)) * smoothstep(0.1, 0.5, u) * (1.0 - u);
+        float vein = (0.5 + 0.5 * sin(v * 11.0 + sin(u * 6.0 + seed) * 1.5)) * smoothstep(0.1, 0.5, u) * (1.0 - u);
         col *= 1.0 - 0.05 * vein;
         // translucent, lighter edges; each petal its own slightly different tone
         float rim = smoothstep(0.0, W * 0.12, sd);
         col = mix(mix(col, uPetalTip, 0.45), col, rim);
         col *= 0.94 + 0.1 * fract(sin(seed * 12.9) * 4375.5);
-        col *= 0.96 + 0.08 * vnoise(lp * 260.0 + seed);
+        col *= 0.97 + 0.06 * hash12(floor(lp * 520.0) + seed);
         acc = over(vec4(col, m), acc);
       }
     }

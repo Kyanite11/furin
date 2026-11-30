@@ -27,6 +27,7 @@ interface Slot {
   time: number;
   ready: boolean;
   palCur: number[][];   // displayed palette (interpolated), sRGB 0..1
+  tier: number;
 }
 
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5, 0.42];
@@ -128,14 +129,15 @@ export class Stage {
 
   private createSlot(def: ArtworkDef): Slot {
     const progs: Program[] = [];
+    const tier = this.tier;
     const inst = def.create({
-      gl: this.gl, caps: this.caps, tier: this.tier, preview: false, seed: Math.random(),
+      gl: this.gl, caps: this.caps, tier, preview: false, seed: Math.random(),
       program: (n, s, v) => this.program(n, s, progs, v),
     });
     const st = this.settingsFor(def.id);
     const pal = this.resolvePalette(def, st);
     inst.setPalette?.(pal);
-    return { def, inst, progs, out: null, time: 0, ready: false, palCur: pal.colors.map(hex) };
+    return { def, inst, progs, out: null, time: 0, ready: false, palCur: pal.colors.map(hex), tier };
   }
 
   private disposeSlot(s: Slot | null) {
@@ -170,6 +172,13 @@ export class Stage {
       this.next = null;
       this.mixT = 0;
     }
+  }
+
+  /** Rebuild the current artwork with a crossfade if Detail moved it to another tier. */
+  reloadIfTierChanged() {
+    if (!this.cur || this.next || this.cur.tier === this.tier) return;
+    this.next = this.createSlot(this.cur.def);
+    this.mixT = 0;
   }
 
   /** Gallery hover: preview another artwork on the main canvas; null restores. */
@@ -229,7 +238,8 @@ export class Stage {
     const cw = this.host.clientWidth || window.innerWidth, ch = this.host.clientHeight || window.innerHeight;
     const mobile = matchMedia('(pointer: coarse)').matches;
     const maxPx = mobile ? 1.6e6 : 3.0e6;
-    let s = dpr * SCALES[this.scaleIdx];
+    // Ambient runs for hours: cap the pixel density so laptops stay cool
+    let s = (this.ambient ? Math.min(dpr, 1.5) : dpr) * SCALES[this.scaleIdx];
     if (cw * ch * s * s > maxPx) s = Math.sqrt(maxPx / (cw * ch));
     const w = Math.max(2, Math.round(cw * s)), h = Math.max(2, Math.round(ch * s));
     this.pxPerCss = s;

@@ -1,5 +1,40 @@
 # Fūrin — Night log
 
+## Summary (read this first)
+
+All seven phases of the build order are done, committed and pushed to the
+private repo `Kyanite11/furin`.
+
+- **Research** with sources → RESEARCH.md, DESIGN-SYSTEM.md, ART-DIRECTION.md.
+- **Ten artworks** in four collections, each reviewed in at least three
+  visual rounds: Sumi, Watercolor, Impression, Calligraphy · Bloom, Feathers,
+  Murmuration · Codex, Harmonograph · Horizon.
+- **Interface:** quiet bar with a swaying bell, gallery with live previews and
+  hover-preview, Tune (palette + custom colours, 3 artwork + 4 shared
+  controls, presets, Surprise me), input sheet ordered by what the browser
+  supports, right-click menu, shortcuts, idle fade, all states.
+- **Audio:** demo, file, tab, system, mic, Wallpaper Engine, Lively;
+  musical feature extraction (auto-gain bands, envelopes, spectral-flux
+  onsets, big moments, centroid, tempo + beat phase, silence).
+- **Platform:** share links, Ambient (30 fps, pixel-density cap), wallpaper
+  mode, PWA with offline audio, icons from the fūrin glyph.
+- **Performance (RTX 4090 laptop, D3D11):** whole frames 0.4–1.4 ms except
+  Murmuration 3.6 ms (CPU flocking, cut from 8 ms). Cold shader links all
+  ≤ ~200 ms after specialising the paper shader (Bloom was 264 ms).
+
+**What I'd look at first in the morning**
+1. Open it in a visible window with real music. The browser pane was hidden
+   all night: rAF never fired, so the artworks were reviewed with a dev
+   snapshot harness in Ambient mode. Their response to live music
+   (Calligraphy and Watercolor especially) still needs eyes and ears.
+2. Tab and system capture need a human to pick a source; they're implemented
+   to the documented APIs but haven't been exercised end to end.
+3. Mid-range hardware: numbers above are from a 4090. Adaptive quality and
+   tiers should cover weaker GPUs; Murmuration is the CPU-heaviest piece.
+4. Name: "Fūrin" showed no conflicts in an App Store/web search; domain not
+   checked.
+
+
 ## Phase 1 · Research (done)
 
 - Wrote RESEARCH.md (sources per section), DESIGN-SYSTEM.md, ART-DIRECTION.md.
@@ -95,3 +130,85 @@
   (now the surface itself takes focus unless opened by keyboard); the input
   sheet overflowed a 500 px window (now scrolls, copy shortened); the meter
   zigzagged; double-rAF open transitions stalled in throttled pages.
+
+## Phase 4 · Artworks (done)
+
+All ten ship. Shared helpers: `Ribbon` (pen/brush lines as one strip per draw,
+pixel-accurate AA), `Instances` (instanced quads), `PenArt` (persistent sheet
++ fade + baked paper), procedural papers (cold-press, laid, canvas, smooth).
+
+| Artwork | Technique | Rounds and what changed |
+|---|---|---|
+| Watercolor | 2-target sim (wet pigment density + water / fixed density), subtractive mixing, granulation in paper hollows, edge darkening, backruns | polka-dot discs → brushed pools along a curve with a pigment gradient and charged second colour → more irregular edges |
+| Impression | 1–5k instanced oil strokes per second repainting a procedural lily pond along a flow field; impasto ridges; canvas weave | camouflage pads and pink rectangles → shaded pads, round flowers, larger strokes → rounded, tapered, bent strokes |
+| Calligraphy | spring-driven brush tip chasing pitch, broad-nib width by direction, bristle and dry-brush streaks, MAX blending | barbed-wire scribble → nib contrast, rare loops, smooth joins → bolder, tapered starts |
+| Bloom | SDF petals (cherry, peony, lotus), contact shadows, leaves with veins, drifting instanced petals | half-coverage discs bug → tilt, shadows, translucent rims → leaf veins |
+| Feathers | falling-leaf flutter physics, gusts on onsets, DoF by depth, procedural vanes/barbs/down | grass blades → wider and higher contrast → quad edges fixed |
+| Murmuration | 1.4–4.2k CPU boids, 7 nearest neighbours via spatial hash, hawk on big moments | leaf clump and mesa treeline → small birds, far hills → flock kept in frame |
+| Codex | chalk construction + sepia volutes, flight studies, mirror-script blocks on laid paper with foxing | too small and slow → larger studies, start at once, lighter edges |
+| Harmonograph | damped pendulums drawn as additive pen density; ink darkens, light glows | grey → darker ink; Light-in-space checked |
+| Horizon | single shader: airbrush sky, cut sun, ridges, perspective grid, onset pulse | invisible cuts, sparse grid → fixed |
+
+- **Testing note:** the browser pane was hidden all night, so rAF never fired
+  and screenshots were stale. A dev-only harness (`shoot(id, frames)` →
+  `stage.snap` → Vite middleware writes `.snaps/*.png`) renders N frames
+  synchronously in Ambient and saves real full-resolution frames. This is how
+  every artwork was reviewed.
+- **Rough:** artworks were reviewed with the Ambient score, not live music
+  (fast-forwarded frames can't hear audio). Calligraphy and Watercolor would
+  benefit from another pass with real music.
+
+## Phase 5 · Ambient, share links, big screen, wallpaper, PWA (done)
+
+- Ambient caps at 30 fps and device-pixel ratio 1.5 so laptops stay cool.
+- Share links: `#a=<artwork>&p=<palette>&<params>` (copy from the right-click
+  menu); applied on load, then cleared from the address bar.
+- "On a big screen" sheet: second monitor, HDMI, Cast tab, AirPlay mirroring,
+  the TV's own browser, wallpaper apps.
+- Wallpaper mode (`?wallpaper`, or detected Wallpaper Engine / Lively): no
+  interface, no demo, host audio when it arrives. `LivelyInfo.json` (with
+  `--audio`) and Wallpaper Engine `project.json` ship in `dist/`.
+- Build uses `base: './'` so it runs from a folder; fonts moved into bundled
+  assets; demo path made relative.
+- PWA: manifest (fullscreen display), hand-written service worker: page is
+  network-first, assets cache-first, audio ranges served from the cached file.
+
+## Phase 6 · Logo, loading, About (done)
+
+- Glyph: bell dome, fine line, vermilion paper strip (tanzaku). Same glyph in
+  the bar, where the strip sways with the music like a damped pendulum.
+- Wordmark: FŪRIN in Spectral Light, 0.42em tracking.
+- Icons 32/180/192/512 + maskable + SVG favicon, rasterised from the SVG in
+  the browser.
+- Loading veil: wordmark with the strip swaying (static under reduced motion).
+- About sheet: what a fūrin is, credits for the demo performance and fonts.
+
+## Phase 7 · Performance and slop review (done)
+
+- Cold link times (cache-busted, D3D11): highest Bloom ~200 ms (was 264),
+  Impression strokes 123, Sumi paper 111; everything else < 45 ms. Fix: the
+  shared paper shader is now generated per paper kind; Bloom's per-petal
+  value noise replaced with cheap sines.
+- Frame cost per artwork measured with a sync readPixels; Murmuration's
+  neighbour search rewritten (typed-array grid, staggered 7-NN refresh):
+  8.0 → 3.6 ms with 3,200 birds.
+- Adaptive quality now ignores throttled intervals (occluded windows used to
+  drop quality permanently).
+- Detail slider rebuilds the artwork at the new tier with a crossfade.
+- **Slop checklist pass:** no gradients/glows/emoji/banned fonts in the UI
+  (removed a rainbow conic "custom" swatch); ≤ 2 frosted surfaces except when
+  a notice shows over an open panel; every control has a tooltip, keyboard
+  path and focus ring; copy is short and specific; motion 120–260 ms ease-out,
+  reduced-motion safe; light and dark glass checked over bright and dark art.
+- **Deviation logged:** GRAPHICS-PERFORMANCE-STANDARDS asks to destroy WebGL
+  contexts on `visibilitychange`. The main stage stops its loop but keeps its
+  context while hidden, because the painting lives in it; it is released on
+  `pagehide` paths and recovered with a fresh canvas on loss. The gallery's
+  preview context is destroyed whenever the gallery closes.
+
+### Still rough
+- Feathers and Bloom read slightly illustrative/clean next to the ink pieces;
+  more texture (gouache grain, feather translucency) would lift them.
+- Watercolor edges could darken more as they dry.
+- Murmuration is CPU-bound; a GPU (texture) boids path would free phones.
+- Notices can stack a third glass surface over an open panel.

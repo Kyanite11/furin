@@ -81,7 +81,12 @@ class Murmuration implements ArtworkInstance {
   private roost = { x: 0.8, y: 0.62, z: 0 };
   private hawk = { x: -1, y: 0, vx: 0, vy: 0, t: 0 };
   private tight = 0.5;
-  private cells = new Map<number, number[]>();
+  private cellStart: Int32Array | null = null;
+  private sorted: Int32Array | null = null;
+  private cellOf: Int32Array | null = null;
+  private nbr: Int32Array | null = null;
+  private fillTmp: Int32Array | null = null;
+  private frame = 0;
   constructor(private ctx: ArtContext) {
     this.pBg = ctx.program('murmuration.bg', BG);
     this.p = ctx.program('murmuration', FRAG, VERT);
@@ -123,35 +128,63 @@ class Murmuration implements ArtworkInstance {
     }
     if (this.hawk.t > 0) { this.hawk.t -= f.dt; this.hawk.x += this.hawk.vx * f.dt; this.hawk.y += this.hawk.vy * f.dt; }
 
-    // spatial hash
+    // spatial grid (counting sort into typed arrays; no allocation per frame)
     const N = this.n, P = this.pos, V = this.vel;
     const cs = 0.035;
-    const key = (x: number, y: number, z: number) => ((Math.floor(x / cs) + 512) * 1024 + (Math.floor(y / cs) + 512)) * 64 + (Math.floor(z / cs) + 32);
-    this.cells.clear();
-    for (let i = 0; i < N; i++) {
-      const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
-      let c = this.cells.get(k);
-      if (!c) { c = []; this.cells.set(k, c); }
-      c.push(i);
-    }
+    const gx0 = -0.6, gy0 = -0.3, gz0 = -0.7;
+    const GX = Math.ceil((A + 1.2) / cs), GY = Math.ceil(1.8 / cs), GZ = Math.ceil(1.4 / cs);
+    const cellsN = GX * GY * GZ;
+    if (!this.cellStart || this.cellStart.length !== cellsN + 1) { this.cellStart = new Int32Array(cellsN + 1); }
+    if (!this.sorted || this.sorted.length !== N) { this.sorted = new Int32Array(N); this.cellOf = new Int32Array(N); this.nbr = new Int32Array(N * 7).fill(-1); }
+    const start = this.cellStart, sorted = this.sorted, cellOf = this.cellOf!;
+    start.fill(0);
+    const cell = (x: number, y: number, z: number) => {
+      const cx = Math.min(GX - 1, Math.max(0, Math.floor((x - gx0) / cs)));
+      const cy = Math.min(GY - 1, Math.max(0, Math.floor((y - gy0) / cs)));
+      const cz = Math.min(GZ - 1, Math.max(0, Math.floor((z - gz0) / cs)));
+      return (cx * GY + cy) * GZ + cz;
+    };
+    for (let i = 0; i < N; i++) { const c = cell(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); cellOf[i] = c; start[c + 1]++; }
+    for (let c = 0; c < cellsN; c++) start[c + 1] += start[c];
+    const fill = this.fillTmp && this.fillTmp.length === cellsN ? this.fillTmp : (this.fillTmp = new Int32Array(cellsN));
+    fill.fill(0);
+    for (let i = 0; i < N; i++) { const c = cellOf[i]; sorted[start[c] + fill[c]++] = i; }
+    this.frame++;
     const dt = Math.min(f.dt, 0.04) * f.motion;
     const speed = (0.16 + 0.12 * a.energyFast * lively) * (0.8 + 0.3 * f.shared.speed);
     const nd = new Float32Array(7), ni = new Int32Array(7);
+    const NB = this.nbr!;
     for (let i = 0; i < N; i++) {
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
-      // seven nearest neighbours
-      let cnt = 0, worst = 0;
-      const cx = Math.floor(x / cs), cy = Math.floor(y / cs), cz = Math.floor(z / cs);
-      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) for (let oz = -1; oz <= 1; oz++) {
-        const c = this.cells.get(((cx + ox + 512) * 1024 + (cy + oy + 512)) * 64 + (cz + oz + 32));
-        if (!c) continue;
-        for (let q = 0; q < c.length && q < 24; q++) {
-          const j = c[q];
-          if (j === i) continue;
+      let cnt = 0;
+      // each bird refreshes its seven nearest neighbours every third frame
+      if ((i + this.frame) % 3 === 0 || NB[i * 7] < 0) {
+        let worst = 0;
+        const c0 = cellOf[i];
+        const cz0 = c0 % GZ, cy0 = Math.floor(c0 / GZ) % GY, cx0 = Math.floor(c0 / (GZ * GY));
+        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) for (let oz = -1; oz <= 1; oz++) {
+          const cx = cx0 + ox, cy = cy0 + oy, cz = cz0 + oz;
+          if (cx < 0 || cy < 0 || cz < 0 || cx >= GX || cy >= GY || cz >= GZ) continue;
+          const c = (cx * GY + cy) * GZ + cz;
+          const qEnd = Math.min(start[c + 1], start[c] + 7);
+          for (let q = start[c]; q < qEnd; q++) {
+            const j = sorted[q];
+            if (j === i) continue;
+            const dx = P[j * 3] - x, dy = P[j * 3 + 1] - y, dz = P[j * 3 + 2] - z;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (cnt < 7) { nd[cnt] = d2; ni[cnt] = j; cnt++; if (cnt === 7) { worst = 0; for (let w = 1; w < 7; w++) if (nd[w] > nd[worst]) worst = w; } }
+            else if (d2 < nd[worst]) { nd[worst] = d2; ni[worst] = j; worst = 0; for (let w = 1; w < 7; w++) if (nd[w] > nd[worst]) worst = w; }
+          }
+        }
+        for (let k = 0; k < 7; k++) NB[i * 7 + k] = k < cnt ? ni[k] : -1;
+      } else {
+        for (let k = 0; k < 7; k++) {
+          const j = NB[i * 7 + k];
+          if (j < 0) break;
+          ni[cnt] = j;
           const dx = P[j * 3] - x, dy = P[j * 3 + 1] - y, dz = P[j * 3 + 2] - z;
-          const d2 = dx * dx + dy * dy + dz * dz;
-          if (cnt < 7) { nd[cnt] = d2; ni[cnt] = j; if (d2 > nd[worst]) worst = cnt; cnt++; if (cnt === 7) { worst = 0; for (let w = 1; w < 7; w++) if (nd[w] > nd[worst]) worst = w; } }
-          else if (d2 < nd[worst]) { nd[worst] = d2; ni[worst] = j; worst = 0; for (let w = 1; w < 7; w++) if (nd[w] > nd[worst]) worst = w; }
+          nd[cnt] = dx * dx + dy * dy + dz * dz;
+          cnt++;
         }
       }
       let ax = 0, ay = 0, az = 0;
@@ -162,7 +195,7 @@ class Murmuration implements ArtworkInstance {
           mx += P[j * 3]; my += P[j * 3 + 1]; mz += P[j * 3 + 2];
           vx += V[j * 3]; vy += V[j * 3 + 1]; vz += V[j * 3 + 2];
           const d2 = nd[k];
-          if (d2 < 0.00022) { const s = 1.6 / (d2 + 1e-6); sx += (x - P[j * 3]) * s; sy += (y - P[j * 3 + 1]) * s; sz += (z - P[j * 3 + 2]) * s; }
+          if (d2 < 0.0004) { const s = 2.2 / (d2 + 2e-5); sx += (x - P[j * 3]) * s; sy += (y - P[j * 3 + 1]) * s; sz += (z - P[j * 3 + 2]) * s; }
         }
         const ic = 1 / cnt;
         ax += (mx * ic - x) * 2.2 * coh + (vx * ic - V[i * 3]) * 2.4;

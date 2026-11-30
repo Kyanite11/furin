@@ -5,12 +5,12 @@
 
 import { PRELUDE, Target, blit, type GL, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
-import { PAPER_GLSL } from './lib/gfx';
+import { paperGlsl } from './lib/gfx';
 import { Rng, clamp } from '../lib/rng';
 
 const MAXB = 16;
 
-const PAPER = PRELUDE + PAPER_GLSL + `
+const PAPER = PRELUDE + paperGlsl(0) + `
 uniform float uPx;
 uniform float uSeed;
 void main() {

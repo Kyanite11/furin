@@ -5,7 +5,7 @@
 
 import { PRELUDE, Target, blit, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
-import { PAPER_GLSL, blendAlpha, blendOff } from './lib/gfx';
+import { paperGlsl, blendAlpha, blendOff } from './lib/gfx';
 import { Rng } from '../lib/rng';
 import { env } from '../audio/features';
 
@@ -124,7 +124,7 @@ void main() {
   fragColor = vec4(col, a * uAlpha);
 }`;
 
-const SHOW = PRELUDE + PAPER_GLSL + `
+const SHOW = PRELUDE + paperGlsl(2) + `
 uniform sampler2D uAcc;
 uniform float uPx;
 void main() {

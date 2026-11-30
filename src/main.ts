@@ -16,3 +16,8 @@ if (import.meta.env.DEV) {
     return app.stage.snap(name ?? id, frames);
   };
 }
+
+// installable and offline after the first visit (not in dev, not from a folder)
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

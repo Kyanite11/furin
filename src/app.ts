@@ -45,6 +45,8 @@ export class App {
   private tips = installTooltips();
   private veil: HTMLElement;
   private meterHist = new Float32Array(48);
+  wallpaper = false;
+  private detailTimer = 0;
 
   constructor() {
     this.veil = this.makeVeil();
@@ -63,6 +65,17 @@ export class App {
     this.stage.onReady = () => this.onReady();
     this.stage.onFrame = (f) => this.onFrame(f);
     this.stage.ambient = prefs.get('ambient', false);
+    // Wallpaper hosts (Wallpaper Engine, Lively) or ?wallpaper: no interface, no demo;
+    // listen to the host's system audio when it arrives, drift in Ambient until then.
+    const w = window as any;
+    this.wallpaper = new URLSearchParams(location.search).has('wallpaper') || typeof w.wallpaperRegisterAudioListener === 'function' || /Lively/i.test(navigator.userAgent);
+    if (this.wallpaper) {
+      document.body.classList.add('wallpaper');
+      this.stage.ambient = false;
+      this.started = true;
+      const art = new URLSearchParams(location.search).get('art');
+      if (art && byId(art)) this.art = byId(art)!;
+    }
     this.stage.setArtwork(this.art, true);
     this.audio.extractor.opts.sensitivity = this.settings.get(this.art.id).shared.sensitivity;
     this.stage.start();
@@ -86,6 +99,7 @@ export class App {
     setTimeout(() => this.veil.remove(), 1000);
     this.showStartHint();
     // returning visitors who last used the demo get it straight away if the browser allows
+    if (this.wallpaper) return;
     if (prefs.get<InputKind>('input', 'demo') === 'demo' && !this.stage.ambient) {
       this.audio.playDemo().then((ok) => { if (ok) this.started = true; this.syncStartHint(); });
     }
@@ -455,7 +469,11 @@ export class App {
       slider({ label: 'Sensitivity', hint: 'How much sound it takes to react', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
       slider({ label: 'Calm ↔ Lively', hint: 'How strongly it moves with the music', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
       slider({ label: 'Speed', hint: 'How fast everything drifts', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
-      slider({ label: 'Detail', hint: 'More detail needs a faster graphics chip', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => { sh.detail = v; save(); } }).el,
+      slider({ label: 'Detail', hint: 'More detail needs a faster graphics chip', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => {
+        sh.detail = v; save();
+        clearTimeout(this.detailTimer);
+        this.detailTimer = window.setTimeout(() => this.stage.reloadIfTierChanged(), 500);
+      } }).el,
     );
 
     // presets

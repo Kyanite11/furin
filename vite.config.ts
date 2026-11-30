@@ -23,4 +23,5 @@ const snaps = () => ({
   },
 });
 
-export default defineConfig({ plugins: [snaps()] });
+// base './' so the build also runs from a folder (Wallpaper Engine, Lively, file://)
+export default defineConfig({ base: './', plugins: [snaps()], build: { target: 'es2022', assetsInlineLimit: 0 } });

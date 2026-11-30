@@ -5,14 +5,14 @@
 
 import { PRELUDE, Target, blit, type Program } from '../../gl/core';
 import type { ArtContext, ArtworkInstance, Frame, Palette } from '../types';
-import { Ribbon, PAPER_GLSL } from './gfx';
+import { Ribbon, paperGlsl } from './gfx';
 
 const FADE = PRELUDE + `
 uniform vec4 uK;
 void main() { fragColor = uK; }`;
 
-export function paperProgram(kind: number, extra = '') {
-  return PRELUDE + PAPER_GLSL + `
+export function paperProgram(kind: 0 | 1 | 2 | 3, extra = '') {
+  return PRELUDE + paperGlsl(kind) + `
 uniform float uPx;
 uniform float uSeed;
 void main() {

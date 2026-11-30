@@ -17,7 +17,7 @@ export interface InputSupport {
 }
 
 export const DEMO = {
-  url: '/audio/gymnopedie-1.mp3',
+  url: 'audio/gymnopedie-1.mp3',
   title: 'Gymnopédie No. 1',
   composer: 'Erik Satie',
   performer: 'Robin Alciatore',
@@ -134,7 +134,7 @@ export class AudioEngine {
     this.kind = 'demo';
     this.extractor.opts.kind = 'line';
     this.trackTitle = `${DEMO.composer} · ${DEMO.title}`;
-    if (!this.media.src.endsWith(DEMO.url)) {
+    if (!this.media.src.endsWith(DEMO.url.split('/').pop()!)) {
       this.revokeUrl();
       this.media.src = DEMO.url;
       this.media.loop = true;

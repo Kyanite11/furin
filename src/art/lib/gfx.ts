@@ -159,33 +159,28 @@ export function blendOff(gl: GL) { gl.disable(gl.BLEND); }
  * GLSL for paper textures, evaluated in CSS px (`q`). Returns height-ish 0..1 in .r,
  * fibre/structure in .g, fine tooth in .b. Kinds: 0 cold-press, 1 laid (chain lines), 2 canvas weave, 3 smooth.
  */
-export const PAPER_GLSL = `
-float ridge1(vec2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
-vec3 paperTex(vec2 q, float kind) {
+/** Paper GLSL specialised to one kind, so FXC never compiles the others. */
+export function paperGlsl(kind: 0 | 1 | 2 | 3) {
+  const body = [
+    `float b = fbm(q * 0.09, 3); h = b * 0.75 + cloud * 0.25; g = smoothstep(0.45, 0.75, b);`,
+    `float laid = 0.5 + 0.5 * sin(q.y * 0.95 + vnoise(q * 0.02) * 2.0);
+    float chain = smoothstep(0.92, 1.0, 0.5 + 0.5 * sin(q.x * 0.028));
+    h = cloud * 0.6 + laid * 0.25 + chain * 0.15; g = laid * 0.5 + chain;`,
+    `vec2 w = q * 0.42;
+    float warp = 0.5 + 0.5 * sin(w.x * 3.14159) * (0.6 + 0.4 * vnoise(w * 0.3));
+    float weft = 0.5 + 0.5 * sin(w.y * 3.14159) * (0.6 + 0.4 * vnoise(w.yx * 0.3 + 4.0));
+    float checker = step(0.5, fract(floor(w.x) * 0.5 + floor(w.y) * 0.5));
+    h = mix(warp, weft, checker) * 0.7 + cloud * 0.3; g = h;`,
+    ``,
+  ][kind];
+  return `
+vec3 paperTex(vec2 q, float kind_) {
   float cloud = fbm(q * 0.006, 4);
   float tooth = vnoise(q * 0.6) * 0.55 + vnoise(q * 1.4) * 0.45;
   float h = cloud;
   float g = 0.0;
-  if (kind < 0.5) {
-    // cold-press: rounded pits and bumps a few px wide
-    float b = fbm(q * 0.09, 3);
-    h = b * 0.75 + cloud * 0.25;
-    g = smoothstep(0.45, 0.75, b);
-  } else if (kind < 1.5) {
-    // laid paper: fine laid lines and wider chain lines
-    float laid = 0.5 + 0.5 * sin(q.y * 0.95 + vnoise(q * 0.02) * 2.0);
-    float chain = smoothstep(0.92, 1.0, 0.5 + 0.5 * sin(q.x * 0.028));
-    h = cloud * 0.6 + laid * 0.25 + chain * 0.15;
-    g = laid * 0.5 + chain;
-  } else if (kind < 2.5) {
-    // canvas weave
-    vec2 w = q * 0.42;
-    float warp = 0.5 + 0.5 * sin(w.x * 3.14159) * (0.6 + 0.4 * vnoise(w * 0.3));
-    float weft = 0.5 + 0.5 * sin(w.y * 3.14159) * (0.6 + 0.4 * vnoise(w.yx * 0.3 + 4.0));
-    float checker = step(0.5, fract(floor(w.x) * 0.5 + floor(w.y) * 0.5));
-    h = mix(warp, weft, checker) * 0.7 + cloud * 0.3;
-    g = h;
-  }
+  ${body}
   return vec3(h, g, tooth);
 }
 `;
+}

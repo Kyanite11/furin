@@ -40,6 +40,6 @@ export function bellGlyph(size = 22) {
     <path d="M12 1.5v3"/>
     <path d="M7.4 10.2a4.6 4.6 0 0 1 9.2 0" />
     <path d="M6.6 10.2h10.8"/>
-    <g class="strip"><path d="M12 10.2v4.6"/><rect x="10.6" y="14.8" width="2.8" height="6.8" rx="0.5" fill="currentColor" fill-opacity="0.16"/></g>
+    <g class="strip"><path d="M12 10.2v4.6"/><rect class="tanzaku" x="10.7" y="14.8" width="2.6" height="6.8" rx="0.4" stroke="none"/></g>
   </svg>`;
 }

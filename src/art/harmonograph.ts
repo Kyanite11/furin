@@ -4,7 +4,7 @@
 
 import { PRELUDE, Target, blit, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
-import { Ribbon, RIBBON_FRAG_HEAD, RIBBON_VERT, PAPER_GLSL, blendAdd, blendOff } from './lib/gfx';
+import { Ribbon, RIBBON_FRAG_HEAD, RIBBON_VERT, paperGlsl, blendAdd, blendOff } from './lib/gfx';
 import { Rng, clamp } from '../lib/rng';
 import { env } from '../audio/features';
 
@@ -23,7 +23,7 @@ const FADE = PRELUDE + `
 uniform float uK;
 void main() { fragColor = vec4(uK); }`;
 
-const PAPER = PRELUDE + PAPER_GLSL + `
+const PAPER = PRELUDE + paperGlsl(0) + `
 uniform float uPx;
 void main() {
   vec2 q = gl_FragCoord.xy / uPx;
