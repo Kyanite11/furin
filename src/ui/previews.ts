@@ -65,7 +65,7 @@ export class PreviewRenderer {
     // create instances lazily, one per idle moment, so opening the gallery never stalls
     const make = () => {
       if (!this.gl || t.inst) return;
-      t.inst = def.create({ gl: this.gl, caps: this.caps, tier: 0, preview: true, seed: Math.random(), program: (n, s) => { const p = new Program(this.gl!, n, s); t.progs.push(p); return p; } });
+      t.inst = def.create({ gl: this.gl, caps: this.caps, tier: 0, preview: true, seed: Math.random(), program: (n, s, v) => { const p = new Program(this.gl!, n, s, v); t.progs.push(p); return p; } });
       t.out = new Target(this.gl, W, H, this.caps.floatRT);
       t.inst.resize(W, H, W / 210);
     };

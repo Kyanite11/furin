@@ -114,8 +114,8 @@ export class Stage {
     this.start();
   }
 
-  private program(name: string, src: string, list: Program[]) {
-    const p = new Program(this.gl, name, src);
+  private program(name: string, src: string, list: Program[], vert?: string) {
+    const p = new Program(this.gl, name, src, vert);
     list.push(p);
     return p;
   }
@@ -130,7 +130,7 @@ export class Stage {
     const progs: Program[] = [];
     const inst = def.create({
       gl: this.gl, caps: this.caps, tier: this.tier, preview: false, seed: Math.random(),
-      program: (n, s) => this.program(n, s, progs),
+      program: (n, s, v) => this.program(n, s, progs, v),
     });
     const st = this.settingsFor(def.id);
     const pal = this.resolvePalette(def, st);
@@ -196,7 +196,19 @@ export class Stage {
     if (this.running || !this.gl || this.gl.isContextLost()) return;
     this.running = true;
     this.last = performance.now();
+    // dev only: ?drive keeps frames coming in a hidden test pane (rAF pauses there)
+    if (import.meta.env.DEV && location.search.includes('drive')) { this.drive(); return; }
     this.raf = requestAnimationFrame(this.tick);
+  }
+  private drive() {
+    const ch = new MessageChannel();
+    let last = 0;
+    ch.port1.onmessage = () => {
+      const n = performance.now();
+      if (n - last >= 33) { last = n; this.running = true; this.tick(n); cancelAnimationFrame(this.raf); }
+      ch.port2.postMessage(0);
+    };
+    ch.port2.postMessage(0);
   }
   stop() {
     this.running = false;
@@ -359,6 +371,22 @@ export class Stage {
   }
 
   get qualityScale() { return SCALES[this.scaleIdx]; }
+
+  /** dev: run `frames` frames synchronously (Ambient score), then save a PNG to .snaps/name.png */
+  async snap(name: string, frames = 0, fps = 30) {
+    if (!import.meta.env.DEV) return;
+    // in a hidden test pane the compiler never reports completion: ask directly
+    for (const p of [...this.allProgs, ...(this.cur?.progs ?? []), ...(this.next?.progs ?? [])]) {
+      if (!p.ok && !p.failed) { this.gl.getProgramParameter(p.prog, this.gl.LINK_STATUS); (p as any).caps = null; p.ok = !!this.gl.getProgramParameter(p.prog, this.gl.LINK_STATUS); }
+    }
+    this.pollSlot(this.cur); this.pollSlot(this.next);
+    this.running = true;
+    let t = this.last;
+    for (let i = 0; i <= frames; i++) { t += 1000 / fps; this.lastDrawn = 0; this.tick(t); cancelAnimationFrame(this.raf); }
+    const url = this.canvas.toDataURL('image/png');
+    await fetch(`/__snap?name=${encodeURIComponent(name)}`, { method: 'POST', body: url });
+    return url.length;
+  }
 
   // dev: GPU time per frame via timer queries (works even when the pane is throttled)
   gpuMs: number[] = [];

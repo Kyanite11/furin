@@ -63,7 +63,7 @@ export interface ArtContext {
   gl: GL;
   caps: GLCaps;
   /** Create a program registered for async compile; the instance is not ready until all of its programs are. */
-  program(name: string, frag: string): Program;
+  program(name: string, frag: string, vert?: string): Program;
   /** A tier hint 0 (low) .. 3 (high) picked from measured frame time. */
   tier: number;
   /** Preview instances (gallery tiles) run smaller sims. */
