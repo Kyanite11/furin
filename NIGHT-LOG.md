@@ -1,5 +1,61 @@
 # Fūrin — Night log
 
+## Round 4 (2026-11-29): see the music
+
+Feedback: tested with lo-fi funk from YouTube (tab capture works). Only
+Horizon read as a music visualizer, because you can see the levels rise and
+fall. The ink-and-nature register was too narrow for most music. Freedom to
+reinterpret everything; keep the name, the brand and a light Japanese touch.
+
+**The new rule:** start every piece from a legible form of the music itself
+(spectrum, waveform, hits), then make it beautiful, and keep it moving so it's
+hypnotic. Still no whole-frame pulsing.
+
+**Engine.** `src/art/lib/flow.ts`, a feedback loop in the manner of MilkDrop
+but restrained. Each frame the previous one is carried through a smooth warp
+(zoom, turn, drift, a gentle curl-noise flow), dimmed, and the music's current
+shape is drawn crisply on top. Glow lines via the ribbon renderer (core plus
+soft halo).
+
+**Audio.** Waveform (1024 samples, auto-gained) and a 64-bar spectrum in the
+features; kick/snap bands placed by frequency.
+
+**New pieces** (all reviewed in motion with contact sheets, using a lo-fi funk
+loop and Bach):
+| Piece | Collection | What you see |
+|---|---|---|
+| Scope | Signal | The wave in X/Y against itself a quarter-period of the strongest pitch later: tones loop, chords knot. Phosphor trails drift outward. |
+| Ridges | Signal | The last seconds of spectrum as receding ridgelines with occlusion; bass in the middle. |
+| Tunnel | Cosmos | The spectrum as a ring each frame, carried outward: a tunnel of what you just heard; beats roll out as stronger rings. |
+| Aurora | Cosmos | Curtains over a lake; left to right the curtain is the spectrum, each band rising and glowing. |
+| Embers | Cosmos | Sparks from a keyboard of coals (bass left, treble right), each band as loud as it plays; beats are updrafts. |
+| Night Drive | Landscape | A road toward a city whose skyline is the spectrum; louder bands light more windows; a lamp passes on each beat. |
+| Rain | Landscape | A night pond in perspective: low hits drop near, bright hits far, loudness drizzles; ripples break the moon glade. |
+
+**Changed:** Feathers is now **Drift** (feathers, autumn leaves or cherry
+petals). Impression has four stroke families (dab, comma, sweep, dry drag).
+Gallery is now Signal, Cosmos, Landscape, Painterly. Retired (code kept):
+Calligraphy, Codex, Murmuration. Tunnel is the first piece for new visitors.
+
+**Music.** Bach, Goldberg Variations, Variation 1, Kimiko Ishizaka (Open
+Goldberg Variations, CC0) is now the default demo; Satie stays as the second.
+
+**UI.** The theme no longer flips between light and dark on hover (gallery
+tiles, palette swatches): that was the strobing. It changes only when you pick
+an artwork or palette, and fades over ~1 s.
+
+**Dev tools.** `window.strip(name, n, ms, cols)` saves a contact sheet of
+frames over time to `.snaps/`; `window.loop('test-funk.wav')` plays the
+untracked synthetic funk loop (92 BPM, swung hats, backbeat, bass, 9th chords);
+`window.art(id)`.
+
+**Performance** (GPU timer incl. finish, RTX 4090 laptop at 1889×1588; clocks
+varied, Horizon measured 2.9 ms in the same session): Scope 1.9, Tunnel 1.9,
+Ridges 2.6 (from 6.2 after limiting fills), Rain 4.5, Night Drive 4.6,
+Embers 4.6, Aurora 5.8.
+
+**Next:** see WISHLIST.md.
+
 ## Round 3 (2026-11-29): stop, and rethink
 
 Feedback on round 2: the whole frame pulsing is not music visualization; the

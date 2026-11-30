@@ -603,7 +603,7 @@ export class App {
     close.append(svg(icons.close));
     el.append(h('div', { class: 'sheet-head' }, h('div', { class: 'wordmark', style: 'font-size:18px' }, 'Fūrin'), close),
       h('div', { class: 'prose', html: `
-        <p>A fūrin is a Japanese wind chime. It makes the invisible wind audible. This does the reverse: it makes music visible, as living paintings that move the way a dancer would.</p>
+        <p>A fūrin is a Japanese wind chime. It makes the invisible wind audible. This does the reverse: it makes music visible, as light, line and landscape: the spectrum as a skyline or an aurora, the wave as phosphor, every beat as a drop on a pond.</p>
         <p>Made by Stefan Tilke. It runs entirely in your browser. No account, no tracking, nothing uploaded.</p>
         <p><strong>Demo music.</strong> ${DEMOS.map((d) => `${d.composer}, <em>${d.title}</em>, performed by ${d.performer}. ${d.source}`).join(' ')}</p>
         <p><strong>Type.</strong> Spectral by Production Type and Hanken Grotesk by Alfredo Marco Pradil, both under the SIL Open Font License.</p>` }),

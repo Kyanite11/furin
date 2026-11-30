@@ -6,6 +6,11 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 
 ## What has worked (keep doing this)
 
+- **Round 4: the music must be visible.** Horizon was the one piece that
+  worked with real funk, because the spectrum is the landscape. Every new piece
+  starts from a legible form (spectrum, wave, hits): Scope, Ridges, Tunnel,
+  Aurora, Embers, Night Drive, Rain. Awaiting the user's review.
+
 - **The house look:** warm tones, film grain, soft glow, restrained, elegant
   palettes. It works on the painterly pieces *and* on Horizon. Keep it
   everywhere.
@@ -28,6 +33,13 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 - Judging motion from screenshots.
 
 ## Open problems in the current pieces
+
+- **Needs real-music checks:** the round-4 pieces were tuned on a synthetic
+  funk loop and Bach. Check with real lo-fi, electronic, pop and rock.
+- **Watercolor:** still thin, even strokes with visible ridges between
+  segments (not yet addressed in round 4).
+- **Typography:** the serif in the gallery may be too "artsy" for the broader
+  direction; a neutral, modern pass is pending (user said: later).
 
 - **Impression:** every stroke is the same shape at different sizes. It needs
   organic variety (stroke families, irregular lengths, bristle loads, dry
@@ -67,6 +79,13 @@ assembled from the melody); Lissajous figures from the stereo channels.
 
 **Kinetic** (for beat-driven music, no flashing): a ring tunnel, an aurora
 with the spectrum in its folds, ferrofluid, a curl-noise particle field.
+
+**Done in round 4:** Tunnel, Aurora, Embers, Night Drive, Rain, Ridges,
+Scope; Drift with leaves and petals; Goldberg Variation 1 demo.
+
+**Still open:** a waterfall; wind through grass; a ringed planet whose
+rings carry the spectrum; a nebula; more retro-future (desert at noon,
+moonrise over the sea).
 
 **Product:** a "journey" mode that moves between pieces on the music's
 section changes; a live spectrum line in the bar.

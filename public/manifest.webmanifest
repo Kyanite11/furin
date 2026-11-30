@@ -1,7 +1,7 @@
 {
   "name": "Fūrin — living artworks for music",
   "short_name": "Fūrin",
-  "description": "Turn any music into a living painting.",
+  "description": "See your music, beautifully.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
