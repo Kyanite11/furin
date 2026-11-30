@@ -25,6 +25,8 @@ export interface ControlDef {
   format?: (v: number) => string;
   /** Shown in the Camera section of Tune instead of Artwork. */
   group?: 'camera';
+  /** Controlled via named Variants rather than shown as a duplicate Tune row. */
+  hidden?: boolean;
 }
 
 export interface FinishParams {

@@ -7,7 +7,7 @@ import { Settings, prefs } from './core/settings';
 import { ARTWORKS, COLLECTIONS, byId } from './art/registry';
 import { hex } from './art/types';
 import type { ArtworkDef, Frame, Palette } from './art/types';
-import { h, setOpen, svg, trapFocus, isTouch } from './ui/dom';
+import { h, setOpen, svg, trapFocus } from './ui/dom';
 import { icons, bellGlyph } from './ui/icons';
 import { installTooltips } from './ui/tooltip';
 import { slider } from './ui/slider';
@@ -15,7 +15,10 @@ import { PreviewRenderer } from './ui/previews';
 import { encodeShare, decodeShare } from './core/share';
 import { Rng, clamp } from './lib/rng';
 
-type Surface = 'gallery' | 'tune' | 'input' | 'help' | 'screens' | 'about' | null;
+type Drawer = 'gallery' | 'tune';
+type Sheet = 'input' | 'help' | 'screens' | 'about';
+type Surface = Drawer | Sheet;
+type ThemeMode = 'dark' | 'light';
 
 interface Preset { name: string; s: ArtSettings }
 
@@ -29,10 +32,12 @@ export class App {
   private bar!: HTMLElement;
   private els: Record<string, HTMLElement> = {};
   private meter!: CanvasRenderingContext2D;
-  private open: Surface = null;
-  private surfaces: Partial<Record<Exclude<Surface, null>, HTMLElement>> = {};
+  private drawers = new Set<Drawer>();
+  private sheet: Sheet | null = null;
+  private surfaces: Partial<Record<Surface, HTMLElement>> = {};
   private release: (() => void) | null = null;
   private previews: PreviewRenderer | null = null;
+  private themeMode: ThemeMode = prefs.get<ThemeMode>('theme', 'dark');
   private idleTimer = 0;
   private started = false;
   private sway = { a: 0, v: 0 };
@@ -148,22 +153,27 @@ export class App {
     const gallery = ib('gallery', 'Gallery', 'Browse artworks', 'G', () => this.toggle('gallery'));
     const tune = ib('tune', 'Tune', 'Tune this artwork', 'T', () => this.toggle('tune'));
     const ambient = ib('ambient', 'Ambient', 'Ambient: drift without music', 'A', () => this.setAmbient(!this.stage.ambient));
+    const theme = ib(this.themeMode === 'dark' ? 'sun' : 'moon', 'Theme', 'Switch light or dark interface', 'D', () => this.toggleTheme());
     const fs = ib('fullscreen', 'Fullscreen', 'Fullscreen', 'F', () => this.toggleFullscreen(), 'opt');
     if (!document.fullscreenEnabled) fs.hidden = true;
-    this.bar = h('nav', { class: 'bar glass chrome', 'aria-label': 'Fūrin controls' }, bell, play, now, h('div', { class: 'sep' }), gallery, tune, ambient, fs);
+    this.bar = h('nav', { class: 'bar glass chrome', 'aria-label': 'Fūrin controls' }, bell, play, now, h('div', { class: 'sep' }), gallery, tune, ambient, theme, fs);
     this.ui.appendChild(this.bar);
     this.root.appendChild(this.ui);
     this.meter = meterCanvas.getContext('2d')!;
-    Object.assign(this.els, { bell, play, name, src, gallery, tune, ambient, fs, now });
+    Object.assign(this.els, { bell, play, name, src, gallery, tune, ambient, theme, fs, now });
     this.syncAudio();
     this.syncToggles();
   }
 
   private syncToggles() {
     const set = (el: HTMLElement, on: boolean) => el.setAttribute('aria-pressed', String(on));
-    set(this.els.gallery, this.open === 'gallery');
-    set(this.els.tune, this.open === 'tune');
+    set(this.els.gallery, this.drawers.has('gallery'));
+    set(this.els.tune, this.drawers.has('tune'));
     set(this.els.ambient, this.stage.ambient);
+    const isDark = this.themeMode === 'dark';
+    this.els.theme.replaceChildren(svg(isDark ? icons.sun : icons.moon));
+    this.els.theme.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    this.els.theme.dataset.tip = isDark ? 'Switch to light mode' : 'Switch to dark mode';
     const fsOn = !!document.fullscreenElement;
     this.els.fs.replaceChildren(svg(fsOn ? icons.exitFullscreen : icons.fullscreen));
     this.els.fs.setAttribute('aria-label', fsOn ? 'Exit fullscreen' : 'Fullscreen');
@@ -250,7 +260,7 @@ export class App {
         const i = a.palettes.findIndex((p) => p.id === st.palette);
         st.palette = a.palettes[(i + 1) % a.palettes.length].id;
         this.applyTheme();
-        if (this.open === 'tune') this.renderTune();
+        if (this.drawers.has('tune')) this.renderTune();
       }
     }
     if (E.clock - E.saved > 3) { E.saved = E.clock; this.settings.set(a.id, st); }
@@ -345,7 +355,7 @@ export class App {
     else if (kind === 'mic') ok = await this.audio.captureMic();
     if (ok) {
       prefs.set('input', kind);
-      if (this.open === 'input') this.close();
+      if (this.sheet === 'input') this.closeSurface('input');
     }
   }
 
@@ -359,21 +369,21 @@ export class App {
     this.syncStartHint();
     if (this.stage.ambient) { this.stage.ambient = false; this.syncToggles(); }
     const ok = await this.audio.playFile(f);
-    if (ok) { prefs.set('input', 'file'); if (this.open === 'input') this.close(); }
+    if (ok) { prefs.set('input', 'file'); if (this.sheet === 'input') this.closeSurface('input'); }
   }
 
   setArtwork(def: ArtworkDef, cut = false) {
     if (def.id === this.art.id) return;
     this.art = def;
     prefs.set('artwork', def.id);
-    // drifting colours belong to the artwork that invented them
+    // drifting colors belong to the artwork that invented them
     this.stage.previewPalette(null);
     this.evo.dCur = undefined; this.evo.dTo = undefined;
     this.stage.setArtwork(def, cut);
     this.audio.extractor.opts.sensitivity = this.settings.get(def.id).shared.sensitivity;
     this.els.name.textContent = def.name;
     this.applyTheme();
-    if (this.open === 'tune') this.renderTune();
+    if (this.drawers.has('tune')) this.renderTune();
     this.markGalleryCurrent();
   }
   step(dir: 1 | -1) {
@@ -384,14 +394,25 @@ export class App {
   private currentPalette(): Palette {
     return this.stage.resolvePalette(this.art, this.settings.get(this.art.id));
   }
-  /** UI follows the artwork: light glass over light work, dark over dark. It changes only when
-   *  the artwork or palette is chosen (never on hover), and fades slowly. */
+  toggleTheme() {
+    this.themeMode = this.themeMode === 'dark' ? 'light' : 'dark';
+    prefs.set('theme', this.themeMode);
+    this.applyTheme();
+    this.syncToggles();
+  }
+  /** Surface mode stays on the user's chosen Dark/Light toggle (never flashes unexpectedly),
+   *  while the accent subtly harmonizes with the current artwork's palette. */
   applyTheme(pal = this.currentPalette()) {
-    const dark = !!pal.dark;
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.theme = this.themeMode;
     const ti = this.art.tint ?? Math.min(2, pal.colors.length - 1);
-    document.documentElement.style.setProperty('--tint', pal.colors[ti] ?? '#a8432f');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pal.colors[0]);
+    const rawTint = pal.colors[ti] ?? '#a8432f';
+    // Keep the accent lush and readable in both dark and light modes
+    const [hh, ss, ll] = rgbToHsl(rawTint);
+    const adjL = this.themeMode === 'dark' ? Math.max(0.56, Math.min(0.76, ll)) : Math.max(0.26, Math.min(0.46, ll));
+    const adjS = Math.max(0.28, Math.min(0.88, ss));
+    const safeTint = hslToHex(hh, adjS, adjL);
+    document.documentElement.style.setProperty('--tint', safeTint);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', this.themeMode === 'dark' ? '#161412' : '#f1ece3');
   }
 
   toggleFullscreen() {
@@ -401,19 +422,40 @@ export class App {
 
   // ------------------------------------------------------------------ surfaces
   private keyboardOpened = false;
-  toggle(s: Exclude<Surface, null>) {
-    if (this.open === s) this.close();
-    else this.openSurface(s);
+  private isDrawer(s: Surface): s is Drawer { return s === 'gallery' || s === 'tune'; }
+  private get hasOpenSurface() { return this.drawers.size > 0 || this.sheet !== null; }
+
+  toggle(s: Surface) {
+    if (this.isDrawer(s)) {
+      if (this.drawers.has(s)) this.closeSurface(s);
+      else this.openSurface(s);
+    } else {
+      if (this.sheet === s) this.closeSurface(s);
+      else this.openSurface(s);
+    }
   }
-  private openSurface(s: Exclude<Surface, null>) {
-    if (this.open) this.close(true);
-    this.open = s;
+  private openSurface(s: Surface) {
+    if (this.isDrawer(s)) {
+      if (this.sheet) this.closeSurface(this.sheet, true);
+      // On desktop (>= 860px), Gallery (left) and Tune (right) stay open side-by-side smoothly!
+      if (window.innerWidth < 860) {
+        const other: Drawer = s === 'gallery' ? 'tune' : 'gallery';
+        if (this.drawers.has(other)) this.closeSurface(other, true);
+      }
+      if (this.drawers.has(s)) return;
+      this.drawers.add(s);
+    } else {
+      if (this.sheet) this.closeSurface(this.sheet, true);
+      this.sheet = s;
+    }
     const el = this.makeSurface(s);
     this.surfaces[s] = el;
     this.ui.appendChild(el);
     setOpen(el, true);
-    this.release = trapFocus(el);
-    // focus the surface itself (no ring, no tooltip); keyboard users tab straight in
+    if (!this.isDrawer(s)) {
+      this.release?.();
+      this.release = trapFocus(el);
+    }
     el.tabIndex = -1;
     const first = el.querySelector<HTMLElement>('[data-autofocus]');
     const kb = this.keyboardOpened;
@@ -421,21 +463,29 @@ export class App {
     this.syncToggles();
     this.wake();
   }
-  close(instant = false) {
-    const s = this.open;
-    if (!s) return;
-    const el = this.surfaces[s]!;
-    this.open = null;
-    if (s === 'gallery') { this.stage.preview(null); this.previews?.destroy(); this.previews = null; }
-    this.stage.previewPalette(null);
-    this.applyTheme();
-    this.release?.(); this.release = null;
+  closeSurface(s: Surface, instant = false) {
+    const el = this.surfaces[s];
+    if (!el) return;
+    if (this.isDrawer(s)) {
+      this.drawers.delete(s);
+      if (s === 'gallery') { this.stage.preview(null); this.previews?.destroy(); this.previews = null; }
+      if (s === 'tune') { this.tuneEl = null; this.stage.previewPalette(null); }
+    } else {
+      if (this.sheet === s) this.sheet = null;
+      this.release?.(); this.release = null;
+    }
     if (instant) el.remove();
     else { setOpen(el, false); setTimeout(() => el.remove(), 200); }
     delete this.surfaces[s];
     this.syncToggles();
   }
-  private makeSurface(s: Exclude<Surface, null>): HTMLElement {
+  close(instant = false) {
+    if (this.sheet) this.closeSurface(this.sheet, instant);
+    for (const d of [...this.drawers]) this.closeSurface(d, instant);
+    this.stage.previewPalette(null);
+    this.applyTheme();
+  }
+  private makeSurface(s: Surface): HTMLElement {
     switch (s) {
       case 'gallery': return this.makeGallery();
       case 'tune': { const el = h('aside', { class: 'panel glass pop from-right', role: 'dialog', 'aria-label': 'Tune', hidden: true }); this.tuneEl = el; this.renderTune(); return el; }
@@ -445,24 +495,26 @@ export class App {
       case 'about': return this.makeAbout();
     }
   }
-  private head(title: string, sub?: string) {
-    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', 'data-key': 'Esc', onclick: () => this.close() });
+  private head(title: string, sub?: string, onClose?: () => void) {
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', 'data-key': 'Esc', onclick: onClose ?? (() => this.close()) });
     close.appendChild(svg(icons.close));
     return h('div', { class: 'panel-head' }, h('div', {}, h('h2', { class: 'title' }, title), sub ? h('p', { class: 'subtitle' }, sub) : null), close);
   }
 
   // ---- gallery
   private makeGallery() {
-    const el = h('section', { class: 'gallery glass pop from-right', role: 'dialog', 'aria-label': 'Gallery', hidden: true });
+    const el = h('section', { class: 'gallery glass pop from-left', role: 'dialog', 'aria-label': 'Gallery', hidden: true });
     const body = h('div', { class: 'gallery-body' });
-    el.append(this.head('Gallery', 'Hover to preview. Click to keep.'), body);
+    el.append(this.head('Gallery', 'Hover to preview. Click to select — click canvas to hide.', () => this.closeSurface('gallery')), body);
     this.previews = new PreviewRenderer(() => (this.stage.conductor.playing > 0.5 ? this.stage.conductor.out : this.stage.conductor.ambient.f), (id) => this.settings.get(id), (d, st) => this.stage.resolvePalette(d, st));
     const tiles: HTMLButtonElement[] = [];
     for (const coll of COLLECTIONS) {
       const arts = ARTWORKS.filter((a) => a.collection === coll);
       if (!arts.length) continue;
       const grid = h('div', { class: 'tiles' });
-      body.append(h('div', { class: 'coll' }, h('h3', { class: 'coll-title' }, coll), grid));
+      body.append(h('div', { class: 'coll' },
+        h('div', { class: 'coll-head' }, h('h3', { class: 'coll-title' }, coll), h('span', { class: 'coll-count' }, String(arts.length))),
+        grid));
       for (const a of arts) {
         const cv = h('canvas', { 'aria-hidden': 'true' });
         const fav = this.favorites.includes(a.id) ? svg(icons.heart) : null;
@@ -476,7 +528,8 @@ export class App {
         t.addEventListener('pointerenter', (e) => { if ((e as PointerEvent).pointerType !== 'touch') preview(); });
         t.addEventListener('focus', () => { if (t.matches(':focus-visible')) preview(); });
         t.addEventListener('pointerleave', () => clearTimeout(hoverT));
-        t.addEventListener('click', () => { this.setArtwork(a); this.close(); });
+        // Fluid browsing: selecting an artwork keeps Gallery (and Tune) open until you click the canvas or Close
+        t.addEventListener('click', () => { this.setArtwork(a); if (window.innerWidth < 600) this.closeSurface('gallery'); });
         this.previews.add(a, cv);
         tiles.push(t);
         grid.append(t);
@@ -505,17 +558,19 @@ export class App {
   renderTune() {
     const el = this.tuneEl;
     if (!el) return;
+    const prevScroll = el.querySelector('.panel-body')?.scrollTop ?? 0;
     const a = this.art;
     const st = this.settings.get(a.id);
     const save = () => this.settings.set(a.id, st);
     const body = h('div', { class: 'panel-body' });
-    el.replaceChildren(this.head(a.name, a.blurb), body);
+    el.replaceChildren(this.head(a.name, a.blurb, () => this.closeSurface('tune')), body);
 
-    // variants: presets that make the piece look genuinely different
+    // Named variants: descriptive labels in a balanced 2-column grid (zero mystery numbers, zero orphans)
     if (a.variants?.length) {
-      const vr = h('div', { class: 'variants', role: 'radiogroup', 'aria-label': 'Variants' });
+      const odd = a.variants.length % 2 === 1;
+      const vr = h('div', { class: `variants${odd ? ' odd' : ''}`, role: 'radiogroup', 'aria-label': 'Variants' });
       a.variants.forEach((v, i) => {
-        const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.variant === i), 'data-tip': v.name }, String(i + 1));
+        const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.variant === i), 'data-tip': `Switch to ${v.name}` }, v.name);
         b.addEventListener('click', () => {
           const d = this.settings.defaults(a.id);
           st.params = { ...d.params, ...(v.params ?? {}) };
@@ -533,27 +588,42 @@ export class App {
     }
 
     const ev = st.evolve ?? { on: false, off: [], palettes: false };
-    // randomize: a shuffle now, and things that keep changing on their own
+    // Live section: cohesive 2x2 toggle grid + unified Shuffle bar (zero widows)
     {
       const lock = ev.lock ?? {};
-      const tog = (label: string, tip: string, on: boolean, flip: () => void) => {
-        const b = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
+      const colorsLocked = !!(lock.colors ?? lock.colours);
+      const tourOn = prefs.get('tour', false);
+      const anyLive = !!(ev.on || ev.drift || ev.palettes || tourOn);
+      const pill = (label: string, tip: string, on: boolean, flip: () => void) => {
+        const b = h('button', { class: 'live-pill', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
         b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
         return b;
       };
-      const shuffle = h('button', { class: 'tb primary', type: 'button', 'data-tip': 'Randomise everything that is switched on below' });
+      const chip = (label: string, tip: string, on: boolean, flip: () => void) => {
+        const b = h('button', { class: 'lock-chip', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
+        b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
+        return b;
+      };
+      const shuffle = h('button', { class: 'shuffle-btn', type: 'button', 'data-tip': 'Randomize everything selected below' });
       shuffle.append(svg(icons.shuffle), 'Shuffle');
       shuffle.addEventListener('click', () => this.shuffle());
-      body.append(h('div', { class: 'live' }, h('div', { class: 'live-title' }, 'Live', h('span', {}, 'Keep it changing while the music plays')),
-        h('div', { class: 'evo evo-auto' },
-          tog('Evolve settings', 'Artwork settings wander on their own while music plays (choose which with the small toggles)', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
-          tog('Drift colours', 'Colours slowly drift to new, invented schemes while music plays', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
-          tog('Cycle palettes', 'Move to the next built-in palette every so often', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; }),
-          tog('Tour', 'Move on to another artwork every few minutes, on a big moment in the music', prefs.get('tour', false), () => { prefs.set('tour', !prefs.get('tour', false)); this.tourAt = 0; })),
-        h('div', { class: 'evo' }, shuffle,
-          tog('Colours', 'Shuffle invents new colours', !lock.colours, () => { st.evolve = { ...ev, lock: { ...lock, colours: !lock.colours } }; }),
-          tog('Artwork', 'Shuffle changes the artwork settings', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
-          tog('Motion', 'Shuffle changes Calm ↔ Lively and Speed', !lock.motion, () => { st.evolve = { ...ev, lock: { ...lock, motion: !lock.motion } }; }))));
+
+      body.append(h('div', { class: `live${anyLive ? ' is-live' : ''}` },
+        h('div', { class: 'live-head' },
+          h('div', { class: 'live-title' }, 'Live', h('span', { class: 'live-badge' }, anyLive ? 'Active' : 'Off')),
+          h('div', { class: 'live-sub' }, 'Keep the artwork evolving while music plays')),
+        h('div', { class: 'live-grid' },
+          pill('Evolve sliders', 'Artwork sliders drift smoothly while music plays', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
+          pill('Drift colors', 'Colors slowly invent and glide to new schemes', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
+          pill('Cycle palettes', 'Step smoothly through built-in palettes over time', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; }),
+          pill('Auto tour', 'Switch to another artwork every few minutes on a big moment', tourOn, () => { prefs.set('tour', !tourOn); this.tourAt = 0; })),
+        h('div', { class: 'live-div' }),
+        h('div', { class: 'live-shuffle' },
+          shuffle,
+          h('div', { class: 'lock-row' },
+            chip('Colors', 'Include colors when shuffling', !colorsLocked, () => { st.evolve = { ...ev, lock: { ...lock, colors: !colorsLocked, colours: undefined } }; }),
+            chip('Artwork', 'Include artwork sliders when shuffling', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
+            chip('Motion', 'Include Calm ↔ Lively and Speed when shuffling', !lock.motion, () => { st.evolve = { ...ev, lock: { ...lock, motion: !lock.motion } }; })))));
     }
 
     // palette: hover previews live, click commits
@@ -565,7 +635,7 @@ export class App {
       if (colors) for (const c of colors.slice(0, 4)) disc.append(h('i', { style: `background:${c}` }));
       else disc.append(svg(icons.plus));
       const id = p ? p.id : 'custom';
-      const b = h('button', { class: `sw${isCustom ? ' custom' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(st.palette === id), 'aria-label': p ? p.name : 'Custom palette', 'data-tip': p ? p.name : 'Custom colours' }, disc);
+      const b = h('button', { class: `sw${isCustom ? ' custom' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(st.palette === id), 'aria-label': p ? p.name : 'Custom palette', 'data-tip': p ? p.name : 'Custom colors' }, disc);
       b.addEventListener('pointerenter', () => { if (colors) this.stage.previewPalette(colors); });
       b.addEventListener('pointerleave', () => { this.stage.previewPalette(null); });
       b.addEventListener('click', () => {
@@ -584,22 +654,22 @@ export class App {
     if (st.palette === 'custom' && st.custom) {
       const row = h('div', { class: 'custom-row' });
       st.custom.forEach((c, i) => {
-        const inp = h('input', { type: 'color', value: c, 'aria-label': a.roles?.[i] ?? `Colour ${i + 1}` }) as HTMLInputElement;
+        const inp = h('input', { type: 'color', value: c, 'aria-label': a.roles?.[i] ?? `Color ${i + 1}` }) as HTMLInputElement;
         inp.addEventListener('input', () => { st.custom![i] = inp.value; save(); this.applyTheme(); });
-        row.append(h('label', {}, inp, a.roles?.[i] ?? `Colour ${i + 1}`));
+        row.append(h('label', {}, inp, a.roles?.[i] ?? `Color ${i + 1}`));
       });
       body.append(row);
     }
 
-    // artwork-specific controls (camera controls get their own section)
+    // artwork-specific controls (camera controls get their own section; hidden variant-driven modes stay clean)
     const artBox = h('div'), camBox = h('div');
     this.tuneSliders = {};
     for (const c of a.controls) {
+      if (c.hidden) continue;
       const val = st.params[c.id] ?? c.default;
       let row: HTMLElement;
       const options = c.step === 1 && !!c.format && c.max - c.min <= 4;
       if (options) {
-        // a few named options: a segmented choice, not a slider
         const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': c.label, 'data-tip': c.hint });
         const btns: HTMLElement[] = [];
         for (let v = c.min; v <= c.max; v++) {
@@ -681,9 +751,10 @@ export class App {
     reset.append(svg(icons.reset), 'Reset');
     reset.addEventListener('click', () => { this.settings.set(a.id, this.settings.defaults(a.id)); this.applyTheme(); this.renderTune(); });
     body.append(h('div', { class: 'panel-foot' }, surprise, reset));
+    body.scrollTop = prevScroll;
   }
 
-  /** Invent a colour scheme from a base one: any hue, the same light and dark structure. */
+  /** Invent a color scheme from a base one: any hue, the same light and dark structure. */
   inventPalette(base: string[]): string[] {
     const rot = Math.random() * 360;
     const satK = 0.75 + Math.random() * 0.55;
@@ -692,12 +763,13 @@ export class App {
       return hslToHex((hh + rot + (Math.random() - 0.5) * 30 + 360) % 360, Math.min(1, s * satK + (s < 0.08 ? Math.random() * 0.15 : 0)), l);
     });
   }
-  /** Shuffle: randomise every unlocked group, truly random rather than near the defaults. */
+  /** Shuffle: randomize every unlocked group, truly random rather than near the defaults. */
   shuffle() {
     const a = this.art;
     const st = this.settings.get(a.id);
     const lock = st.evolve?.lock ?? {};
-    if (!lock.colours) {
+    const colorsLocked = !!(lock.colors ?? lock.colours);
+    if (!colorsLocked) {
       st.custom = this.inventPalette(this.currentPalette().colors);
       st.palette = 'custom';
     }
@@ -710,6 +782,7 @@ export class App {
       st.shared.lively = 0.2 + 0.7 * Math.random();
       st.shared.speed = 0.6 + 0.9 * Math.random();
     }
+    st.variant = undefined;
     this.settings.set(a.id, st);
     this.applyTheme();
     this.renderTune();
@@ -736,7 +809,7 @@ export class App {
   private inputList: HTMLElement | null = null;
   private makeInputSheet() {
     const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Choose music', hidden: true });
-    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', 'data-key': 'Esc', onclick: () => this.close() });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', 'data-key': 'Esc', onclick: () => this.closeSurface('input') });
     close.append(svg(icons.close));
     this.inputList = h('ul', { class: 'inputs' });
     el.append(
@@ -779,32 +852,32 @@ export class App {
     const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Keyboard shortcuts', hidden: true });
     const keys: [string, string][] = [
       ['Space', 'Play or pause'], ['← →', 'Previous or next artwork'], ['G', 'Gallery'], ['T', 'Tune'],
-      ['I', 'Choose music'], ['A', 'Ambient'], ['F', 'Fullscreen'], ['?', 'This list'], ['Esc', 'Close'],
+      ['I', 'Choose music'], ['A', 'Ambient'], ['D', 'Dark / light mode'], ['F', 'Fullscreen'], ['?', 'This list'], ['Esc', 'Close'],
     ];
     const grid = h('div', { class: 'keys' });
     for (const [k, d] of keys) grid.append(h('kbd', {}, k), h('span', {}, d));
-    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.close() });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.closeSurface('help') });
     close.append(svg(icons.close));
     el.append(h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'Shortcuts'), close), grid);
     return el;
   }
   private makeScreens() {
     const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Put it on a big screen', hidden: true });
-    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.close() });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.closeSurface('screens') });
     close.append(svg(icons.close));
     el.append(h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'On a big screen'), close),
       h('div', { class: 'prose', html: `
         <p><strong>Second monitor.</strong> Drag this window there and press F.</p>
         <p><strong>TV by cable.</strong> Connect your laptop by HDMI, then press F.</p>
         <p><strong>Chromecast or Google TV.</strong> In Chrome’s menu choose Cast, then Cast tab.</p>
-        <p><strong>Apple TV.</strong> On a Mac, use Screen Mirroring in Control Centre.</p>
+        <p><strong>Apple TV.</strong> On a Mac, use Screen Mirroring in Control Center.</p>
         <p><strong>The TV’s own browser.</strong> Open this site there and choose Ambient, or The room if the TV has a microphone.</p>
         <p><strong>As a wallpaper.</strong> Add this site as a web wallpaper in Lively Wallpaper or Wallpaper Engine. It hears your computer’s sound without asking.</p>` }));
     return el;
   }
   private makeAbout() {
     const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'About Fūrin', hidden: true });
-    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.close() });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.closeSurface('about') });
     close.append(svg(icons.close));
     el.append(h('div', { class: 'sheet-head' }, h('div', { class: 'wordmark', style: 'font-size:18px' }, 'Fūrin'), close),
       h('div', { class: 'prose', html: `
@@ -862,7 +935,7 @@ export class App {
       { label: 'Next artwork', key: '→', run: () => this.step(1) },
       { label: 'Previous artwork', key: '←', run: () => this.step(-1) },
       '-',
-      { label: fav ? 'Remove from favourites' : 'Add to favourites', run: () => this.toggleFavorite() },
+      { label: fav ? 'Remove from favorites' : 'Add to favorites', run: () => this.toggleFavorite() },
       { label: 'Tune', key: 'T', run: () => this.toggle('tune') },
       { label: 'Copy share link', run: () => this.copyLink() },
       '-',
@@ -873,7 +946,7 @@ export class App {
     const i = this.favorites.indexOf(this.art.id);
     if (i >= 0) this.favorites.splice(i, 1); else this.favorites.push(this.art.id);
     prefs.set('favorites', this.favorites);
-    this.notice(i >= 0 ? `${this.art.name} removed from favourites.` : `${this.art.name} added to favourites.`, false, undefined, 2200);
+    this.notice(i >= 0 ? `${this.art.name} removed from favorites.` : `${this.art.name} added to favorites.`, false, undefined, 2200);
   }
   private async copyLink() {
     const url = location.origin + location.pathname + encodeShare(this.art.id, this.settings.get(this.art.id));
@@ -906,7 +979,8 @@ export class App {
       if (e.button !== 0) return;
       if (this.menuEl) { this.closeMenu(); return; }
       if (!this.started && !this.stage.ambient) { this.startListening(); return; }
-      if (this.open && this.open !== 'tune') this.close();
+      // Clicking the open canvas cleanly dismisses any open drawer(s) or sheet
+      if (this.hasOpenSurface) this.close();
     };
     this.root.addEventListener('pointerdown', (e) => { if (e.target === this.stage.canvas) canvasClick(e); });
     this.root.addEventListener('contextmenu', (e) => { if (e.target === this.stage.canvas) { e.preventDefault(); this.canvasMenu(e); } });
@@ -937,7 +1011,7 @@ export class App {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const inMenu = !!this.menuEl;
     switch (e.key) {
-      case 'Escape': if (inMenu) this.closeMenu(); else if (this.open) this.close(); return;
+      case 'Escape': if (inMenu) this.closeMenu(); else if (this.sheet) this.closeSurface(this.sheet); else if (this.hasOpenSurface) this.close(); return;
       case ' ': if (t.closest('button, [role="slider"]')) return; e.preventDefault(); this.togglePlay(); return;
       case 'ArrowRight': if (t.closest('[role="slider"], .gallery, .menu')) return; this.step(1); return;
       case 'ArrowLeft': if (t.closest('[role="slider"], .gallery, .menu')) return; this.step(-1); return;
@@ -950,6 +1024,7 @@ export class App {
     else if (k === 't') this.toggle('tune');
     else if (k === 'g') this.toggle('gallery');
     else if (k === 'a') this.setAmbient(!this.stage.ambient);
+    else if (k === 'd') this.toggleTheme();
     else if (k === 'i') this.toggle('input');
     else if (e.key === '?') this.toggle('help');
   }
@@ -961,7 +1036,7 @@ export class App {
   private armIdle() {
     clearTimeout(this.idleTimer);
     this.idleTimer = window.setTimeout(() => {
-      if (this.open || this.menuEl || isTouch() && this.open) { this.armIdle(); return; }
+      if (this.hasOpenSurface || this.menuEl) { this.armIdle(); return; }
       if (this.bar.matches(':hover') || this.bar.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')) { this.armIdle(); return; }
       this.tips.hide();
       document.body.classList.add('idle');

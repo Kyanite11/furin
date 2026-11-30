@@ -109,7 +109,7 @@ export const kaleido: ArtworkDef = {
   id: 'kaleido',
   name: 'Kaleidoscope',
   collection: 'Cosmos',
-  blurb: 'Mirrored wedges around the centre. In one wedge the music draws its spectrum, its peaks and its wave; the mirrors make a mandala that flows outward.',
+  blurb: 'Mirrored wedges around the center. In one wedge the music draws its spectrum, its peaks and its wave; the mirrors make a mandala that flows outward.',
   palettes,
   roles: ['Background', 'Curve', 'Beads', 'Thread'],
   tint: 1,

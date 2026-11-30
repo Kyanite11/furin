@@ -56,7 +56,7 @@ void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y) - uC;
   float r = length(p);
   // step backwards in time: where did this pixel come from one frame ago?
-  float z = pow(uZoom, uDt);
+  float z = pow(max(uZoom, 1e-4), uDt);
   // non-uniform per-pixel swirl & radial ripple (MilkDrop / ProjectM warp fields)
   float a = -(uRot + uSwirl * (0.35 + r * 1.4)) * uDt;
   float cA = cos(a), sA = sin(a);
@@ -70,18 +70,26 @@ void main() {
   if (uFlow > 1e-4) q -= curl(q * uFlowScale + uTime * 0.05) * uFlow * uDt;
   vec2 uv = vec2(q.x / uAspect, q.y);
   vec3 c = texture(uPrev, uv).rgb;
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
   if (uSoften > 0.0) {
     // diagonal 4-tap filter avoids axis-aligned streaking on curved trails
     vec2 d = uTexel * 0.85;
-    vec3 s = texture(uPrev, uv + vec2(d.x, d.y)).rgb + texture(uPrev, uv + vec2(-d.x, d.y)).rgb
-           + texture(uPrev, uv + vec2(d.x, -d.y)).rgb + texture(uPrev, uv + vec2(-d.x, -d.y)).rgb;
-    c = mix(c, s * 0.25, uSoften);
+    vec3 s1 = texture(uPrev, uv + vec2(d.x, d.y)).rgb;
+    vec3 s2 = texture(uPrev, uv + vec2(-d.x, d.y)).rgb;
+    vec3 s3 = texture(uPrev, uv + vec2(d.x, -d.y)).rgb;
+    vec3 s4 = texture(uPrev, uv + vec2(-d.x, -d.y)).rgb;
+    if (any(isnan(s1)) || any(isinf(s1))) s1 = c;
+    if (any(isnan(s2)) || any(isinf(s2))) s2 = c;
+    if (any(isnan(s3)) || any(isinf(s3))) s3 = c;
+    if (any(isnan(s4)) || any(isinf(s4))) s4 = c;
+    c = mix(c, (s1 + s2 + s3 + s4) * 0.25, uSoften);
   }
   // smooth border fade so zooming/drifting never cuts a hard edge
   vec2 e = uTexel * 3.0;
   float inside = smoothstep(0.0, e.x, uv.x) * smoothstep(0.0, e.x, 1.0 - uv.x)
                * smoothstep(0.0, e.y, uv.y) * smoothstep(0.0, e.y, 1.0 - uv.y);
-  fragColor = vec4(c * pow(uKeep, uDt) * inside, 1.0);
+  vec3 outC = max(c, vec3(0.0)) * pow(max(uKeep, 1e-6), uDt) * inside;
+  fragColor = vec4(min(outC, vec3(12.0)), 1.0);
 }`;
 
 /** Lines: a crisp anti-aliased core, or (uSoft = 1) a soft halo profile for glow. */

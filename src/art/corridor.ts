@@ -139,7 +139,7 @@ export const corridor: ArtworkDef = {
   roles: ['Background', 'Ink one', 'Ink two'],
   tint: 1,
   controls: [
-    { id: 'shape', label: 'Portal', hint: 'Geometry of the receding frames', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Box', 'Archway', 'Diamond', 'Twin'][Math.round(v)] ?? '' },
+    { id: 'shape', label: 'Portal', hint: 'Geometry of the receding frames', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Box', 'Archway', 'Diamond', 'Twin'][Math.round(v)] ?? '' },
     { id: 'twist', label: 'Twist', hint: 'Rotation as frames rush past', min: -0.5, max: 0.5, step: 0.01, default: 0 },
     { id: 'speed', label: 'Speed', hint: 'How fast the corridor carries you', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'trail', label: 'Trail', hint: 'How long the frames stay visible', min: 0, max: 1, step: 0.01, default: 0.5 },

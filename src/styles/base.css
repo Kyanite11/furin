@@ -1,14 +1,14 @@
-/* Fūrin tokens. See DESIGN-SYSTEM.md. Two surface themes follow the artwork:
-   light washi glass over light artworks, dark lacquer glass over dark ones. */
+/* Fūrin tokens. See DESIGN-SYSTEM.md. User-selectable dark lacquer or light
+   washi frosted glass, subtly tinted by the active artwork's palette. */
 :root {
   --ink-0: #0d0c0b;
   --ink-1: #161412;
   --paper-0: #f1ece3;
   --tint: #a8432f;
-  --danger: #b4583e;
+  --danger: #d4654a;
   --hair: 1px;
-  --r-surface: 10px;
-  --r-control: 7px;
+  --r-surface: 12px;
+  --r-control: 8px;
   --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
   --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -18,40 +18,42 @@
   --t-panel: 260ms;
   --font-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Spectral', 'Iowan Old Style', Georgia, serif;
-  --blur: blur(26px) saturate(1.45) brightness(1.04);
+  --blur: blur(28px) saturate(1.55) brightness(1.04);
 
-  /* dark theme (default) */
-  --fg: #f1ece3;
-  --fg-1: rgba(241, 236, 227, 0.76);
-  --fg-2: rgba(241, 236, 227, 0.52);
-  --line: rgba(241, 236, 227, 0.13);
-  --line-strong: rgba(241, 236, 227, 0.24);
-  --wash: rgba(241, 236, 227, 0.07);
-  --wash-strong: rgba(241, 236, 227, 0.12);
-  --surface: color-mix(in oklab, rgba(22, 20, 18, 0.46), var(--tint) 6%);
-  --surface-strong: color-mix(in oklab, rgba(22, 20, 18, 0.84), var(--tint) 4%);
+  /* dark theme (default): luminous translucent obsidian glass with crisp contrast */
+  --fg: #f4efe6;
+  --fg-1: rgba(244, 239, 230, 0.80);
+  --fg-2: rgba(244, 239, 230, 0.56);
+  --fg-3: rgba(244, 239, 230, 0.42);
+  --line: rgba(244, 239, 230, 0.12);
+  --line-strong: rgba(244, 239, 230, 0.24);
+  --wash: rgba(244, 239, 230, 0.065);
+  --wash-strong: rgba(244, 239, 230, 0.13);
+  --surface: color-mix(in oklab, rgba(16, 15, 13, 0.56), var(--tint) 7%);
+  --surface-strong: color-mix(in oklab, rgba(16, 15, 13, 0.68), var(--tint) 5%);
   --surface-solid: #1b1916;
-  --tip: rgba(16, 15, 13, 0.92);
-  --tip-fg: #f1ece3;
-  --accent: color-mix(in oklab, var(--tint) 58%, #f1ece3);
-  --lift: 0 14px 40px -26px rgba(0, 0, 0, 0.55);
+  --tip: rgba(14, 13, 11, 0.94);
+  --tip-fg: #f4efe6;
+  --accent: color-mix(in oklab, var(--tint) 62%, #f6f0e6);
+  --lift: 0 18px 46px -24px rgba(0, 0, 0, 0.68);
   color-scheme: dark;
 }
 :root[data-theme='light'] {
-  --fg: #1c1a17;
-  --fg-1: rgba(28, 26, 23, 0.74);
-  --fg-2: rgba(28, 26, 23, 0.52);
-  --line: rgba(28, 26, 23, 0.12);
-  --line-strong: rgba(28, 26, 23, 0.24);
-  --wash: rgba(28, 26, 23, 0.055);
-  --wash-strong: rgba(28, 26, 23, 0.1);
-  --surface: color-mix(in oklab, rgba(247, 243, 235, 0.5), var(--tint) 5%);
-  --surface-strong: color-mix(in oklab, rgba(247, 243, 235, 0.86), var(--tint) 3%);
+  --fg: #181614;
+  --fg-1: rgba(24, 22, 20, 0.78);
+  --fg-2: rgba(24, 22, 20, 0.56);
+  --fg-3: rgba(24, 22, 20, 0.44);
+  --line: rgba(24, 22, 20, 0.12);
+  --line-strong: rgba(24, 22, 20, 0.24);
+  --wash: rgba(24, 22, 20, 0.055);
+  --wash-strong: rgba(24, 22, 20, 0.11);
+  --surface: color-mix(in oklab, rgba(248, 244, 237, 0.62), var(--tint) 5%);
+  --surface-strong: color-mix(in oklab, rgba(247, 243, 236, 0.74), var(--tint) 4%);
   --surface-solid: #f3eee5;
-  --tip: rgba(28, 26, 23, 0.92);
-  --tip-fg: #f3eee5;
-  --accent: color-mix(in oklab, var(--tint) 82%, #1c1a17);
-  --lift: 0 14px 40px -28px rgba(40, 30, 20, 0.35);
+  --tip: rgba(24, 22, 20, 0.94);
+  --tip-fg: #f4efe6;
+  --accent: color-mix(in oklab, var(--tint) 78%, #181614);
+  --lift: 0 16px 42px -24px rgba(30, 24, 16, 0.34);
   color-scheme: light;
 }
 @media (min-resolution: 2dppx) { :root { --hair: 0.5px; } }

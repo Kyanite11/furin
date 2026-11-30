@@ -109,7 +109,7 @@ export const wave: ArtworkDef = {
   collection: 'Signal',
   blurb: 'The music as one line across the middle; every past moment drifts outward from it, up and down, like ripples leaving a string.',
   palettes,
-  roles: ['Background', 'Centre line', 'Outer lines'],
+  roles: ['Background', 'Center line', 'Outer lines'],
   tint: 1,
   controls: [
     { id: 'speed', label: 'Speed', hint: 'How fast the moments drift outward', min: 0, max: 1, step: 0.01, default: 0.5 },

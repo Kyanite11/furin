@@ -129,7 +129,7 @@ export const spectrum: ArtworkDef = {
   id: 'spectrum',
   name: 'Spectrum',
   collection: 'Signal',
-  blurb: 'The classic analyser, made with care: bars from bass to treble with peak caps that fall slowly. LED, smooth, a mirrored hall, or a circle.',
+  blurb: 'The classic analyzer, made with care: bars from bass to treble with peak caps that fall slowly. LED, smooth, a mirrored hall, or a circle.',
   palettes,
   roles: ['Background', 'Low', 'Mid', 'High', 'Peak cap'],
   tint: 2,

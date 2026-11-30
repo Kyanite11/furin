@@ -32,6 +32,8 @@ export const icons = {
   plus: S('<path d="M10 4.5v11M4.5 10h11"/>'),
   check: S('<path d="M4.5 10.5l3.5 3.5 7.5-8"/>'),
   dot: S('<circle cx="10" cy="10" r="2" fill="currentColor" stroke="none"/>'),
+  sun: S('<circle cx="10" cy="10" r="3.2"/><path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"/>'),
+  moon: S('<path d="M15.6 12.6A6 6 0 0 1 7.4 4.4a6 6 0 1 0 8.2 8.2Z"/>'),
 };
 
 /** The fūrin glyph: a bell, a fine line, a hanging paper strip that sways. */

@@ -13,10 +13,10 @@ uniform int uCurtains, uScene;
 uniform float uSpec[${SPEC_N}];
 uniform vec3 uLow, uHigh;
 float spec(float x) {
-  float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)} - 0.001;
-  int i = int(fx);
-  float t = fx - float(i);
-  return mix(uSpec[i], uSpec[min(i + 1, ${SPEC_N - 1})], t * t * (3.0 - 2.0 * t));
+  float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)};
+  int i = min(int(fx), ${SPEC_N - 2});
+  float t = clamp(fx - float(i), 0.0, 1.0);
+  return mix(uSpec[i], uSpec[i + 1], t * t * (3.0 - 2.0 * t));
 }
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
@@ -30,8 +30,8 @@ void main() {
     vec2 dp = p - center;
     float r = length(dp);
     float ang = atan(dp.y, dp.x);
-    float m = abs(mod(ang + 1.5708, 6.2832) - 3.1416) / 3.1416;
-    float v = smoothstep(0.06, 0.95, spec(pow(m, 1.1)));
+    float m = clamp(abs(mod(ang + 1.5708, 6.2832) - 3.1416) / 3.1416, 0.0, 1.0);
+    float v = smoothstep(0.06, 0.95, spec(pow(max(m, 1e-5), 1.1)));
     for (int c = 0; c < 4 + uZero_; c++) {
       if (c >= uCurtains) break;
       float fc = float(c);
@@ -55,7 +55,7 @@ void main() {
     float foot = 0.44 + 0.085 * fc + 0.06 * sin(x * (4.5 + fc * 1.2) + uTime * (0.11 + fc * 0.02) + fc * 2.1)
                + 0.04 * (fbm(vec2(x * 3.0 + fc * 7.0, uTime * 0.05), 3) - 0.5);
     float s = clamp(x + 0.03 * sin(uTime * 0.2 + fc), 0.0, 1.0);
-    float v = spec(pow(s, 1.1));
+    float v = spec(pow(max(s, 1e-5), 1.1));
     v = smoothstep(0.08, 0.95, v);
     float h = 0.025 + 0.40 * v * v;
     float above = p.y - foot;
@@ -238,7 +238,7 @@ export const aurora: ArtworkDef = {
   roles: ['Zenith', 'Curtain', 'Fringe', 'Horizon', 'Land'],
   tint: 1,
   controls: [
-    { id: 'scene', label: 'Vantage', hint: 'Landscape framing and sky perspective', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Spruce lake', 'Open sea', 'Fjord', 'Overhead crown'][Math.round(v)] ?? '', group: 'camera' },
+    { id: 'scene', label: 'Vantage', hint: 'Landscape framing and sky perspective', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Spruce lake', 'Open sea', 'Fjord', 'Overhead crown'][Math.round(v)] ?? '', group: 'camera' },
     { id: 'curtains', label: 'Curtains', hint: 'How many ribbon layers drape the sky', min: 1, max: 4, step: 1, default: 2, format: (v) => String(Math.round(v)) },
     { id: 'glow', label: 'Afterglow', hint: 'How long the light lingers', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],

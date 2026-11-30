@@ -320,7 +320,7 @@ export const bloom: ArtworkDef = {
   collection: 'Painterly',
   blurb: 'Buds that open with the music, breathe on the beat and let petals go on every hit.',
   palettes,
-  roles: ['Ground', 'Petal', 'Petal tip', 'Centre', 'Stem', 'Petal base'],
+  roles: ['Ground', 'Petal', 'Petal tip', 'Center', 'Stem', 'Petal base'],
   tint: 1,
   controls: [
     { id: 'flower', label: 'Flower', hint: 'Cherry, peony or lotus', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Cherry', 'Peony', 'Lotus'][Math.round(v)] ?? '' },

@@ -1,7 +1,7 @@
 // Warp — a starfield streaming toward you. Loudness is speed; each beat is a
-// surge forward. The field is mapped like the Tunnel: stars below the centre
-// belong to the bass, stars above to the treble, and each star shines as
-// brightly as its band is playing. A calm version of the jump to light speed.
+// surge forward. Stars below the center shine with bass, above with treble.
+// Distant spiral galaxies drift past and sleek abstract star-vessels overtake
+// alongside before accelerating into warp.
 
 import type { ArtContext, ArtworkDef, Frame, Palette } from './types';
 import { FlowArt, type Warp as W } from './lib/flow';
@@ -11,13 +11,13 @@ import { env, SPEC_N } from '../audio/features';
 
 const MAX = 3000;
 
-// set pieces drawn as sprites over the starfield: a galaxy and a ship
+// Set pieces drawn over the starfield: a spiral galaxy and an abstract swept light-vessel
 const EVENT_V = QUAD_VERT_HEAD + `
 out vec2 vL;
 void main() {
   vec2 c = cornerOf(gl_VertexID);
   vL = c;
-  // aA: centre xy, half size, rotation ; aB: kind, alpha, aspect stretch, time
+  // aA: center xy, half size, rotation ; aB: kind, alpha, aspect stretch, time
   float r = aA.w;
   vec2 q = vec2(c.x * aB.z, c.y);
   vec2 rq = mat2(cos(r), -sin(r), sin(r), cos(r)) * q;
@@ -31,7 +31,7 @@ void main() {
   float kind = uB.x, alpha = uB.y, t = uB.w;
   vec3 col = vec3(0.0);
   if (kind < 0.5) {
-    // a spiral galaxy seen at an angle: a bright core and two arms of stars and dust
+    // A spiral galaxy seen at an angle: bright core and two arms of stars and dust
     vec2 q = vec2(p.x, p.y * 2.6);
     float r = length(q);
     float a = atan(q.y, q.x);
@@ -39,17 +39,32 @@ void main() {
     float disk = exp(-r * 4.5);
     float dust = fbm(q * 7.0 + 3.0, 4);
     float stars = step(0.985, hash12(floor(q * 90.0)));
-    col = mix(uA1, uA2, smoothstep(0.0, 0.8, r)) * (disk * (0.35 + 0.9 * pow(arms, 3.0)) * (0.6 + 0.6 * dust) + stars * disk * 1.5);
+    col = mix(uA1, uA2, smoothstep(0.0, 0.8, r)) * (disk * (0.35 + 0.9 * arms * arms * arms) * (0.6 + 0.6 * dust) + stars * disk * 1.5);
     col += vec3(1.0, 0.95, 0.85) * exp(-r * 22.0) * 1.2;
   } else {
-    // a ship from behind: a slim wing silhouette, two engine glows and a long warp streak
+    // Sleek abstract star-vessel seen from astern: swept crescent delta silhouette,
+    // backlit luminous wing rim, central spine, and twin warm/cool thruster plumes
     vec2 q = p;
-    float hull = smoothstep(0.03, 0.0, abs(q.y + 0.05 * q.x * q.x) - 0.06 * (1.0 - abs(q.x))) * step(abs(q.x), 0.95);
-    float glow = exp(-length(q - vec2(-0.32, -0.02)) * 18.0) + exp(-length(q - vec2(0.32, -0.02)) * 18.0);
-    col = uA2 * glow * 1.6 + vec3(0.04, 0.045, 0.06) * hull + uA2 * hull * 0.05;
+    float ax = abs(q.x);
+    // Swept manta/delta curve: higher in the center, sweeping gracefully down and out
+    float arch = -0.06 + 0.18 * exp(-ax * ax * 5.5) - 0.16 * ax * ax;
+    float thick = (0.09 * exp(-ax * ax * 9.0) + 0.032 * (1.0 - smoothstep(0.2, 0.92, ax))) * step(ax, 0.92);
+    float dy = q.y - arch;
+    float hull = smoothstep(thick + 0.018, thick - 0.008, abs(dy)) * smoothstep(0.92, 0.72, ax);
+    // Crisp backlit leading/top rim light so the sleek silhouette reads unmistakably in deep space
+    float rim = exp(-pow((dy - thick * 0.78) * 32.0, 2.0)) * smoothstep(0.9, 0.25, ax) * 0.75;
+    float spine = exp(-ax * ax * 180.0) * smoothstep(0.18, -0.08, dy) * smoothstep(-0.18, 0.04, dy) * 0.5;
+    // Twin luminous ion nacelles nestled under the inner swept wings
+    float engL = exp(-length((q - vec2(-0.24, arch - 0.01)) * vec2(1.0, 1.5)) * 18.0);
+    float engR = exp(-length((q - vec2( 0.24, arch - 0.01)) * vec2(1.0, 1.5)) * 18.0);
+    float halo = exp(-length((q - vec2(-0.24, arch - 0.01)) * vec2(0.8, 1.2)) * 5.5)
+               + exp(-length((q - vec2( 0.24, arch - 0.01)) * vec2(0.8, 1.2)) * 5.5);
+    // Subtle dark-metallic body shading + backlit edge + glowing engines
+    vec3 bodyCol = mix(uA2, vec3(0.75, 0.82, 0.95), 0.35) * (0.14 * hull + rim * 0.85 + spine * 0.45);
+    vec3 engCol = mix(uA1, vec3(1.0, 0.96, 0.9), 0.55) * (engL + engR) * 1.5 + uA2 * halo * 0.32;
+    col = bodyCol + engCol;
   }
-  // never let the sprite's square show
-  col *= smoothstep(1.0, 0.55, length(p)) * smoothstep(1.0, 0.85, max(abs(p.x), abs(p.y)));
+  col *= smoothstep(1.0, 0.58, length(p)) * smoothstep(1.0, 0.86, max(abs(p.x), abs(p.y)));
   fragColor = vec4(col * alpha, 1.0);
 }`;
 
@@ -74,19 +89,17 @@ void main() {
 const FRAG = PRELUDE.replace('in vec2 vUv;', 'in vec2 vL;\nin vec3 vC;') + `
 uniform vec3 uLow, uHigh;
 void main() {
-  // a capsule: round ends, soft across
   float halfLen = max(vC.z * 0.5, 0.0);
   float x = max(abs(vL.x) - halfLen, 0.0);
   float d = length(vec2(x, vL.y));
   float a = exp(-d * d * 3.0) * smoothstep(1.0, 0.6, d);
-  // long streaks spread their light thinner
   a /= 1.0 + halfLen * 0.25;
   vec3 col = mix(uLow, uHigh, vC.y) * vC.x;
   fragColor = vec4(col * a, 1.0);
 }`;
 
 const palettes: Palette[] = [
-  // background, low (bass), high (treble), centre glow
+  // background, low (bass), high (treble), center glow
   { id: 'deep', name: 'Deep space', colors: ['#020308', '#ffb27a', '#bcd7ff', '#2a2050'], dark: true },
   { id: 'mono', name: 'Starlight', colors: ['#030304', '#f6efe2', '#ffffff', '#20202a'], dark: true },
   { id: 'nebula', name: 'Nebula', colors: ['#06030a', '#ff6fa8', '#7fe0ff', '#3a1450'], dark: true },
@@ -104,11 +117,11 @@ class Warp extends FlowArt {
   private ev: Instances;
   private pEv: Program;
   private galaxy = { t: -1, x: 0, y: 0, s: 1, rot: 0, z: 1 };
-  private ship = { t: -1, x: 0, y: 0, side: 1 };
-  private nextGalaxy = 25 + Math.random() * 30;
-  private nextShip = 40 + Math.random() * 40;
+  private ship = { t: -1, side: 1, trailL: [] as number[], trailR: [] as number[] };
+  private nextGalaxy = 12 + Math.random() * 14;
+  private nextShip = 20 + Math.random() * 18;
   constructor(ctx: ArtContext) {
-    super(ctx, 'warp', palettes[0], 64);
+    super(ctx, 'warp', palettes[0], 4096);
     this.inst = new Instances(ctx.gl, MAX, 2);
     this.pStar = ctx.program('warp.star', FRAG, VERT);
     this.pEv = ctx.program('warp.event', EVENT_F, EVENT_V);
@@ -116,17 +129,13 @@ class Warp extends FlowArt {
     for (let i = 0; i < MAX; i++) this.spawn(i, Math.random());
   }
   private spawn(i: number, z = 1) {
-    // avoid the exact centre so nothing sits still in the middle
     const ang = Math.random() * Math.PI * 2;
     const r = 0.04 + Math.sqrt(Math.random()) * 1.6;
     this.x[i] = Math.cos(ang) * r; this.y[i] = Math.sin(ang) * r; this.z[i] = 0.05 + z * 0.95;
-    // which band this star belongs to: by angle, bass below, treble above (mirrored)
-    const up = (Math.sin(ang) + 1) * 0.5;
-    this.band[i] = up;
+    this.band[i] = (Math.sin(ang) + 1) * 0.5;
   }
   protected warp(f: Frame): W {
-    // a faint trail streams outward, like light smeared by speed
-    return { zoom: 1 + this.speed * 0.9, rot: 0.01, dx: 0, dy: 0, flow: 0, flowScale: 1, keep: 0.0005 + 0.01 * (f.params.trail ?? 0.4), soften: 0.15 };
+    return { zoom: 1 + this.speed * 0.9, rot: 0.01, dx: 0, dy: 0, flow: 0, flowScale: 1, keep: 0.0005 + 0.012 * (f.params.trail ?? 0.4), soften: 0.15 };
   }
   protected draw(f: Frame) {
     const a = f.audio;
@@ -134,7 +143,6 @@ class Warp extends FlowArt {
     for (let k = 0; k < SPEC_N; k++) this.sm[k] = env(this.sm[k], a.spectrum[k], f.realDt, 0.03, 0.15);
     const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
     this.kickPrev = a.kick;
-    // loudness is speed; a beat surges forward
     const want = (0.04 + 0.5 * a.energyFast * a.energyFast * lively) * (0.4 + (f.params.speed ?? 0.5) * 1.2) + (kickHit ? 0.25 * lively : 0);
     this.speed = kickHit ? Math.max(this.speed, want) : env(this.speed, want, f.realDt, 0.15, 0.6);
     const dt = Math.min(f.dt, 0.05) * f.motion;
@@ -147,7 +155,6 @@ class Warp extends FlowArt {
       if (z1 < 0.03) { this.spawn(i); z1 = this.z[i]; }
       this.z[i] = z1;
       const hx = cx + this.x[i] / z1 * fov, hy = cy + this.y[i] / z1 * fov;
-      // the tail: where the star was a moment ago (longer at speed)
       const zt = Math.min(1.2, z1 + this.speed * 0.05 + 0.002);
       const tx = cx + this.x[i] / zt * fov, ty = cy + this.y[i] / zt * fov;
       const b = this.band[i];
@@ -166,7 +173,6 @@ class Warp extends FlowArt {
     this.events(f);
   }
   protected bg(): [number, number, number] { return this.col(0); }
-  /** Now and then something passes: a galaxy drifting by, or a ship overtaking at warp. */
   private events(f: Frame) {
     const A = this.aspect, dt = f.dt;
     const g = this.galaxy, s = this.ship;
@@ -175,42 +181,62 @@ class Warp extends FlowArt {
       if (this.nextGalaxy <= 0 && g.t < 0) {
         const side = Math.random() < 0.5 ? -1 : 1;
         g.t = 0; g.x = side * (0.15 + 0.2 * Math.random()); g.y = (Math.random() - 0.5) * 0.3; g.rot = Math.random() * 6.28; g.z = 1;
-        this.nextGalaxy = 40 + Math.random() * 50;
+        this.nextGalaxy = 32 + Math.random() * 40;
       }
       if (g.t >= 0) {
         g.t += dt;
-        // it starts far ahead and swells past you, slowly
         g.z -= dt * (0.05 + this.speed * 0.25);
         const z = Math.max(0.05, g.z);
         const x = A / 2 + g.x / z * 0.4, y = 0.5 + g.y / z * 0.4, size = 0.035 / z;
         const fade = Math.min(1, g.t / 3) * Math.min(1, z * 3);
         if (z <= 0.06 || x < -size * 3 || x > A + size * 3) g.t = -1;
-        else this.sprite(f, x, y, size, g.rot + g.t * 0.03, 0, 0.55 * fade, 1);
+        else this.sprite(f, x, y, size, g.rot + g.t * 0.03, 0, 0.58 * fade, 1);
       }
     }
     if ((f.params.ships ?? 1) > 0.5) {
       this.nextShip -= dt;
       if (this.nextShip <= 0 && s.t < 0) {
         s.t = 0; s.side = Math.random() < 0.5 ? -1 : 1;
-        this.nextShip = 50 + Math.random() * 60;
+        s.trailL = []; s.trailR = [];
+        this.nextShip = 38 + Math.random() * 45;
       }
       if (s.t >= 0) {
         s.t += dt;
-        // it comes up from behind, holds alongside for a moment, then jumps ahead and shrinks to a point
         const T = s.t;
-        const z = T < 2.5 ? 0.2 + T * 0.1 : 0.45 + Math.pow(T - 2.5, 2.2) * 1.4;
-        const x = A / 2 + s.side * (0.09 / z) * (T < 2.5 ? 1 - T * 0.15 : 0.62), y = 0.5 - 0.03 / z;
-        const size = 0.05 / z;
-        const fade = Math.min(1, T * 2) * Math.min(1, 6 / (z * 6));
-        if (z > 12) s.t = -1;
+        // Sweeps up from behind-flank, cruises gently in formation banking subtly, then accelerates into warp
+        const z = T < 3.4 ? 0.32 + T * 0.08 : 0.59 + Math.pow(T - 3.4, 2.15) * 1.55;
+        const bank = s.side * (-0.18 + 0.08 * Math.sin(T * 1.2));
+        const lateral = T < 3.4 ? (0.17 - T * 0.018) : 0.11;
+        const x = A / 2 + s.side * (lateral / z);
+        const y = 0.5 + (-0.04 + 0.025 * Math.sin(T * 1.1)) / z;
+        const size = 0.055 / z;
+        const fade = Math.min(1, T * 1.4) * Math.min(1, 5.5 / (z * 5.0));
+        if (z > 12) { s.t = -1; s.trailL = []; s.trailR = []; }
         else {
-          this.sprite(f, x, y, size, s.side * -0.05, 1, fade, 2.6);
-          // the warp streak behind it once it jumps
-          if (T > 2.5) {
-            const tail = Math.min(0.5, (T - 2.5) * 0.4);
-            const hi = this.col(2);
-            this.line([x, y, this.px * 1.4, 0, x + (A / 2 - x) * -tail, y + (0.5 - y) * -tail, this.px * 0.8, fade * 0.8], hi, hi, 0.9, 4, 0);
+          // Twin curved ion-wake ribbons trailing softly behind the nacelles
+          const stretch = 1.95;
+          const engOff = 0.24 * size * stretch;
+          const cb = Math.cos(bank), sb = Math.sin(bank);
+          const lx = x - engOff * cb, ly = y - engOff * sb;
+          const rx = x + engOff * cb, ry = y + engOff * sb;
+          s.trailL.unshift(lx, ly); s.trailR.unshift(rx, ry);
+          if (s.trailL.length > 36) s.trailL.length = 36;
+          if (s.trailR.length > 36) s.trailR.length = 36;
+          const lo = this.col(1), hi = this.col(2);
+          for (const tr of [s.trailL, s.trailR]) {
+            if (tr.length < 4) continue;
+            const pts: number[] = [];
+            const cnt = tr.length / 2;
+            for (let i = 0; i < cnt; i++) {
+              const u = 1 - i / cnt;
+              // Gently flare wake outward toward the viewer as it recedes behind the vessel
+              const sx = tr[i * 2] + (tr[i * 2] - A / 2) * (1 - u) * 0.14;
+              const sy = tr[i * 2 + 1] + (tr[i * 2 + 1] - 0.5) * (1 - u) * 0.14;
+              pts.push(sx, sy, this.px * (0.5 + 1.4 * u) * Math.min(1.5, 0.7 / z), u * u * fade * (T > 3.4 ? 0.75 : 0.42));
+            }
+            this.line(pts, lo, hi, 0.65, 3.5, 0.8);
           }
+          this.sprite(f, x, y, size, bank, 1, fade * 0.95, stretch);
         }
       }
     }
@@ -231,17 +257,23 @@ export const warp: ArtworkDef = {
   id: 'warp',
   name: 'Warp',
   collection: 'Cosmos',
-  blurb: 'A starfield streaming toward you. Loudness is speed, each beat a surge; stars below shine with the bass, above with the treble.',
+  blurb: 'A starfield streaming toward you with drifting spiral galaxies and abstract light-vessels overtaking at warp.',
   palettes,
   roles: ['Background', 'Low', 'High', 'Glow'],
   tint: 1,
   controls: [
     { id: 'speed', label: 'Speed', hint: 'How fast you travel', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'trail', label: 'Trail', hint: 'How much light smears behind the stars', min: 0, max: 1, step: 0.01, default: 0.4 },
-    { id: 'galaxies', label: 'Galaxies', hint: 'Now and then a galaxy drifts past', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'On' : 'Off') },
-    { id: 'ships', label: 'Ships', hint: 'Now and then a ship overtakes you at warp', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'On' : 'Off') },
+    { id: 'galaxies', label: 'Galaxies', hint: 'Now and then a spiral galaxy drifts past', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'On' : 'Off') },
+    { id: 'ships', label: 'Vessels', hint: 'Now and then an abstract star-vessel overtakes you', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'On' : 'Off') },
   ],
   finish: { grain: 0.04, bloom: 0.1, vignette: 0.24, lift: [0.002, 0.002, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Warp(ctx),
+  variants: [
+    { name: 'Deep Space', params: { speed: 0.5, trail: 0.4, galaxies: 1, ships: 1 }, palette: 'deep' },
+    { name: 'Nebula Rush', params: { speed: 0.85, trail: 0.72, galaxies: 1, ships: 1 }, palette: 'nebula' },
+    { name: 'Starlight Drift', params: { speed: 0.3, trail: 0.25, galaxies: 1, ships: 0 }, palette: 'mono' },
+    { name: 'Golden Jump', params: { speed: 0.72, trail: 0.65, galaxies: 0, ships: 1 }, palette: 'gold' },
+  ],
 };

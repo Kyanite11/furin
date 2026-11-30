@@ -1,5 +1,26 @@
 # Fūrin — Night log
 
+## Round 9 (2026-11-30, Gemini): Critical Windows D3D11/motion bug fixes, artwork polish, and UI/UX overhaul
+
+- **Critical bug fixes:**
+  - `Corona` / `Aurora` / `FlowArt`: fixed Windows D3D11/FXC `pow(<=0, y)` NaN corruption spreading blackness across float16 feedback buffers; added `isnan`/`isinf` sanitization in `FlowArt`.
+  - `Hallway`: replaced resetting `uScroll` (0..1) in wall/vault/floor/ceiling geometry with continuous monotonic `uTravel = totalSteps + scroll`, eliminating violent vibration so the corridor glides smoothly with the spectrum history.
+  - `Fluid`: defaulted to dark `Nebula`, fixed light-mode `Ink on Paper` optical absorption (`1 - rgb`) + polarity-flip clear, and added 4 emitter formations (Ring, Twin Jets, Gold Vortex, Shear Drift).
+  - `Wisp`: fixed newly added wisps spawning behind the camera (`z = i * 0.3` → live flock centroid); rebuilt with a curved 3D flight spline, banking chase camera, depth-parallax motes, and 4 formations.
+  - `Rings`: fixed 6-minute frozen orbit cycle into a graceful visible orbital sweep; rendered the 2 depth-sorted sunlit shepherd moons, ring shadow across cloud bands, and atmospheric limb glow.
+- **Artwork polish:**
+  - `Bounce`: full 3D sphere tumble rotation, exact edge and ball-to-ball surface contact, and music-reactive harmonic impact ripples.
+  - `Mesh`: rebuilt from a floating middle square into an infinite edge-to-edge horizon wireframe ocean.
+  - `Binary`: eliminated 80 ms stutter with continuous 5-tap spatially smoothed emission and an orbital gravitational bridge.
+  - `Warp`: upgraded passing ship into a backlit abstract swept delta/crescent vessel with curved twin ion-wake ribbons + named variants.
+  - `Wash`: replaced long static pauses + abrupt bursts with continuous overlapping wet-on-wet watercolor glazes + named variants.
+- **UI / UX overhaul (`app.ts`, `base.css`, `ui.css`, `registry.ts`, `icons.ts`):**
+  - Promoted eye-candy pieces first in Gallery (`Cosmos` first; `Wisp`/`Fluid`/`Wave`/`Hallway`/`Mesh`/`Bounce` top of `Signal`; `Spectrum`/`Studio` at the end of `Signal`).
+  - Added explicit Dark / Light theme toggle (`D`) so UI mode never flashes unexpectedly on artwork change while keeping subtle artwork accent tinting.
+  - Persistent side-by-side **Gallery** and **Tune** drawers on desktop (clicking an artwork updates live without closing Gallery; clicking the open canvas dismisses panels).
+  - Calibrated translucent frosted glass, clearer collection headers with counts, fixed rounded tile hover corner fringing via GPU-clipped `::after` overlay border, named Variant buttons in a balanced 2-column grid (hiding duplicate 1-to-1 mode rows), redesigned widow-free Live card, and standardized American English copy throughout.
+- **Verified:** `npm.cmd run build` clean (127 ms) and full live browser verification on Windows WebGL2 across all modified artworks and UI controls with 0 console/network errors.
+
 ## Round 8 (2026-11-30, Gemini): Hallway rebuild, ProjectM-inspired FlowArt, structural variants
 
 - **Handoff & preview:** created `CLAUDE.md` (auto-loaded on startup and after `/compact`) and updated `AGENTS.md`, `GEMINI.md`, and `HANDOFF.md` with clear git pull/push sync rules; added `server: { host: true, allowedHosts: true }` to `vite.config.ts` so remote previews work without 403s.

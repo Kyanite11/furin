@@ -241,7 +241,7 @@ export const studio: ArtworkDef = {
   id: 'studio',
   name: 'Studio',
   collection: 'Signal',
-  blurb: 'The tools a mixing engineer watches: analyser with peak hold, spectrogram, waveform, vectorscope and loudness. Everything here is literally the sound.',
+  blurb: 'The tools a mixing engineer watches: analyzer with peak hold, spectrogram, waveform, vectorscope and loudness. Everything here is literally the sound.',
   palettes,
   roles: ['Background', 'Line', 'Fill', 'Hot', 'Grid'],
   tint: 1,

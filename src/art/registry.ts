@@ -39,7 +39,18 @@ import { bloom } from './bloom';
 import { feathers } from './feathers';
 
 // Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5).
-// Gallery order: the pieces where you can see the music itself lead.
-export const ARTWORKS: ArtworkDef[] = [spectrum, studio, hallway, wave, wisp, strings, orb, mesh, bounce, fluid, cymatics, contours, scope, ridges, tunnel, mandala, kaleido, lightfall, warp, binary, corona, rings, aurora, embers, orbits, slinky, lattice, corridor, terrain, horizon, nightdrive, rain, impression, wash, sumi, watercolor, bloom, feathers];
-export const COLLECTIONS = ['Signal', 'Cosmos', 'Poster', 'Landscape', 'Painterly'] as const;
+// Gallery order: hypnotic, atmospheric eye-candy leads; technical analyzers follow cleanly below.
+export const ARTWORKS: ArtworkDef[] = [
+  // Cosmos
+  tunnel, kaleido, lightfall, binary, corona, warp, rings, mandala, aurora, embers, orbits,
+  // Signal
+  wisp, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
+  // Poster
+  slinky, lattice, corridor,
+  // Landscape
+  terrain, horizon, nightdrive, rain,
+  // Painterly
+  impression, wash, watercolor, sumi, bloom, feathers,
+];
+export const COLLECTIONS = ['Cosmos', 'Signal', 'Poster', 'Landscape', 'Painterly'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);

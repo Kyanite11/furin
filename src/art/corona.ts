@@ -17,17 +17,17 @@ uniform float uSpec[${SPEC_N}];
 uniform vec4 uProm[${MAXP}];     // angle, life (0..1), size, seed
 uniform vec3 uCorona, uRose;
 float spec(float x) {
-  float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)} - 0.001;
-  int i = int(fx);
-  float t = fx - float(i);
-  return mix(uSpec[i], uSpec[min(i + 1, ${SPEC_N - 1})], t * t * (3.0 - 2.0 * t));
+  float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)};
+  int i = min(int(fx), ${SPEC_N - 2});
+  float t = clamp(fx - float(i), 0.0, 1.0);
+  return mix(uSpec[i], uSpec[i + 1], t * t * (3.0 - 2.0 * t));
 }
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y) - vec2(uAspect * 0.5, 0.5);
   float r = length(p);
   float a = atan(p.y, p.x);
-  float m = 1.0 - abs(mod(a + 1.5708, 6.2832) - 3.1416) / 3.1416;   // 0 bottom .. 1 top
-  float v = spec(pow(m, 1.1));
+  float m = clamp(1.0 - abs(mod(a + 1.5708, 6.2832) - 3.1416) / 3.1416, 0.0, 1.0);   // 0 bottom .. 1 top
+  float v = spec(pow(max(m, 1e-5), 1.1));
   float reach = 0.03 + 0.32 * v * v;
   float d = max(r - uR, 0.0);
 
@@ -35,8 +35,10 @@ void main() {
   float rays = 0.45 + 0.55 * vnoise(vec2(a * 70.0, d * 6.0 - uTime * 0.2)) * vnoise(vec2(a * 23.0 + 4.0, d * 2.0));
   if (uStyle == 2) {
     // Magnetic dipole: sweeping equatorial wings + fine polar plumes
-    float wing = pow(abs(cos(a)), 1.6);
-    float plume = pow(abs(sin(a)), 3.0) * (0.4 + 0.6 * vnoise(vec2(a * 110.0, d * 8.0)));
+    float ca = abs(cos(a));
+    float sa = abs(sin(a));
+    float wing = pow(max(ca, 1e-4), 1.6);
+    float plume = sa * sa * sa * (0.4 + 0.6 * vnoise(vec2(a * 110.0, d * 8.0)));
     reach *= (0.55 + 1.15 * wing + 0.35 * plume);
     rays *= (0.7 + 0.7 * wing + 0.5 * plume);
   }
@@ -63,8 +65,10 @@ void main() {
     // Outer atmospheric 22-degree ice halo ring modulated by the spectrum
     float haloR = uR * 2.15 + 0.035 * v;
     float hd = abs(r - haloR);
-    float ring = exp(-pow(hd / 0.011, 2.0)) * (0.28 + 0.95 * v);
-    float outerSoft = exp(-pow(hd / 0.045, 2.0)) * 0.16;
+    float hd1 = hd / 0.011;
+    float hd2 = hd / 0.045;
+    float ring = exp(-(hd1 * hd1)) * (0.28 + 0.95 * v);
+    float outerSoft = exp(-(hd2 * hd2)) * 0.16;
     col += mix(uCorona, uRose, 0.35) * (ring + outerSoft);
   }
 
@@ -74,10 +78,11 @@ void main() {
     if (P.y <= 0.0) continue;
     float da = abs(mod(a - P.x + 3.1416, 6.2832) - 3.1416) * r;
     float h = P.z * (1.0 - P.y * 0.3);
-    float arc = exp(-pow(da / (0.012 + 0.01 * P.z * 8.0), 2.0)) * exp(-d / max(h, 0.003)) * step(uR, r);
+    float dw = da / (0.012 + 0.01 * P.z * 8.0);
+    float arc = exp(-(dw * dw)) * exp(-d / max(h, 0.003)) * step(uR, r);
     col += uRose * arc * P.y * 1.45;
   }
-  fragColor = vec4(col * uGain, 1.0);
+  fragColor = vec4(max(col * uGain, vec3(0.0)), 1.0);
 }`;
 
 const SHOW = PRELUDE + `
@@ -102,7 +107,8 @@ void main() {
   vec3 sky = mix(uSky, uBg, smoothstep(-0.5, 0.5, p.y));
   float rot = uTime * 0.004;
   vec2 q = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * p;
-  float band = exp(-pow(dot(q, normalize(vec2(0.45, 1.0))) / 0.16, 2.0));
+  float bdAxis = dot(q, normalize(vec2(0.45, 1.0))) / 0.16;
+  float band = exp(-(bdAxis * bdAxis));
   float dust = fbm(q * 5.0 + 3.0, 5);
   sky += mix(uSky, vec3(0.75, 0.72, 0.85), 0.5) * band * smoothstep(0.35, 0.75, dust) * 0.09;
   sky += starLayer(q, 380.0, 0.9975, 0.12, 0.0) * 0.35 * (1.0 + band * 2.0);
@@ -191,7 +197,7 @@ export const corona: ArtworkDef = {
   roles: ['Zenith', 'Corona', 'Prominences', 'Horizon'],
   tint: 2,
   controls: [
-    { id: 'style', label: 'Phase', hint: 'Form of the eclipse corona', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Totality', 'Diamond ring', 'Dipole', 'Ice halo'][Math.round(v)] ?? '' },
+    { id: 'style', label: 'Phase', hint: 'Form of the eclipse corona', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Totality', 'Diamond ring', 'Dipole', 'Ice halo'][Math.round(v)] ?? '' },
     { id: 'size', label: 'Size', hint: 'Size of the eclipsed sun', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'trail', label: 'Trail', hint: 'How long the light lingers as it drifts out', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],

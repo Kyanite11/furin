@@ -160,7 +160,7 @@ export const cymatics: ArtworkDef = {
   roles: ['Background', 'Plate', 'Rim', 'Sand'],
   tint: 3,
   controls: [
-    { id: 'plate', label: 'Plate', hint: 'Geometry of the vibrating metal plate', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Round', 'Square', 'Hexagon', 'Twin'][Math.round(v)] ?? '' },
+    { id: 'plate', label: 'Plate', hint: 'Geometry of the vibrating metal plate', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Round', 'Square', 'Hexagon', 'Twin'][Math.round(v)] ?? '' },
     { id: 'mode', label: 'Drawing', hint: 'Fine nodal sand or harmonic relief contours', min: 0, max: 1, step: 1, default: 0, format: (v) => ['Sand', 'Relief'][Math.round(v)] ?? '' },
     { id: 'range', label: 'Intricacy', hint: 'How intricate the figures can become', min: 0, max: 1, step: 0.01, default: 0.6 },
   ],

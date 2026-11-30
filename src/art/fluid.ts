@@ -1,8 +1,7 @@
-// Fluid — ink in moving water, a real fluid simulation (stable fluids:
-// advection, pressure projection, vorticity). Around a ring sit emitters, one
-// per slice of the spectrum, bass at the bottom and treble at the top; each
-// pours dye and pushes water inward as loudly as its band plays. Beats send a
-// stronger push. The swirls you see are the music stirring the water.
+// Fluid — dye in moving water, a real Navier-Stokes fluid simulation (stable
+// fluids: advection, vorticity confinement, pressure projection). Four emitter
+// formations (Ring swirl, Twin colliding jets, Center fountain, Shear streams)
+// pour color and stir the fluid in sync with the spectrum and beats.
 
 import { PRELUDE, PingPong, Target, blit, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
@@ -17,7 +16,9 @@ uniform float uDt, uDiss;
 void main() {
   vec2 v = texture(uVel, vUv).xy;
   vec2 p = vUv - v * uDt * uTexel;
-  fragColor = texture(uSrc, p) * uDiss;
+  vec4 c = texture(uSrc, p) * uDiss;
+  if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);
+  fragColor = c;
 }`;
 const SPLAT = PRELUDE + `
 uniform sampler2D uSrc;
@@ -30,7 +31,7 @@ void main() {
   vec2 q = vec2(vUv.x * uAspect, vUv.y);
   for (int i = 0; i < uN + uZero_; i++) {
     vec2 d = q - vec2(uP[i].x * uAspect, uP[i].y);
-    c += uC[i] * exp(-dot(d, d) / uP[i].z) * uP[i].w;
+    c += uC[i] * exp(-dot(d, d) / max(uP[i].z, 1e-6)) * uP[i].w;
   }
   fragColor = c;
 }`;
@@ -85,17 +86,17 @@ uniform sampler2D uDye;
 uniform vec3 uBg;
 uniform float uPaper;
 void main() {
-  vec3 d = texture(uDye, vUv).rgb;
-  // dark ground: light adds; paper ground: dye absorbs (like ink in water)
-  vec3 lightC = uBg + d / (1.0 + max(d - 0.7, 0.0));
-  vec3 inkC = uBg * exp(-d * 1.6);
+  vec3 d = max(texture(uDye, vUv).rgb, vec3(0.0));
+  // dark ground: luminous dye adds; paper ground: optical absorption darkens paper like real ink in water
+  vec3 lightC = uBg + d / (1.0 + max(d - 0.72, 0.0) * 0.85);
+  vec3 inkC = uBg * exp(-d * 1.45);
   fragColor = vec4(mix(lightC, inkC, uPaper), 1.0);
 }`;
 
 const palettes: Palette[] = [
   // background, low dye, mid dye, high dye
-  { id: 'ink', name: 'Ink on paper', colors: ['#efe8da', '#1d3557', '#b5442b', '#2a6f62'] },
   { id: 'night', name: 'Nebula', colors: ['#05040a', '#ff7a4a', '#c45cff', '#4ad6ff'], dark: true },
+  { id: 'ink', name: 'Ink on paper', colors: ['#efe8da', '#1d3557', '#b5442b', '#2a6f62'] },
   { id: 'gold', name: 'Gold leaf', colors: ['#0a0806', '#ffb347', '#ffe0a3', '#c46a2b'], dark: true },
   { id: 'sea', name: 'Deep sea', colors: ['#02080c', '#2fe0c0', '#2f7dff', '#d0f8ff'], dark: true },
 ];
@@ -106,7 +107,8 @@ class Fluid implements ArtworkInstance {
   private pA: Program; private pS: Program; private pC: Program; private pV: Program;
   private pD: Program; private pP: Program; private pG: Program; private pShow: Program;
   private w = 0; private h = 0; private aspect = 1.6;
-  private pal = palettes[1];
+  private pal = palettes[0];
+  private lastPaper = -1;
   private sm = new Float32Array(SPEC_N);
   private kickPrev = 0;
   private spin = 0;
@@ -153,26 +155,76 @@ class Fluid implements ArtworkInstance {
     const tx = 1 / this.w, ty = 1 / this.h;
     const c = this.pal.colors.map(lin);
     const paper = this.pal.dark ? 0 : 1;
-    // emitters around a ring: bass at the bottom, treble at the top, mirrored
-    const R = 0.4;
+    // Clear dye when flipping between dark additive mode and light ink-absorption mode
+    if (this.lastPaper !== -1 && this.lastPaper !== paper) {
+      this.dye.clear();
+    }
+    this.lastPaper = paper;
+
+    const mode = Math.round(f.params.mode ?? 0);
+    const inkParam = f.params.ink ?? 0.5;
     for (let i = 0; i < NE; i++) {
       const u = i / NE;
-      const th = -Math.PI / 2 + u * Math.PI * 2 + this.spin;
       const m = u <= 0.5 ? u * 2 : (1 - u) * 2;
       const k0 = Math.min(SPEC_N - 4, Math.floor(m * (SPEC_N - 4)));
       const v = (this.sm[k0] + this.sm[k0 + 1] + this.sm[k0 + 2] + this.sm[k0 + 3]) / 4;
-      const x = 0.5 + Math.cos(th) * R / this.aspect, y = 0.5 + Math.sin(th) * R;
-      // push inward and a little sideways, so the dye swirls toward the centre
-      const ix = -Math.cos(th), iy = -Math.sin(th);
-      const sx = -iy, sy = ix;
-      const force = (v * v * 2.2 + (kickHit ? 1.4 * a.kick : 0)) * lively * 8500;
-      this.pv.set([x, y, 0.0005, 1], i * 4);
-      this.cv.set([(ix * 0.8 + sx * 0.5) * force * dt, (iy * 0.8 + sy * 0.5) * force * dt, 0, 0], i * 4);
-      // colour by register: low, mid, high
-      const col = m < 0.5 ? c[1].map((q, j) => q + (c[2][j] - q) * m * 2) : c[2].map((q, j) => q + (c[3][j] - q) * (m - 0.5) * 2);
-      const amt = v * v * dt * 9 * (0.6 + (f.params.ink ?? 0.5));
-      this.pd.set([x, y, 0.00025 + 0.0004 * v, 1], i * 4);
-      this.cd.set([col[0] * amt, col[1] * amt, col[2] * amt, 0], i * 4);
+      const vFloor = 0.16 + v; // gentle ambient flow even during quiet passages
+      let x = 0.5, y = 0.5, vx = 0, vy = 0;
+
+      if (mode === 0) {
+        // 0: Ring swirl — emitters around a circle pushing inward & tangentially
+        const R = 0.39;
+        const th = -Math.PI / 2 + u * Math.PI * 2 + this.spin;
+        x = 0.5 + Math.cos(th) * R / this.aspect;
+        y = 0.5 + Math.sin(th) * R;
+        const ix = -Math.cos(th), iy = -Math.sin(th);
+        const sx = -iy, sy = ix;
+        vx = ix * 0.8 + sx * 0.55;
+        vy = iy * 0.8 + sy * 0.55;
+      } else if (mode === 1) {
+        // 1: Twin colliding jets — left & right streams slamming into the center
+        const right = i >= NE / 2;
+        const lu = (i % (NE / 2) + 0.5) / (NE / 2);
+        const spread = (lu - 0.5) * 0.42;
+        const sway = Math.sin(this.spin * 1.4 + lu * 3.1) * 0.08;
+        x = right ? 0.86 : 0.14;
+        y = 0.5 + spread + sway;
+        vx = right ? -1.15 : 1.15;
+        vy = -spread * 0.9 + Math.cos(this.spin * 1.7 + i) * 0.28;
+      } else if (mode === 2) {
+        // 2: Center vortex bloom — spiraling outward from the heart
+        const R = 0.09 + 0.05 * Math.sin(this.spin * 1.3 + u * 6.28);
+        const th = u * Math.PI * 2 + this.spin * 1.6;
+        x = 0.5 + Math.cos(th) * R / this.aspect;
+        y = 0.5 + Math.sin(th) * R;
+        const ox = Math.cos(th), oy = Math.sin(th);
+        vx = ox * 0.9 - oy * 0.65;
+        vy = oy * 0.9 + ox * 0.65;
+      } else {
+        // 3: Opposing shear currents — horizontal ribbons flowing across each other
+        const top = i % 2 === 0;
+        const lu = (Math.floor(i / 2) + 0.5) / (NE / 2);
+        x = top ? 0.12 + lu * 0.76 : 0.88 - lu * 0.76;
+        y = top ? 0.64 + Math.sin(this.spin + lu * 4) * 0.08 : 0.36 - Math.sin(this.spin + lu * 4) * 0.08;
+        vx = top ? 1.05 : -1.05;
+        vy = (top ? -0.35 : 0.35) * Math.sin(lu * 6.28 + this.spin * 2);
+      }
+
+      const force = (vFloor * vFloor * 1.9 + (kickHit ? 1.45 * a.kick : 0)) * lively * 8500;
+      this.pv.set([x, y, 0.00055, 1], i * 4);
+      this.cv.set([vx * force * dt, vy * force * dt, 0, 0], i * 4);
+
+      // color by register: low, mid, high
+      const col = m < 0.5
+        ? c[1].map((q, j) => q + (c[2][j] - q) * m * 2)
+        : c[2].map((q, j) => q + (c[3][j] - q) * (m - 0.5) * 2);
+      // On light paper, splat optical absorption (1 - col) so dark inks paint lushly onto warm cream paper
+      const dyeRgb = paper > 0.5
+        ? [Math.max(0.06, 1 - col[0]) * 1.75, Math.max(0.06, 1 - col[1]) * 1.75, Math.max(0.06, 1 - col[2]) * 1.75]
+        : col;
+      const amt = (0.04 + v * v * 1.15) * dt * 10.5 * (0.65 + inkParam * 1.1);
+      this.pd.set([x, y, 0.00032 + 0.00045 * v, 1], i * 4);
+      this.cd.set([dyeRgb[0] * amt, dyeRgb[1] * amt, dyeRgb[2] * amt, 0], i * 4);
     }
     // 1. splat velocity and dye
     this.pS.use().tex('uSrc', this.vel.read.tex).f('uAspect', this.aspect).i('uN', NE).v4('uP', this.pv).v4('uC', this.cv);
@@ -198,7 +250,7 @@ class Fluid implements ArtworkInstance {
     // 4. advect velocity, then dye
     this.pA.use().tex('uVel', this.vel.read.tex).tex('uSrc', this.vel.read.tex).f('uTexel', tx, ty).f('uDt', dt).f('uDiss', 0.995);
     blit(gl, this.vel.write); this.vel.swap();
-    const fade = Math.pow(0.5, dt / (2 + 8 * (f.params.linger ?? 0.5)));
+    const fade = Math.pow(0.5, dt / (2.5 + 8.5 * (f.params.linger ?? 0.5)));
     this.pA.use().tex('uVel', this.vel.read.tex).tex('uSrc', this.dye.read.tex).f('uTexel', tx, ty).f('uDt', dt).f('uDiss', fade);
     blit(gl, this.dye.write); this.dye.swap();
     // show
@@ -215,22 +267,24 @@ export const fluid: ArtworkDef = {
   id: 'fluid',
   name: 'Fluid',
   collection: 'Signal',
-  blurb: 'Dye in moving water, a real fluid simulation. Around a ring, each slice of the spectrum pours colour and stirs the water as loudly as it plays.',
+  blurb: 'Real Navier-Stokes fluid ink stirred by the music: swirling rings, colliding jets, blooming vortices, or opposing currents.',
   palettes,
   roles: ['Water', 'Low', 'Mid', 'High'],
   tint: 2,
   controls: [
+    { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear'][Math.round(v)] ?? '' },
     { id: 'swirl', label: 'Swirl', hint: 'How much the water curls into eddies', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'ink', label: 'Dye', hint: 'How much colour each band pours', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'linger', label: 'Linger', hint: 'How long the colour stays before it clears', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.55 },
+    { id: 'linger', label: 'Linger', hint: 'How long the color stays before it clears', min: 0, max: 1, step: 0.01, default: 0.55 },
   ],
   finish: { grain: 0.04, bloom: 0.06, vignette: 0.2, lift: [0.002, 0.002, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Fluid(ctx),
   variants: [
-    { name: 'Nebula', palette: 'night' },
-    { name: 'Ink', palette: 'ink', params: { ink: 0.7, linger: 0.7 } },
-    { name: 'Gold', palette: 'gold', params: { swirl: 0.8 } },
-    { name: 'Deep sea', palette: 'sea', params: { swirl: 0.3, linger: 0.9 } },
+    { name: 'Nebula Ring', params: { mode: 0, swirl: 0.55, ink: 0.55, linger: 0.55 }, palette: 'night' },
+    { name: 'Ink on Paper', params: { mode: 0, swirl: 0.45, ink: 0.72, linger: 0.7 }, palette: 'ink' },
+    { name: 'Twin Jets', params: { mode: 1, swirl: 0.65, ink: 0.65, linger: 0.6 }, palette: 'sea' },
+    { name: 'Gold Vortex', params: { mode: 2, swirl: 0.85, ink: 0.6, linger: 0.65 }, palette: 'gold' },
+    { name: 'Shear Drift', params: { mode: 3, swirl: 0.35, ink: 0.65, linger: 0.85 }, palette: 'night' },
   ],
 };

@@ -41,31 +41,44 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `NIGHT-LOG.md`: a detailed log for each round.
   - `BRIEF.md`: the original brief.
 
-## Current state (end of round 8)
+## Current state (end of round 9)
 - There are 38 artworks.
-- **New / rebuilt in round 8:**
-  - **Cross-agent handoff protocol:** added `CLAUDE.md` and updated `AGENTS.md` / `GEMINI.md` so Claude Code (including after `/compact`) and Gemini always sync via `origin/main` + `HANDOFF.md`.
-  - **Vite preview fix:** added `server: { host: true, allowedHosts: true }` in `vite.config.ts` so remote live previews are not blocked with 403.
-  - **Hallway rebuilt from scratch** (`src/art/hallway.ts`): zero-initialized linear ring buffer, `fwidth` anti-aliasing, accurate Schlick Fresnel floor reflections (no ceiling smear or negative distance fade), atmospheric vanishing mist, and 5 architectural forms (*Cathedral Columns*, *Light Lanes*, *Spectrogram Tiles*, *Vaulted Arch*, *Brutalist Monoliths*) + 6 structural variants.
-  - **ProjectM-inspired `FlowArt` upgrade** (`src/art/lib/flow.ts`): added per-pixel `swirl`, radial `ripple`, diagonal softening, smooth edge fade, and 8-tap soft atmospheric `glow` halo in `SHOW`.
-  - **Tunnel elevated** (`src/art/tunnel.ts`): added *Warp field* modes (*Clean*, *Vortex*, *Ripple*, *Drift*) and *Star* + *Harmonic* (nested live waveform ring) shapes while preserving *Classic*.
-  - **Structural variants pass** on 6 formerly palette-only pieces: `strings.ts` (Harp/Loom/Fan/Weave + count), `corridor.ts` (Box/Archway/Diamond/Twin + twist), `slinky.ts` (Diagonal/Twin braid/Helix/Concentric + Circle/Square/Hexagon), `lightfall.ts` (Waterfall/Twin falls/Fountain/Curtain + density), `cymatics.ts` (Round/Square/Hexagon/Twin plates + Sand/Relief contours), `corona.ts` (Totality/Diamond ring/Magnetic dipole/Ice halo), `aurora.ts` (Spruce lake/Open sea/Fjord/Overhead crown + curtain layers).
-- Production build (`npm run build`) and headless WebGL2 visual/shader verification across all 9 modified artworks pass with zero errors.
-- Saved settings in the browser may need **Reset** (or picking a variant) before new defaults show.
+- **Fixed & polished in round 9:**
+  - **Corona & `FlowArt` Windows D3D11 NaN fix** (`src/art/corona.ts`, `src/art/aurora.ts`, `src/art/lib/flow.ts`): fixed `pow(<=0, y)` HLSL/FXC NaN corruption that spread blackness across float16 feedback buffers; added `isnan`/`isinf` sanitization and safe `pow` guards in `FlowArt`.
+  - **Hallway vibration fix** (`src/art/hallway.ts`): replaced resetting `uScroll` (0..1) in wall/vault/floor/ceiling geometry with continuous monotonic `uTravel = totalSteps + scroll` so pillars, tiles, ribs, and reflections glide smoothly in lockstep with the spectrum history.
+  - **Fluid light-mode fix & formations** (`src/art/fluid.ts`): made dark `Nebula` default, fixed `Ink on Paper` light-mode optical absorption (`1 - rgb`) + polarity-flip clear so ink renders vividly on cream paper, and added 4 emitter formations (Ring, Twin Jets, Gold Vortex, Shear Drift).
+  - **Wisp fixes & 3D chase flight** (`src/art/wisp.ts`): fixed newly added wisps spawning behind the camera (`z = i * 0.3` → live flock centroid), built a true 3D curved flight spline with banking chase camera and depth-parallax light motes, plus 4 structural formations.
+  - **Rings orbit, moons & shadow** (`src/art/rings.ts`): fixed glacial 6-minute orbit cycle into a graceful cinematic orbital sweep, rendered the 2 depth-sorted sunlit shepherd moons, added ring shadow on cloud bands and sunlit atmospheric limb glow.
+  - **Artwork polish pass:**
+    - `Bounce` (`src/art/bounce.ts`): full 3D sphere tumble rotation, exact edge & surface-to-surface contact (no invisible gap), and music-reactive harmonic collision ripple rings.
+    - `Mesh` (`src/art/meshgrid.ts`): rebuilt from a floating middle square into an infinite edge-to-edge horizon wireframe ocean with continuous rolling spectrum swells.
+    - `Binary` (`src/art/binary.ts`): eliminated choppy 80 ms ring pop-in with continuous silky-smooth 5-tap spatially smoothed emission + delicate gravitational orbital bridge.
+    - `Warp` (`src/art/warp.ts`): upgraded passing star-vessel into an abstract backlit swept delta/crescent silhouette with twin curved ion-wake ribbons + named variants.
+    - `Wash` (`src/art/wash.ts`): replaced long pauses + abrupt polygon dumps with continuous overlapping wet-on-wet watercolor glazes + named variants.
+  - **Sublime UI / UX overhaul** (`src/app.ts`, `src/styles/base.css`, `src/styles/ui.css`, `src/art/registry.ts`, `src/ui/icons.ts`):
+    - Reordered Gallery so eye-candy leads (`Cosmos` first, `Wisp`/`Fluid`/`Wave`/`Hallway`/`Mesh`/`Bounce` top of `Signal`, technical `Spectrum`/`Studio` at the end of `Signal`).
+    - Clearer left-panel collection headers (divider + count), translucent frosted glass with crisp contrast, and fixed `.tile-frame` hover corner fringing via GPU-clipped `::after` overlay border.
+    - Persistent side-by-side **Gallery** & **Tune** drawers on desktop (selecting an artwork doesn't close Gallery; clicking the open canvas dismisses panels).
+    - Added explicit **Dark / Light** theme toggle (`D`) in the bottom dock so the UI never unexpectedly flashes light mode on artwork change while keeping subtle artwork accent tinting.
+    - Replaced `1 2 3 4 5` variant numbers with **named Variant buttons** in a balanced 2-column grid (zero orphans) and hid redundant 1-to-1 duplicate mode rows (`hidden: true` on `ControlDef`).
+    - Redesigned the **Live** card (clean header + Active badge, 2×2 uniform toggle grid, full-width Shuffle + 3-column `Colors / Artwork / Motion` chips, zero widows).
+    - Converted all user-facing copy across the app to **American English** (`Colors`, `Center`, `Analyzer`, `Watercolor`, `Favorites`, `Randomize`).
+- Production build (`npm.cmd run build`) and live Windows WebGL2 verification across all modified artworks and UI interactions pass with zero console or network errors.
 
 ## Open next steps (details in WISHLIST.md)
-1. Remaining structural-variants audit on any remaining palette-heavy pieces (`fluid`, `rain`, `waterfall`, `orb`, `orbits`, `lattice`, `rings`, `embers`, `horizon`).
-2. Simple ↔ Advanced controls mode (VIZZ-style) + general UI clean-up & gallery curation (retiring/parking weaker pieces).
+1. Remaining structural-variants audit on any remaining palette-heavy pieces (`orb`, `orbits`, `lattice`, `embers`, `horizon`, `rain`, `waterfall`) + `Scope` polish.
+2. Simple ↔ Advanced controls mode (VIZZ-style) + gallery curation (deciding whether to keep/revamp or retire `Bloom`, `Drift`, `Feathers`).
 3. Draggable 3D cameras, and an optional CRT/phosphor post effect.
-4. More VIZZ-style pieces: Dot Grid, Particle Dance, Textured Sphere, Polar Curves, Nostalgia.
-5. Take Impression (flagship painterly piece) to the next level; test with real tracks across genres.
+4. More VIZZ-style / ProjectM-inspired pieces (Dot Grid, Particle Dance, Textured Sphere, Polar Curves, Nostalgia) + deeper `Kyanite11/projectm` shader study.
+5. Take `Impression` (flagship painterly piece) to the next level; test with real tracks across genres.
 
 ## Latest session
-- **2026-11-30 · Gemini (Antigravity, local):** Switched Antigravity workflow from Cloud Project to local workspace (`D:\AI VIBE CODING\Furin`), fast-forward pulled Round 8 (`b4792a1`) from `origin/main` into local files, verified local `npm run build` and GitHub push access, and updated `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`/`HANDOFF.md` so both Claude Code and Antigravity share the local workspace + GitHub (`origin/main`) seamlessly. Next: user live review of Round 8 + either finish structural variants pass on remaining pieces or tackle Simple/Advanced UI polish & gallery curation.
+- **2026-11-30 · Gemini (Antigravity, local):** Round 9 — fixed Corona's D3D11 `pow()` NaN black-pixel plague + hardened `FlowArt`/`Aurora`, fixed Hallway's scroll-reset vibration (`uTravel`), fixed Fluid's blank light-mode ink + added 4 emitter modes, fixed Wisp's behind-camera spawn bug + built true 3D curved chase camera with depth motes, fixed Rings' frozen orbit + rendered shepherd moons & ring shadow, polished Bounce (3D rotation, exact contact, harmonic impact ripples), Mesh (edge-to-edge horizon wireframe), Binary (silky continuous waves + orbital bridge), Warp (abstract backlit star-vessel + wake), and Wash (continuous wet-on-wet glazes), and overhauled the UI (reordered Gallery with eye-candy first, crisp rounded tile hover, persistent dual Gallery+Tune drawers with canvas-click dismiss, Dark/Light theme toggle, translucent frosted glass, named Variants without duplicate rows, redesigned widow-free Live card, American English throughout). Verified live in browser on Windows WebGL2 (0 console/network errors) + clean build. Next: user live review of Round 9 and next art-direction priorities.
 
 <!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
 
 ## History
+- **2026-11-30 · Gemini (Antigravity, local):** Switched Antigravity workflow from Cloud Project to local workspace (`D:\AI VIBE CODING\Furin`), fast-forward pulled Round 8 (`b4792a1`), verified local build & GitHub push, and synced cross-agent handoff docs.
 - **2026-11-30 · Gemini (Antigravity, cloud):** Round 8 — added cross-agent `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` sync rules, fixed Vite `allowedHosts` for live previews, rebuilt `Hallway` from scratch (5 architectural forms + true Fresnel reflections), upgraded `FlowArt` with ProjectM-inspired warp fields & soft atmospheric glow, elevated `Tunnel`, and replaced color-only variants with real structural geometry/modes across `Strings`, `Corridor`, `Slinky`, `Light Fall`, `Cymatics`, `Corona`, and `Aurora`. Verified all shaders & renders in headless Chrome + clean production build.
 - **2026-11-30 · Claude Code (Opus):** finished round 7 (14 new pieces, numbered variants, Live card with Tour, Camera section, fixes) and created `HANDOFF.md`.
 - Rounds 1–7: see `NIGHT-LOG.md`.

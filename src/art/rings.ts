@@ -1,7 +1,7 @@
-// Rings — a ringed planet whose rings are the spectrum: bass on the innermost
-// ringlets, treble on the outermost. Each ringlet glows with its band; every
-// beat sends a density wave rippling outward through the rings. The planet
-// turns slowly; its shadow falls across the rings.
+// Rings — a ringed gas giant whose rings are the spectrum: bass on the inner
+// ringlets, treble on the outer. Beats send density waves rippling outward;
+// two shepherd moons orbit through the plane; the planet casts a shadow across
+// its rings while the rings cast a fine shadow across its banded atmosphere.
 
 import { PRELUDE, blit, type Program, type Target } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
@@ -10,85 +10,139 @@ import { env, SPEC_N } from '../audio/features';
 const MAXW = 6;
 
 const FRAG = PRELUDE + `
-uniform float uAspect, uTime, uTilt, uSpin, uZoom, uRoll;
+uniform float uAspect, uTime, uTilt, uSpin, uZoom, uRoll, uAzim;
 uniform vec2 uPan;
-uniform vec4 uMoons;   // two moons: angle, radius ; angle, radius
+uniform vec4 uMoons;   // moon1 (angle, orbitR), moon2 (angle, orbitR)
 uniform float uSpec[${SPEC_N}];
-uniform float uWave[${MAXW}];   // radius of each travelling wave (0 = none)
+uniform float uWave[${MAXW}];   // radius of each traveling wave (0 = none)
 uniform vec3 uSpace, uPlanet, uBand, uRingLo, uRingHi, uSun;
+
 float spec(float x) {
-  float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)} - 0.001;
-  int i = int(fx);
-  float t = fx - float(i);
-  return mix(uSpec[i], uSpec[min(i + 1, ${SPEC_N - 1})], t * t * (3.0 - 2.0 * t));
+  float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)};
+  int i = min(int(fx), ${SPEC_N - 2});
+  float t = clamp(fx - float(i), 0.0, 1.0);
+  return mix(uSpec[i], uSpec[i + 1], t * t * (3.0 - 2.0 * t));
 }
-// rings in their own plane: r in planet radii; returns colour (rgb) and opacity (a)
-vec4 ringAt(float r) {
-  float r0 = 1.35, r1 = 2.55;
+
+// rings in their own plane: r in planet radii; returns color (rgb) and opacity (a)
+vec4 ringAt(float r, float az) {
+  float r0 = 1.32, r1 = 2.62;
   if (r < r0 || r > r1) return vec4(0.0);
   float u = (r - r0) / (r1 - r0);                 // 0 inner (bass) .. 1 outer (treble)
   float v = spec(u);
-  // fine ringlets and a couple of gaps give it structure even when quiet
-  float fine = 0.55 + 0.45 * vnoise(vec2(r * 90.0, 1.7)) * vnoise(vec2(r * 23.0, 4.1));
-  float gap = smoothstep(0.0, 0.012, abs(u - 0.62)) * smoothstep(0.0, 0.006, abs(u - 0.31));
-  float edge = smoothstep(0.0, 0.02, u) * smoothstep(1.0, 0.97, u);
+  // fine ringlets, subtle azimuthal ice glint, and Cassini-style divisions
+  float fine = 0.52 + 0.48 * vnoise(vec2(r * 92.0, 1.7)) * vnoise(vec2(r * 24.0, 4.1));
+  float shimmer = 0.88 + 0.12 * sin(az * 6.0 + r * 14.0 - uSpin * 4.0);
+  float gap = smoothstep(0.0, 0.015, abs(u - 0.62)) * smoothstep(0.0, 0.008, abs(u - 0.31));
+  float edge = smoothstep(0.0, 0.025, u) * smoothstep(1.0, 0.96, u);
   // density waves from the beat
   float w = 0.0;
   for (int i = 0; i < ${MAXW}; i++) {
     float wr = uWave[i];
     if (wr <= 0.0) continue;
     float d = r - wr;
-    w += exp(-d * d * 260.0) * (0.6 + 0.4 * sin(d * 120.0)) * smoothstep(r1 + 0.2, r0, wr);
+    w += exp(-d * d * 250.0) * (0.65 + 0.35 * sin(d * 110.0)) * smoothstep(r1 + 0.2, r0, wr);
   }
-  float dens = fine * gap * edge * (0.1 + 1.4 * v * v + 0.8 * w);
-  vec3 col = mix(uRingLo, uRingHi, u) * (0.3 + 1.3 * v) + uSun * w * 0.4;
+  float dens = fine * shimmer * gap * edge * (0.14 + 1.45 * v * v + 0.85 * w);
+  vec3 col = mix(uRingLo, uRingHi, u) * (0.34 + 1.35 * v) + uSun * w * 0.48;
   return vec4(col * dens, clamp(dens * 1.4, 0.0, 0.95));
 }
+
+// Render one sunlit orbiting shepherd moon (returns alpha-blended color)
+vec3 drawMoon(vec3 col, vec2 q, float ang, float orbitR, float mRad, float st, vec3 L, float frontPass) {
+  vec2 mp = vec2(cos(ang) * orbitR, sin(ang) * orbitR * st);
+  float isFront = sin(ang) * sign(st) < 0.0 ? 1.0 : 0.0;
+  if (abs(isFront - frontPass) > 0.5) return col;
+  vec2 dq = (q - mp) / mRad;
+  float md = length(dq);
+  // Soft atmospheric halo around moon
+  col += uSun * exp(-md * 2.4) * 0.06;
+  if (md < 1.0) {
+    float mz = sqrt(max(1.0 - md * md, 0.0));
+    vec3 mn = vec3(dq, mz);
+    float lam = max(dot(mn, L), 0.0);
+    float limb = smoothstep(1.0, 0.82, md);
+    vec3 mc = mix(uPlanet, uSun, 0.42) * (0.06 + 1.15 * lam);
+    col = mix(col, mc, limb);
+  }
+  return col;
+}
+
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
   vec2 c = vec2(uAspect * 0.5, 0.5) + uPan;
-  float R = 0.19 * uZoom;
+  float R = 0.20 * uZoom;
   vec2 q = (p - c) / R;                          // in planet radii
-  // a slight roll of the whole system
-  float roll = uRoll;
-  q = mat2(cos(roll), -sin(roll), sin(roll), cos(roll)) * q;
+  float cr = cos(uRoll), sr = sin(uRoll);
+  q = mat2(cr, -sr, sr, cr) * q;
+
+  // Deep space backdrop with gentle parallax starfield & distant nebula wash
   vec3 col = uSpace;
-  // stars
-  vec2 sp = (p - uPan * 0.35) * 300.0;   // stars move a little with the camera (parallax)
-  col += step(0.9985, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp) - 0.5))) * 0.55;
-  col += uBand * 0.03 * exp(-length(q) * 0.5);
-  // ring plane coordinates: the ring is a tilted disc, so y is foreshortened
-  // the camera may pass through the ring plane: keep the sign, never divide by zero
+  vec2 sp1 = (p - uPan * 0.45 + vec2(uAzim * 0.06, 0.0)) * 280.0;
+  vec2 sp2 = (p - uPan * 0.2 + vec2(uAzim * 0.025, 0.0)) * 130.0;
+  float s1 = step(0.998, hash12(floor(sp1))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp1) - 0.5)));
+  float s2 = step(0.9986, hash12(floor(sp2) + 31.0)) * (1.0 - smoothstep(0.04, 0.3, length(fract(sp2) - 0.5)));
+  col += vec3(0.95, 0.94, 1.0) * (s1 * 0.5 + s2 * 0.85);
+  col += mix(uBand, uRingHi, 0.4) * 0.045 * exp(-length(q) * 0.48);
+
+  // Orbiting sun light shifts subtly with camera azimuth so 3D rotation is unmistakably felt
+  vec3 L = normalize(vec3(-0.76 * cos(uAzim * 0.35) - 0.25 * sin(uAzim * 0.35), 0.42, 0.55));
+  vec2 sunDir = normalize(L.xy);
+
+  // Ring plane coordinates: foreshortened disc, safely handling ring-plane crossings
   float st0 = sin(uTilt);
-  float st = sign(st0 + 1e-6) * max(abs(st0), 0.035);
+  float st = (st0 >= 0.0 ? 1.0 : -1.0) * max(abs(st0), 0.032);
   vec2 rp = vec2(q.x, q.y / st);
   float r = length(rp);
-  vec4 ring = ringAt(r);
-  // the planet's shadow across the rings (sun from the upper left)
-  vec2 sunDir = normalize(vec2(-0.8, 0.45));
+  float az = atan(rp.y, rp.x) + uAzim;
+  vec4 ring = ringAt(r, az);
+
+  // Planet's shadow cast across the rings
   float along = dot(rp, -sunDir);
   float perp = abs(rp.x * sunDir.y - rp.y * sunDir.x);
-  float inShadow = step(0.0, along) * (1.0 - smoothstep(0.97, 1.03, perp));
-  ring.rgb *= 1.0 - 0.85 * inShadow;
-  bool front = q.y / st < 0.0;                    // the near half of the ring passes in front
-  float pd = length(q);
-  // back half of the ring, behind the planet
+  float inShadow = step(0.0, along) * (1.0 - smoothstep(0.96, 1.04, perp));
+  ring.rgb *= 1.0 - 0.86 * inShadow;
+  bool front = q.y / st < 0.0;
+
+  // 1. Back moons & back half of the ring (behind the planet)
+  col = drawMoon(col, q, uMoons.x, uMoons.y, 0.075, st, L, 0.0);
+  col = drawMoon(col, q, uMoons.z, uMoons.w, 0.052, st, L, 0.0);
   if (!front) col = mix(col, ring.rgb / max(ring.a, 1e-3), ring.a);
+
+  // 2. The planet sphere: cloud bands, ring shadow on clouds, and sunlit atmospheric rim
+  float pd = length(q);
+  // Subtle atmospheric halo just outside the sunlit limb
+  float halo = exp(-max(pd - 0.98, 0.0) * 14.0) * max(dot(normalize(q + 1e-5), L.xy), 0.0);
+  col += mix(uRingHi, uSun, 0.4) * halo * 0.22;
+
   if (pd < 1.0) {
-    // the planet: a lit sphere with soft bands
-    float z = sqrt(1.0 - pd * pd);
+    float z = sqrt(max(1.0 - pd * pd, 0.0));
     vec3 n = vec3(q, z);
-    vec3 L = normalize(vec3(-0.8, 0.45, 0.55));
     float lam = max(dot(n, L), 0.0);
-    float lat = q.y + 0.05 * sin(q.x * 3.0 + uSpin);
-    float bands = 0.5 + 0.5 * sin(lat * 16.0 + vnoise(vec2(q.x * 2.0 + uSpin, lat * 8.0)) * 2.0);
-    vec3 surf = mix(uPlanet, uBand, bands * 0.6);
-    vec3 pc = surf * (0.04 + 1.05 * lam) + uSun * pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 24.0) * 0.08;
-    // the ring's shadow on the planet: a dark band where the ring blocks the sun
-    float limb = smoothstep(1.0, 0.985, pd);
+    float lon = atan(q.x, z) + uSpin + uAzim * 0.85;
+    float lat = q.y + 0.045 * sin(lon * 3.0) + 0.02 * cos(lon * 7.0 - uSpin * 1.5);
+    float turb = vnoise(vec2(lon * 2.6, lat * 9.0)) * 1.6 + vnoise(vec2(lon * 6.0 - uSpin, lat * 18.0)) * 0.5;
+    float bands = 0.5 + 0.5 * sin(lat * 17.0 + turb);
+    vec3 surf = mix(uPlanet, uBand, bands * 0.62);
+
+    // Ring shadow cast across the planet's sunlit hemisphere
+    float ringY = q.y + 0.28 * sign(st) * (0.45 + 0.55 * abs(st));
+    float shadowBand = smoothstep(0.0, 0.09, abs(ringY)) * 0.45 + 0.55;
+    float shadowMask = mix(1.0, shadowBand, smoothstep(0.08, 0.45, abs(st)) * smoothstep(0.1, 0.6, lam));
+
+    float specHit = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 1e-4), 22.0);
+    float fresnel = pow(max(1.0 - z, 1e-4), 3.2) * (0.25 + 0.75 * lam);
+    vec3 pc = surf * (0.045 + 1.08 * lam * shadowMask) + uSun * specHit * 0.1 + mix(uRingHi, uSun, 0.5) * fresnel * 0.42;
+    float limb = smoothstep(1.0, 0.982, pd);
     col = mix(col, pc, limb);
   }
+
+  // 3. Front half of the ring & front moons (passing in front of the planet)
   if (front) col = mix(col, ring.rgb / max(ring.a, 1e-3), ring.a);
+  col = drawMoon(col, q, uMoons.x, uMoons.y, 0.075, st, L, 1.0);
+  col = drawMoon(col, q, uMoons.z, uMoons.w, 0.052, st, L, 1.0);
+
+  col = col / (1.0 + max(col - 0.85, 0.0) * 0.6);
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -107,7 +161,8 @@ class Rings implements ArtworkInstance {
   private kickPrev = 0;
   private spin = 0;
   private cam = 0;
-  private moon = [0.4, 2.1];
+  private azim = 0;
+  private moon = [0.6, 3.8];
   private pal = palettes[0];
   constructor(private ctx: ArtContext) { this.p = ctx.program('rings', FRAG); }
   resize() {}
@@ -119,28 +174,35 @@ class Rings implements ArtworkInstance {
     this.kickPrev = a.kick;
     if (kickHit) {
       const free = this.waves.findIndex((w) => w <= 0);
-      if (free >= 0) this.waves[free] = 1.3;
+      if (free >= 0) this.waves[free] = 1.32;
     }
     for (let i = 0; i < MAXW; i++) {
       if (this.waves[i] <= 0) continue;
-      this.waves[i] += f.dt * (0.55 + 0.6 * a.energySlow);
-      if (this.waves[i] > 2.8) this.waves[i] = 0;
+      this.waves[i] += f.dt * (0.6 + 0.65 * a.energySlow);
+      if (this.waves[i] > 2.85) this.waves[i] = 0;
     }
-    this.spin += f.dt * 0.03;
-    // the camera breathes: a slow drift in, out and around over tens of seconds
-    this.cam += f.dt;
-    // a slow orbit: in and out, rolling, drifting across the frame, and (with Orbit
-    // up) rising over the rings and dipping below them through the ring plane
-    const orbit = f.params.orbit ?? 0.5;
-    const zoom = 1 + (0.08 + 0.18 * orbit) * Math.sin(this.cam * 0.05) + 0.04 * Math.sin(this.cam * 0.021 + 1);
-    const roll = -0.18 + (0.06 + 0.4 * orbit) * Math.sin(this.cam * 0.031);
-    const panX = orbit * 0.12 * f.aspect * Math.sin(this.cam * 0.017 + 2), panY = orbit * 0.06 * Math.sin(this.cam * 0.023);
-    this.moon[0] += f.dt * (0.08 + 0.12 * a.energySlow);
-    this.moon[1] += f.dt * (0.05 + 0.08 * a.energySlow);
+    const orbit = f.params.orbit ?? 0.55;
+    this.spin += f.dt * (0.09 + 0.08 * a.energySlow);
+    // Graceful, visibly flowing orbital camera motion scaled by Orbit
+    this.cam += f.dt * (0.16 + 0.42 * orbit);
+    this.azim += f.dt * (0.06 + 0.34 * orbit);
+
+    const zoom = 1.0 + (0.05 + 0.22 * orbit) * Math.sin(this.cam * 0.72) + 0.04 * Math.sin(this.cam * 0.31 + 1);
+    const roll = -0.18 + (0.05 + 0.36 * orbit) * Math.sin(this.cam * 0.48);
+    const panX = orbit * 0.11 * f.aspect * Math.sin(this.cam * 0.36 + 1.2);
+    const panY = orbit * 0.065 * Math.cos(this.cam * 0.41);
+
+    this.moon[0] += f.dt * (0.28 + 0.22 * a.energySlow);
+    this.moon[1] -= f.dt * (0.17 + 0.14 * a.energySlow);
+
     const c = this.pal.colors.map(lin);
-    const base = 0.2 + 0.25 * (f.params.tilt ?? 0.5);
-    const tilt = base * (1 - orbit) * (1 + 0.12 * Math.sin(this.cam * 0.083 + 2)) + orbit * (base * 0.4 + 0.55 * Math.sin(this.cam * 0.027));
-    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin).f('uZoom', zoom).f('uRoll', roll).f('uPan', panX, panY).f('uMoons', this.moon[0], 3.3, this.moon[1], 4.3)
+    const baseTilt = 0.08 + 0.58 * (f.params.tilt ?? 0.5);
+    const tilt = baseTilt * (1 - orbit * 0.55) + orbit * (0.58 * Math.sin(this.cam * 0.38));
+
+    this.p.use()
+      .f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin)
+      .f('uZoom', zoom).f('uRoll', roll).f('uAzim', this.azim).f('uPan', panX, panY)
+      .f('uMoons', this.moon[0], 2.95, this.moon[1], 3.55)
       .fv('uSpec', this.sm).fv('uWave', this.waves)
       .v3('uSpace', c[0]).v3('uPlanet', c[1]).v3('uBand', c[2]).v3('uRingLo', c[3]).v3('uRingHi', c[4]).v3('uSun', c[5]);
     blit(this.ctx.gl, out);
@@ -152,16 +214,21 @@ export const rings: ArtworkDef = {
   id: 'rings',
   name: 'Rings',
   collection: 'Cosmos',
-  blurb: 'A ringed planet whose rings are the spectrum: bass on the inner ringlets, treble on the outer. Beats ripple outward.',
+  blurb: 'A ringed planet with orbiting moons whose rings are the spectrum: bass inside, treble outside, with density waves rippling on the beat.',
   palettes,
   roles: ['Space', 'Planet', 'Bands', 'Inner ring', 'Outer ring', 'Sunlight'],
   tint: 3,
   controls: [
-    { id: 'orbit', label: 'Orbit', hint: 'How far the camera wanders around the planet, even through the ring plane', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
-    { id: 'tilt', label: 'Tilt', group: 'camera', hint: 'How open the rings are to you', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'orbit', label: 'Orbit', hint: 'How actively the camera orbits around and across the ring plane', min: 0, max: 1, step: 0.01, default: 0.55, group: 'camera' },
+    { id: 'tilt', label: 'Tilt', group: 'camera', hint: 'How open the rings are to your view', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.22, lift: [0.003, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Rings(ctx),
-  variants: [{ name: 'Sandstone', palette: 'sand' }, { name: 'Ice giant', palette: 'ice', params: { orbit: 0.9 } }, { name: 'Edge-on', palette: 'mono', params: { orbit: 0, tilt: 0.05 } }, { name: 'From above', palette: 'rose', params: { orbit: 0.2, tilt: 1 } }],
+  variants: [
+    { name: 'Sandstone', params: { orbit: 0.55, tilt: 0.5 }, palette: 'sand' },
+    { name: 'Ring Dive', params: { orbit: 0.95, tilt: 0.45 }, palette: 'ice' },
+    { name: 'Edge-On', params: { orbit: 0.08, tilt: 0.04 }, palette: 'mono' },
+    { name: 'Overhead', params: { orbit: 0.25, tilt: 1.0 }, palette: 'rose' },
+  ],
 };

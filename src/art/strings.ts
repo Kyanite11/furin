@@ -122,7 +122,7 @@ export const strings: ArtworkDef = {
   roles: ['Background', 'Low strings', 'High strings'],
   tint: 1,
   controls: [
-    { id: 'layout', label: 'Arrangement', hint: 'How the strings are strung across the frame', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Harp', 'Loom', 'Fan', 'Weave'][Math.round(v)] ?? '' },
+    { id: 'layout', label: 'Arrangement', hint: 'How the strings are strung across the frame', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Harp', 'Loom', 'Fan', 'Weave'][Math.round(v)] ?? '' },
     { id: 'count', label: 'Strings', hint: 'Number of resonant strings', min: 6, max: 28, step: 2, default: 16, format: (v) => String(Math.round(v)) },
     { id: 'blur', label: 'Blur', hint: 'How much each string blurs into its vibration', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],

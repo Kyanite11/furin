@@ -1,14 +1,14 @@
-// Bounce — one to three spheres drawn only as horizontal slices, drifting and
-// bouncing off the edges of the frame. Each slice is a band of the music,
-// bass at the bottom of the ball and treble at the top: it swells outward and
-// ripples as its band plays. A beat gives every ball a small kick.
+// Bounce — rotating 3D spheres of luminous slices drifting and colliding cleanly
+// with the frame edges and with each other. Each slice is a band of the music
+// (bass at the south pole, treble at the north). Collisions transfer spin and
+// spark music-reactive harmonic ripples at the exact point of contact.
 
 import type { ArtContext, ArtworkDef, Frame, Palette } from './types';
 import { FlowArt, type Warp } from './lib/flow';
 import { env, SPEC_N } from '../audio/features';
 
-const SLICES = 22;
-const SEG = 96;
+const SLICES = 20;
+const SEG = 72;
 
 const palettes: Palette[] = [
   // background, ball 1, ball 2, ball 3
@@ -18,24 +18,64 @@ const palettes: Palette[] = [
   { id: 'rose', name: 'Rose', colors: ['#0d080b', '#ffb3c7', '#ffd9a8', '#c79bff'], dark: true },
 ];
 
-interface Ball { x: number; y: number; vx: number; vy: number; spin: number; lv: Float32Array }
+interface Ball {
+  x: number; y: number;
+  vx: number; vy: number;
+  rx: number; ry: number; rz: number;      // 3D rotation angles
+  vrx: number; vry: number; vrz: number;   // 3D angular velocities
+  flash: number;                           // brief localized rim shimmer on impact
+  lv: Float32Array;
+}
+
+interface Impact {
+  x: number; y: number;
+  nx: number; ny: number;
+  age: number;
+  life: number;
+  strength: number;
+  wall: boolean;
+  col: number[];
+}
 
 class Bounce extends FlowArt {
   private balls: Ball[] = [];
+  private impacts: Impact[] = [];
   private kickPrev = 0;
   private pts: number[] = [];
-  constructor(ctx: ArtContext) { super(ctx, 'bounce', palettes[0], 32768); }
+  constructor(ctx: ArtContext) { super(ctx, 'bounce', palettes[0], 49152); }
   protected warp(f: Frame): Warp {
     // a short echo of each ball's path, like a long exposure
-    return { zoom: 1, rot: 0, dx: 0, dy: 0, flow: 0, flowScale: 1, keep: 0.00005 + 0.01 * Math.pow(f.params.trail ?? 0.2, 2), soften: 0.1 };
+    return {
+      zoom: 1, rot: 0, dx: 0, dy: 0, flow: 0, flowScale: 1,
+      keep: 0.00008 + 0.015 * Math.pow(f.params.trail ?? 0.25, 2),
+      soften: 0.12,
+      glow: 0.18,
+    };
   }
   private ensure(n: number) {
     while (this.balls.length < n) {
       const i = this.balls.length;
-      const ang = 0.7 + i * 2.1;
-      this.balls.push({ x: this.aspect * (0.3 + 0.2 * i), y: 0.4 + 0.15 * i, vx: Math.cos(ang) * 0.11, vy: Math.sin(ang) * 0.09, spin: i, lv: new Float32Array(SLICES) });
+      const ang = 0.65 + i * 2.15;
+      this.balls.push({
+        x: this.aspect * (0.28 + 0.22 * i),
+        y: 0.35 + 0.18 * i,
+        vx: Math.cos(ang) * 0.14,
+        vy: Math.sin(ang) * 0.12,
+        rx: 0.4 + i * 0.7,
+        ry: i * 1.1,
+        rz: 0.2 - i * 0.35,
+        vrx: 0.45 * (i % 2 ? 1 : -1),
+        vry: 0.75 + i * 0.2,
+        vrz: 0.25 * (i % 2 ? -1 : 1),
+        flash: 0,
+        lv: new Float32Array(SLICES),
+      });
     }
     this.balls.length = n;
+  }
+  private spawnImpact(x: number, y: number, nx: number, ny: number, strength: number, wall: boolean, col: number[]) {
+    if (this.impacts.length >= 16) this.impacts.shift();
+    this.impacts.push({ x, y, nx, ny, age: 0, life: wall ? 0.55 : 0.75, strength: Math.min(1.6, strength), wall, col });
   }
   protected draw(f: Frame) {
     const a = f.audio;
@@ -45,63 +85,175 @@ class Bounce extends FlowArt {
     const dt = Math.min(f.dt, 0.05) * f.motion;
     const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
     this.kickPrev = a.kick;
-    const R = (0.12 + 0.1 * (f.params.size ?? 0.5)) * (n === 1 ? 1.5 : n === 2 ? 1.1 : 0.9);
-    const speed = (0.6 + 1.2 * a.energySlow * lively) * (0.4 + (f.params.speed ?? 0.5) * 1.2);
+    const R = (0.115 + 0.095 * (f.params.size ?? 0.5)) * (n === 1 ? 1.45 : n === 2 ? 1.08 : 0.88);
+    const speed = (0.75 + 1.35 * a.energySlow * lively) * (0.45 + (f.params.speed ?? 0.5) * 1.25);
     const A = this.aspect;
+
+    // 1. Update ball motion, 3D tumble rotation, and exact edge contact
     this.balls.forEach((b, bi) => {
-      // each ball listens to the music with a slight delay of its own, so they differ
       for (let s = 0; s < SLICES; s++) {
         const u = s / (SLICES - 1);
         const k = Math.min(SPEC_N - 2, Math.floor(u * (SPEC_N - 2)));
         const v = (a.spectrum[k] + a.spectrum[k + 1]) * 0.5;
-        b.lv[s] = env(b.lv[s], v, f.realDt, 0.03 + bi * 0.02, 0.2);
+        b.lv[s] = env(b.lv[s], v, f.realDt, 0.03 + bi * 0.015, 0.2);
       }
-      if (kickHit) { const m = Math.hypot(b.vx, b.vy) || 1; b.vx += (b.vx / m) * 0.05 * lively; b.vy += (b.vy / m) * 0.05 * lively; }
-      // keep a steady cruising speed; kicks fade back into it
-      const m = Math.hypot(b.vx, b.vy) || 1, want = 0.1 * speed;
-      b.vx += (b.vx / m * want - b.vx) * dt * 0.8; b.vy += (b.vy / m * want - b.vy) * dt * 0.8;
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      const rr = R * 1.15;
-      if (b.x < rr) { b.x = rr; b.vx = Math.abs(b.vx); }
-      if (b.x > A - rr) { b.x = A - rr; b.vx = -Math.abs(b.vx); }
-      if (b.y < rr) { b.y = rr; b.vy = Math.abs(b.vy); }
-      if (b.y > 1 - rr) { b.y = 1 - rr; b.vy = -Math.abs(b.vy); }
-      b.spin += dt * (0.3 + 0.6 * a.energyFast);
+      if (kickHit) {
+        const m = Math.hypot(b.vx, b.vy) || 1;
+        b.vx += (b.vx / m) * 0.065 * lively;
+        b.vy += (b.vy / m) * 0.065 * lively;
+        b.vrx += (Math.random() - 0.5) * 0.7 * lively;
+        b.vry += (Math.random() - 0.5) * 0.9 * lively;
+      }
+      const m = Math.hypot(b.vx, b.vy) || 1;
+      const want = 0.13 * speed;
+      b.vx += ((b.vx / m) * want - b.vx) * dt * 0.9;
+      b.vy += ((b.vy / m) * want - b.vy) * dt * 0.9;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Exact visual edge contact (no artificial gap!)
+      const edgeR = R * 1.01;
+      const col = this.col(1 + (bi % 3));
+      const energyBoost = 0.55 + 0.95 * a.energyFast * lively;
+      if (b.x < edgeR) {
+        b.x = edgeR; b.vx = Math.abs(b.vx);
+        b.vrz += b.vy * 3.5; b.vry += 0.9; b.flash = 0.85;
+        this.spawnImpact(0.002, b.y, 1, 0, Math.abs(b.vx) * 4.5 * energyBoost, true, col);
+      } else if (b.x > A - edgeR) {
+        b.x = A - edgeR; b.vx = -Math.abs(b.vx);
+        b.vrz -= b.vy * 3.5; b.vry -= 0.9; b.flash = 0.85;
+        this.spawnImpact(A - 0.002, b.y, -1, 0, Math.abs(b.vx) * 4.5 * energyBoost, true, col);
+      }
+      if (b.y < edgeR) {
+        b.y = edgeR; b.vy = Math.abs(b.vy);
+        b.vrx += 0.95; b.vrz -= b.vx * 3.5; b.flash = 0.85;
+        this.spawnImpact(b.x, 0.002, 0, 1, Math.abs(b.vy) * 4.5 * energyBoost, true, col);
+      } else if (b.y > 1 - edgeR) {
+        b.y = 1 - edgeR; b.vy = -Math.abs(b.vy);
+        b.vrx -= 0.95; b.vrz += b.vx * 3.5; b.flash = 0.85;
+        this.spawnImpact(b.x, 0.998, 0, -1, Math.abs(b.vy) * 4.5 * energyBoost, true, col);
+      }
+
+      // Smoothly damp high collision spin back toward natural rolling tumble
+      const baseSpin = 0.45 + 0.85 * a.energyFast;
+      b.vrx += (b.vy * 2.4 - b.vrx) * dt * 0.65;
+      b.vry += (Math.sign(b.vry || 1) * baseSpin - b.vry) * dt * 0.55;
+      b.vrz += (-b.vx * 1.8 - b.vrz) * dt * 0.75;
+      b.rx += b.vrx * dt;
+      b.ry += b.vry * dt;
+      b.rz += b.vrz * dt;
+      b.flash *= Math.exp(-dt * 5.5);
     });
-    // gentle collisions between balls
-    for (let i = 0; i < this.balls.length; i++) for (let j = i + 1; j < this.balls.length; j++) {
-      const p = this.balls[i], q = this.balls[j];
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), min = R * 2.2;
-      if (d < min && d > 1e-4) {
-        const nx = dx / d, ny = dy / d, push = (min - d) * 0.5;
-        p.x -= nx * push; p.y -= ny * push; q.x += nx * push; q.y += ny * push;
-        const rel = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
-        if (rel < 0) { p.vx += rel * nx; p.vy += rel * ny; q.vx -= rel * nx; q.vy -= rel * ny; }
+
+    // 2. True surface-to-surface ball collisions with spin exchange & harmonic impact ripples
+    for (let i = 0; i < this.balls.length; i++) {
+      for (let j = i + 1; j < this.balls.length; j++) {
+        const p = this.balls[i], q = this.balls[j];
+        const dx = q.x - p.x, dy = q.y - p.y;
+        const d = Math.hypot(dx, dy);
+        const min = R * 2.02; // true contact at the sphere surface
+        if (d < min && d > 1e-4) {
+          const nx = dx / d, ny = dy / d;
+          const push = (min - d) * 0.5;
+          p.x -= nx * push; p.y -= ny * push;
+          q.x += nx * push; q.y += ny * push;
+          const rel = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
+          if (rel < 0) {
+            // Elastic impulse + slight lively bounce boost
+            const jImp = rel * (1.02 + 0.08 * a.energyFast);
+            p.vx += jImp * nx; p.vy += jImp * ny;
+            q.vx -= jImp * nx; q.vy -= jImp * ny;
+            // Tangential spin transfer on glance
+            const tang = (q.vx - p.vx) * -ny + (q.vy - p.vy) * nx;
+            p.vrz += tang * 3.8; q.vrz -= tang * 3.8;
+            p.vrx += ny * -rel * 4.0; q.vrx -= ny * -rel * 4.0;
+            p.vry += nx * -rel * 4.5; q.vry -= nx * -rel * 4.5;
+            p.flash = 1; q.flash = 1;
+            const c1 = this.col(1 + (i % 3)), c2 = this.col(1 + (j % 3));
+            const mixC = [0.5 * (c1[0] + c2[0]), 0.5 * (c1[1] + c2[1]), 0.5 * (c1[2] + c2[2])];
+            const hitStr = (0.55 + Math.abs(rel) * 5.0) * (0.65 + 0.9 * a.energyFast * lively);
+            this.spawnImpact(p.x + nx * R, p.y + ny * R, nx, ny, hitStr, false, mixC);
+          }
+        }
       }
     }
-    const tilt = 0.35;
+
+    // 3. Draw music-reactive harmonic collision rings & contact arcs
+    for (let idx = this.impacts.length - 1; idx >= 0; idx--) {
+      const imp = this.impacts[idx];
+      imp.age += dt;
+      if (imp.age >= imp.life) { this.impacts.splice(idx, 1); continue; }
+      const u = imp.age / imp.life;
+      const ease = 1 - Math.pow(1 - u, 3);
+      const fade = (1 - u) * (1 - u) * imp.strength;
+      const baseR = (0.015 + ease * (imp.wall ? 0.14 : 0.22)) * (0.85 + 0.4 * a.energyFast * lively);
+      const pts = this.pts;
+      pts.length = 0;
+      const steps = 40;
+      if (imp.wall) {
+        // Semicircular acoustic ripple radiating inward from the wall contact point
+        const baseAng = Math.atan2(imp.ny, imp.nx);
+        for (let k = 0; k <= steps; k++) {
+          const frac = k / steps - 0.5;
+          const th = baseAng + frac * Math.PI * 0.96;
+          const specV = a.spectrum[Math.min(SPEC_N - 1, Math.floor(Math.abs(frac * 2) * 32))];
+          const rr = baseR * (1 + 0.12 * specV * Math.sin(frac * 18 + imp.age * 16));
+          const arcFade = Math.cos(frac * Math.PI);
+          pts.push(imp.x + Math.cos(th) * rr, imp.y + Math.sin(th) * rr, this.px * (1.4 - 0.8 * u), fade * arcFade * 0.85);
+        }
+      } else {
+        // Full glowing harmonic shockwave ring expanding from the ball-to-ball contact point
+        for (let k = 0; k <= steps; k++) {
+          const th = (k / steps) * Math.PI * 2;
+          const specV = a.spectrum[Math.min(SPEC_N - 1, Math.floor((k / steps) * 40))];
+          const rr = baseR * (1 + 0.16 * specV * Math.sin(th * 6 + imp.age * 14));
+          pts.push(imp.x + Math.cos(th) * rr, imp.y + Math.sin(th) * rr, this.px * (1.8 - 1.1 * u), fade * 0.95);
+        }
+      }
+      this.line(pts, imp.col, [1, 0.96, 0.9], 0.72, 4.5, 0.5);
+    }
+
+    // 4. Render truly 3D-rotated spheres of spectrum-reactive slices
     this.balls.forEach((b, bi) => {
       const c = this.col(1 + (bi % 3));
+      const cx = Math.cos(b.rx), sx = Math.sin(b.rx);
+      const cy = Math.cos(b.ry), sy = Math.sin(b.ry);
+      const cz = Math.cos(b.rz), sz = Math.sin(b.rz);
+      // 3D Euler rotation matrix (Rz * Rx * Ry)
+      const rot = (x: number, y: number, z: number): [number, number, number] => {
+        // Ry
+        const x1 = x * cy + z * sy;
+        const z1 = -x * sy + z * cy;
+        // Rx
+        const y2 = y * cx - z1 * sx;
+        const z2 = y * sx + z1 * cx;
+        // Rz
+        const x3 = x1 * cz - y2 * sz;
+        const y3 = x1 * sz + y2 * cz;
+        return [x3, y3, z2];
+      };
+
       for (let s = 0; s < SLICES; s++) {
         const u = (s + 0.5) / SLICES;
         const lat = -Math.PI / 2 + u * Math.PI;
         const v = b.lv[s];
-        const swell = 1 + 0.28 * v * v * lively;
-        const r = Math.cos(lat) * R * swell;
-        const y0 = b.y + Math.sin(lat) * R * Math.cos(tilt);
+        const swell = 1 + 0.24 * v * v * lively;
+        const rSlice = Math.cos(lat) * R * swell;
+        const yLat = Math.sin(lat) * R;
         const pts = this.pts;
         pts.length = 0;
         for (let i = 0; i <= SEG; i++) {
           const th = (i / SEG) * Math.PI * 2;
-          // a ripple runs around the slice as its band plays
-          const rip = 1 + 0.06 * v * Math.sin(th * (3 + (s % 4)) + b.spin * 3);
-          const x = b.x + Math.cos(th + b.spin) * r * rip;
-          const z = Math.sin(th + b.spin);
-          const y = y0 + z * r * Math.sin(tilt) * rip;
-          // the far side of each slice is dimmer, so the ball reads as round
-          pts.push(x, y, this.px * (0.8 + 0.6 * v), 0.12 + 0.88 * Math.pow(0.5 - 0.5 * z, 1.5));
+          const rip = 1 + 0.055 * v * Math.sin(th * (3 + (s % 4)) + b.ry * 2.5);
+          const lx = Math.cos(th) * rSlice * rip;
+          const lz = Math.sin(th) * rSlice * rip;
+          const [wx, wy, wz] = rot(lx, yLat, lz);
+          // Depth shading: front hemisphere bright & crisp, far side recedes softly
+          const zn = Math.max(-1, Math.min(1, wz / Math.max(R * 1.3, 1e-4)));
+          const front = Math.pow(0.5 + 0.5 * zn, 1.45);
+          pts.push(b.x + wx, b.y + wy, this.px * (0.85 + 0.65 * v + 0.45 * b.flash), (0.14 + 0.86 * front) * (1 + 0.35 * b.flash));
         }
-        this.line(pts, c, c, 0.22 + 0.6 * v, 1.6, 0);
+        this.line(pts, c, c, 0.24 + 0.62 * v + 0.18 * b.flash, 1.8, 0);
       }
     });
   }
@@ -111,23 +263,23 @@ export const bounce: ArtworkDef = {
   id: 'bounce',
   name: 'Bounce',
   collection: 'Signal',
-  blurb: 'Spheres of horizontal slices bouncing off the edges. Each slice is a band, bass at the bottom, treble at the top; beats give them a kick.',
+  blurb: 'Rotating 3D spheres of spectrum slices colliding with the frame and each other, sparking harmonic ripples on every impact.',
   palettes,
   roles: ['Background', 'Ball 1', 'Ball 2', 'Ball 3'],
   tint: 1,
   controls: [
-    { id: 'count', label: 'Balls', hint: 'How many balls bounce around', min: 1, max: 3, step: 1, default: 2, format: (v) => String(Math.round(v)) },
-    { id: 'size', label: 'Size', hint: 'Size of the balls', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'speed', label: 'Speed', hint: 'How fast they travel', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'trail', label: 'Trail', hint: 'A faint echo of their path', min: 0, max: 1, step: 0.01, default: 0.2 },
+    { id: 'count', label: 'Balls', hint: 'How many spheres bounce and collide', min: 1, max: 3, step: 1, default: 2, format: (v) => String(Math.round(v)) },
+    { id: 'size', label: 'Size', hint: 'Size of the spheres', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'speed', label: 'Speed', hint: 'How fast they travel and spin', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'trail', label: 'Trail', hint: 'Long-exposure light echo behind the spheres', min: 0, max: 1, step: 0.01, default: 0.25 },
   ],
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.2, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Bounce(ctx),
   variants: [
-    { name: 'Pair', params: { count: 2 }, palette: 'paper' },
-    { name: 'Solo', params: { count: 1, size: 0.7, trail: 0.15 }, palette: 'mint' },
-    { name: 'Trio', params: { count: 3, speed: 0.7, trail: 0.6 }, palette: 'deco' },
-    { name: 'Long exposure', params: { count: 2, trail: 0.95, speed: 0.4 }, palette: 'rose' },
+    { name: 'Colliding Pair', params: { count: 2, size: 0.52, speed: 0.55, trail: 0.25 }, palette: 'paper' },
+    { name: 'Solo Globe', params: { count: 1, size: 0.72, speed: 0.45, trail: 0.15 }, palette: 'mint' },
+    { name: 'Ricochet Trio', params: { count: 3, size: 0.48, speed: 0.75, trail: 0.55 }, palette: 'deco' },
+    { name: 'Long Exposure', params: { count: 2, size: 0.5, speed: 0.45, trail: 0.92 }, palette: 'rose' },
   ],
 };

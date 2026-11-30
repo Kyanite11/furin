@@ -130,10 +130,10 @@ export const lightfall: ArtworkDef = {
   collection: 'Cosmos',
   blurb: 'Luminous threads pouring as a waterfall, twin cascades, fountain or draped curtain. Each thread glows with its band and carries beat pulses.',
   palettes,
-  roles: ['Background', 'Centre (bass)', 'Edges (treble)', 'Pulses'],
+  roles: ['Background', 'Center (bass)', 'Edges (treble)', 'Pulses'],
   tint: 1,
   controls: [
-    { id: 'form', label: 'Form', hint: 'How the threads flow through the frame', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Waterfall', 'Twin falls', 'Fountain', 'Curtain'][Math.round(v)] ?? '' },
+    { id: 'form', label: 'Form', hint: 'How the threads flow through the frame', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Waterfall', 'Twin falls', 'Fountain', 'Curtain'][Math.round(v)] ?? '' },
     { id: 'density', label: 'Threads', hint: 'How many streams of light', min: 0, max: 1, step: 0.01, default: 0.7 },
     { id: 'speed', label: 'Flow', hint: 'How fast the light pours', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'width', label: 'Width', hint: 'Spread of the source', min: 0, max: 1, step: 0.01, default: 0.5 },
@@ -143,10 +143,10 @@ export const lightfall: ArtworkDef = {
   ambientFps: 30,
   create: (ctx) => new LightFall(ctx),
   variants: [
-    { name: 'Night falls', params: { form: 0, density: 0.75, width: 0.5, trail: 0.4 }, palette: 'neon' },
-    { name: 'Twin cascades', params: { form: 1, density: 0.7, width: 0.45, speed: 0.6 }, palette: 'glacier' },
-    { name: 'Gold fountain', params: { form: 2, density: 0.6, width: 0.35, trail: 0.65 }, palette: 'gold' },
-    { name: 'Jade curtain', params: { form: 3, density: 0.85, speed: 0.45, trail: 0.55 }, palette: 'jade' },
-    { name: 'Sparse veil', params: { form: 0, density: 0.2, width: 0.2, trail: 0.75 }, palette: 'gold' },
+    { name: 'Waterfall', params: { form: 0, density: 0.75, width: 0.5, trail: 0.4 }, palette: 'neon' },
+    { name: 'Twin Cascades', params: { form: 1, density: 0.7, width: 0.45, speed: 0.6 }, palette: 'glacier' },
+    { name: 'Gold Fountain', params: { form: 2, density: 0.6, width: 0.35, trail: 0.65 }, palette: 'gold' },
+    { name: 'Jade Curtain', params: { form: 3, density: 0.85, speed: 0.45, trail: 0.55 }, palette: 'jade' },
+    { name: 'Sparse Veil', params: { form: 0, density: 0.2, width: 0.2, trail: 0.75 }, palette: 'gold' },
   ],
 };

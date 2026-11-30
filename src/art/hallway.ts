@@ -11,7 +11,7 @@ const HIST = 128;
 
 const FRAG = PRELUDE + `
 uniform sampler2D uHist;
-uniform float uAspect, uHead, uScroll, uTime;
+uniform float uAspect, uHead, uScroll, uTravel, uTime;
 uniform float uSway, uEyeY, uHalfW, uEnergy, uReflect;
 uniform int uStyle;
 uniform vec3 uBg, uLo, uHi, uEdge;
@@ -42,7 +42,7 @@ vec3 wallColor(float zWorld, float y, float side, float haze) {
   if (uStyle == 0) {
     // 0: CATHEDRAL COLUMNS — glowing spectrum bars along the wall, rising from floor
     float spacing = 0.85;
-    float zt = zWorld * spacing - uScroll * (spacing / 3.1);
+    float zt = zWorld * spacing - uTravel * (spacing / 3.1);
     float cellZ = fract(zt);
     float colCenter = zWorld + (0.5 - cellZ) / spacing;
     // Map distance along hall to frequency slightly modulated by time, or band = vertical slice?
@@ -85,11 +85,11 @@ vec3 wallColor(float zWorld, float y, float side, float haze) {
     float core = 1.0 - smoothstep(thickness - fw, thickness + fw, abs(fy));
     float halo = exp(-abs(fy) * (4.5 / distSoft)) * 0.35;
     // Subtle traveling depth ticks so forward motion is unmistakable
-    float zTick = 0.82 + 0.18 * cos((zWorld * 1.4 - uScroll * (1.4 / 3.1)) * 6.28318);
+    float zTick = 0.82 + 0.18 * cos((zWorld * 1.4 - uTravel * (1.4 / 3.1)) * 6.28318);
     vec3 c = mix(uLo, uHi, band);
     vec3 wall = uBg * 1.1 + c * (core * (0.12 + 1.65 * v * v) + halo * (0.04 + 0.85 * v)) * zTick;
     // Faint vertical structural ribs spaced far apart
-    float rib = aaLine(fract(zWorld * 0.25 - uScroll * (0.25 / 3.1)) - 0.5, 0.015 * distSoft);
+    float rib = aaLine(fract(zWorld * 0.25 - uTravel * (0.25 / 3.1)) - 0.5, 0.015 * distSoft);
     wall += uEdge * rib * 0.045 * (1.0 - zNorm);
     return wall;
   }
@@ -98,7 +98,7 @@ vec3 wallColor(float zWorld, float y, float side, float haze) {
     // 2: SPECTROGRAM TILES — crisp anti-aliased architectural tiles (bass low, treble high)
     const float ROWS = 14.0;
     float zScale = 1.25;
-    float zt = zWorld * zScale - uScroll * (zScale / 3.1);
+    float zt = zWorld * zScale - uTravel * (zScale / 3.1);
     float yt = y * ROWS;
     float colZ = zWorld + (0.5 - fract(zt)) / zScale;
     float band = (floor(yt) + 0.5) / ROWS;
@@ -121,7 +121,7 @@ vec3 wallColor(float zWorld, float y, float side, float haze) {
   if (uStyle == 4) {
     // 4: BRUTALIST MONOLITHS — wide dark architectural fins with razor light slits
     float spacing = 0.42;
-    float zt = zWorld * spacing - uScroll * (spacing / 3.1);
+    float zt = zWorld * spacing - uTravel * (spacing / 3.1);
     float cz = fract(zt);
     float finZ = zWorld + (0.5 - cz) / spacing;
     float v = sampleHist(clamp(y, 0.05, 0.95), max(0.0, finZ));
@@ -172,7 +172,7 @@ vec3 evalVault(vec3 ro, vec3 rd) {
     float sym = clamp(1.0 - abs(abs(ang) - 1.5708) / 2.2, 0.0, 1.0);
     float band = clamp((h.y - Hf) / (R + cy - Hf), 0.0, 1.0);
     float spacing = 0.72;
-    float zt = z * spacing - uScroll * (spacing / 3.1);
+    float zt = z * spacing - uTravel * (spacing / 3.1);
     float ribZ = z + (0.5 - fract(zt)) / spacing;
     float v = sampleHist(band, max(0.0, ribZ));
     float fw = max(fwidth(zt), 0.015) * (1.0 + zNorm * 4.0);
@@ -221,10 +221,10 @@ void main() {
       vec3 h = ro + rd * tf;
       float zNorm = clamp(h.z / FAR, 0.0, 1.0);
       float fog = exp(-zNorm * 2.2);
-      float n = (vnoise(vec2(h.x * 14.0, h.z * 2.5 - uScroll * 0.8)) - 0.5) * 0.018;
+      float n = (vnoise(vec2(h.x * 14.0, h.z * 2.5 - uTravel * 0.8)) - 0.5) * 0.018;
       vec3 rr = normalize(vec3(rd.x + n, -rd.y, rd.z));
       vec3 refl = max(evalVault(h + vec3(0.0, 0.002, 0.0), rr), vec3(0.0));
-      float fresnel = (0.14 + 0.56 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 3.0)) * uReflect;
+      float fresnel = (0.14 + 0.56 * pow(max(1.0 - clamp(-rd.y, 0.0, 1.0), 1e-4), 3.0)) * uReflect;
       float aisle = aaLine(h.x, 0.012) * 0.05;
       col = mix(horizonCol, uBg * 0.72 + refl * fresnel + uEdge * aisle, fog);
     }
@@ -255,7 +255,7 @@ void main() {
     float zNorm = clamp(h.z / FAR, 0.0, 1.0);
     float fog = exp(-zNorm * 2.15);
     // Subtle stone grain perturbation for soft glossy reflection
-    float ripple = (vnoise(vec2(h.x * 16.0, h.z * 2.2 - uScroll * 0.7)) - 0.5) * 0.015;
+    float ripple = (vnoise(vec2(h.x * 16.0, h.z * 2.2 - uTravel * 0.7)) - 0.5) * 0.015;
     vec3 rr = normalize(vec3(rd.x + ripple, -rd.y, rd.z));
     float tw2 = abs(rr.x) > 1e-5 ? (rr.x > 0.0 ? (W - h.x) / rr.x : (-W - h.x) / rr.x) : 1e9;
     float tc2 = rr.y > 1e-5 ? (Hc - h.y) / rr.y : 1e9;
@@ -272,13 +272,13 @@ void main() {
       float rFog = exp(-clamp(h2.z / FAR, 0.0, 1.0) * 2.5);
       refl = mix(horizonCol * 0.4, uBg * 0.75, rFog);
     }
-    float fresnel = (0.14 + 0.58 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 2.8)) * uReflect;
+    float fresnel = (0.14 + 0.58 * pow(max(1.0 - clamp(-rd.y, 0.0, 1.0), 1e-4), 2.8)) * uReflect;
     // Contact glow along the base of both walls
     float baseProx = exp(-abs(W - abs(h.x)) * 5.0);
     float vBase = sampleHist(0.12, h.z);
     vec3 contactGlow = uLo * baseProx * (0.04 + 0.25 * vBase);
     // Faint architectural floor seam lines (anti-aliased)
-    float seam = aaLine(h.x, 0.008) * 0.055 + aaLine(fract(h.z * 0.35 - uScroll * (0.35 / 3.1)) - 0.5, 0.012) * 0.035;
+    float seam = aaLine(h.x, 0.008) * 0.055 + aaLine(fract(h.z * 0.35 - uTravel * (0.35 / 3.1)) - 0.5, 0.012) * 0.035;
     vec3 floorCol = uBg * 0.68 + refl * fresnel + contactGlow + uEdge * seam * (1.0 - zNorm);
     col = mix(horizonCol, floorCol, fog);
   } else if (tc > 0.0) {
@@ -286,7 +286,7 @@ void main() {
     vec3 h = ro + rd * tc;
     float zNorm = clamp(h.z / FAR, 0.0, 1.0);
     float fog = exp(-zNorm * 2.5);
-    float beam = aaLine(fract(h.z * 0.42 - uScroll * (0.42 / 3.1)) - 0.5, 0.035);
+    float beam = aaLine(fract(h.z * 0.42 - uTravel * (0.42 / 3.1)) - 0.5, 0.035);
     float sideGlow = exp(-abs(W - abs(h.x)) * 3.5);
     float vHi = sampleHist(0.75, h.z);
     vec3 ceilCol = uBg * 0.72 + uEdge * beam * 0.045 * (1.0 - zNorm) + uHi * sideGlow * (0.03 + 0.16 * vHi);
@@ -313,6 +313,7 @@ class Hallway implements ArtworkInstance {
   private row = new Uint8Array(SPEC_N);
   private sm = new Float32Array(SPEC_N);
   private head = 0;
+  private totalSteps = 0;
   private acc = 0;
   private scroll = 0;
   private sway = 0;
@@ -349,6 +350,7 @@ class Hallway implements ArtworkInstance {
         this.row[k] = Math.round(Math.min(1, this.sm[k] * lively * 1.35) * 255);
       }
       this.head = (this.head + 1) % HIST;
+      this.totalSteps++;
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.head, SPEC_N, 1, gl.RED, gl.UNSIGNED_BYTE, this.row);
@@ -356,6 +358,7 @@ class Hallway implements ArtworkInstance {
     }
     if (this.acc >= step) this.acc = step * 0.5;
     this.scroll = this.acc / step;
+    const travel = this.totalSteps + this.scroll;
     this.sway += f.dt * (0.28 + 0.25 * a.energySlow);
 
     const style = Math.round(f.params.style ?? 0);
@@ -365,7 +368,7 @@ class Hallway implements ArtworkInstance {
 
     const c = this.pal.colors.map(lin);
     this.p.use().tex('uHist', this.tex)
-      .f('uAspect', f.aspect).f('uHead', this.head).f('uScroll', this.scroll).f('uTime', f.time)
+      .f('uAspect', f.aspect).f('uHead', this.head).f('uScroll', this.scroll).f('uTravel', travel).f('uTime', f.time)
       .f('uSway', (f.params.sway ?? 0.4) * Math.sin(this.sway))
       .f('uEyeY', eyeY).f('uHalfW', width).f('uEnergy', Math.min(1, this.energy)).f('uReflect', reflect)
       .i('uStyle', style)
@@ -384,7 +387,7 @@ export const hallway: ArtworkDef = {
   roles: ['Background', 'Low bands', 'High bands', 'Architecture'],
   tint: 1,
   controls: [
-    { id: 'style', label: 'Architecture', hint: 'Structural form of the corridor', min: 0, max: 4, step: 1, default: 0, format: (v) => ['Columns', 'Light lanes', 'Tiles', 'Vault', 'Monoliths'][Math.round(v)] ?? '' },
+    { id: 'style', label: 'Architecture', hint: 'Structural form of the corridor', min: 0, max: 4, step: 1, default: 0, hidden: true, format: (v) => ['Columns', 'Light lanes', 'Tiles', 'Vault', 'Monoliths'][Math.round(v)] ?? '' },
     { id: 'speed', label: 'Speed', hint: 'How fast time streams down the hall', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'reflect', label: 'Reflection', hint: 'Gloss of the dark stone floor', min: 0, max: 1, step: 0.01, default: 0.7 },
     { id: 'width', label: 'Width', hint: 'Intimate passage to grand cathedral', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
