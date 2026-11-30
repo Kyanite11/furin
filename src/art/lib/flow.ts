@@ -124,6 +124,8 @@ export abstract class FlowArt implements ArtworkInstance {
   protected abstract draw(f: Frame): void;
   protected bg(): [number, number, number] { return this.col(0); }
   protected exposure(_f: Frame) { return 1; }
+  /** Extra uniforms for a custom show shader. */
+  protected showExtra() {}
 
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
@@ -146,6 +148,7 @@ export abstract class FlowArt implements ArtworkInstance {
     // 3. show it
     const bg = this.bg();
     this.pShow.use().tex('uSrc', this.fb.read.tex).f('uBg', bg[0], bg[1], bg[2]).f('uExposure', this.exposure(f));
+    this.showExtra();
     blit(gl, out);
   }
 
