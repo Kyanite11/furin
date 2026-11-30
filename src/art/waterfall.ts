@@ -1,0 +1,146 @@
+// Ridges — the last few seconds of the spectrum as ridgelines receding into
+// the distance. New sound enters at the front and drifts back; the bass sits
+// in the middle and the highs spread to both sides. Near ridges hide the far
+// ones, like hills at dusk.
+
+import type { ArtContext, ArtworkDef, Frame, Palette } from './types';
+import { FlowArt, type Warp } from './lib/flow';
+import { PRELUDE } from '../gl/core';
+import type { Program } from '../gl/core';
+import { env, SPEC_N } from '../audio/features';
+
+const FILL_VERT = `#version 300 es
+layout(location=0) in vec2 aPos;
+uniform float uAspect;
+void main() { gl_Position = vec4(aPos.x / uAspect * 2.0 - 1.0, aPos.y * 2.0 - 1.0, 0.0, 1.0); }`;
+const FILL_FRAG = PRELUDE.replace('in vec2 vUv;', '') + `
+void main() { fragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
+
+const palettes: Palette[] = [
+  // background, near ridge, far ridge
+  { id: 'dusk', name: 'Dusk', colors: ['#0c0a10', '#ffb27a', '#7b6bd6'], dark: true },
+  { id: 'paper', name: 'Night paper', colors: ['#0e0d0c', '#f1e6d2', '#6f6a62'], dark: true },
+  { id: 'sea', name: 'Sea', colors: ['#050a0e', '#8fe3ff', '#2b5f9e'], dark: true },
+  { id: 'ember', name: 'Ember', colors: ['#0d0706', '#ff7a45', '#7a2a3a'], dark: true },
+];
+
+const LINES = 44;
+const PTS = 96;
+
+class Ridges extends FlowArt {
+  private hist: Float32Array[] = [];
+  private head = 0;
+  private acc = 0;
+  private cur = new Float32Array(SPEC_N);
+  private pFill: Program;
+  private vao: WebGLVertexArrayObject;
+  private buf: WebGLBuffer;
+  private fill = new Float32Array((PTS * 2 + 2) * 2);
+  private pts: number[] = [];
+  constructor(ctx: ArtContext) {
+    super(ctx, 'ridges', palettes[0]);
+    this.pFill = ctx.program('ridges.fill', FILL_FRAG, FILL_VERT);
+    for (let i = 0; i < LINES; i++) this.hist.push(new Float32Array(SPEC_N));
+    const gl = ctx.gl;
+    this.vao = gl.createVertexArray()!;
+    this.buf = gl.createBuffer()!;
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.fill.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+  }
+  protected warp(): Warp {
+    // no trails: the history is drawn explicitly as ridges
+    return { zoom: 1, rot: 0, dx: 0, dy: 0, flow: 0, flowScale: 1, keep: 0 };
+  }
+  protected draw(f: Frame) {
+    const gl = this.ctx.gl;
+    const a = f.audio;
+    // the newest ridge follows the music live; every `step` seconds it is
+    // pushed back into the history
+    for (let k = 0; k < SPEC_N; k++) this.cur[k] = env(this.cur[k], a.spectrum[k], f.realDt, 0.02, 0.08);
+    const step = 0.05 + 0.08 * (1 - (f.params.speed ?? 0.5));
+    this.acc += f.dt;
+    while (this.acc >= step) {
+      this.acc -= step;
+      this.head = (this.head + 1) % LINES;
+      this.hist[this.head].set(this.cur);
+    }
+    const frac = this.acc / step;
+    const A = this.aspect, cx = A / 2;
+    const height = 0.22 + 0.26 * (f.params.height ?? 0.5);
+    const near = this.col(1), far = this.col(2);
+    // far to near, so nearer ridges cover the ones behind
+    for (let j = LINES; j >= 0; j--) {
+      const spec = j === 0 ? this.cur : this.hist[(this.head - (j - 1) + LINES * 2) % LINES];
+      const d = j === 0 ? 0 : (j - 1 + frac) / LINES;     // 0 front .. 1 back
+      const s = 1 / (1 + d * 2.6);
+      const base = 0.86 - 0.78 * s;
+      const W = A * 1.35 * s;
+      const pts = this.pts;
+      pts.length = 0;
+      const fill = this.fill;
+      let o = 0;
+      const fade = Math.pow(1 - d, 1.3);
+      const hw = this.px * (j === 0 ? 1.6 : 1.0 + 0.4 * s);
+      for (let i = 0; i < PTS; i++) {
+        const u = i / (PTS - 1);
+        const m = Math.abs(u - 0.5) * 2;                    // 0 centre (bass) .. 1 edge (highs)
+        const fk = Math.pow(m, 1.25) * (SPEC_N - 1.001);
+        // Catmull-Rom between bars: smooth peaks, no corners
+        const k1 = Math.floor(fk), t = fk - k1;
+        const p0 = spec[Math.max(0, k1 - 1)], p1 = spec[k1], p2 = spec[Math.min(SPEC_N - 1, k1 + 1)], p3 = spec[Math.min(SPEC_N - 1, k1 + 2)];
+        let v = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+        // contrast: a quiet floor with peaks that stand up out of it
+        v = Math.max(0, v - 0.18) / 0.82;
+        v = v * v * (1.6 - 0.6 * v);
+        // only the very ends flatten out, so the range sits in the frame
+        const taper = Math.min(1, Math.sin(Math.PI * u) * 3);
+        const x = cx + (u - 0.5) * W;
+        const y = base + v * height * s * taper;
+        pts.push(x, y, hw, fade);
+        fill[o++] = x; fill[o++] = y;
+        fill[o++] = x; fill[o++] = -0.05;
+      }
+      // hide what's behind this ridge
+      blendOffFill(gl);
+      gl.bindVertexArray(this.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fill, 0, o);
+      this.pFill.use().f('uAspect', A);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, o / 2);
+      gl.bindVertexArray(null);
+      // and draw the ridge itself
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      const c = near.map((x, i) => x + (far[i] - x) * Math.min(1, d * 1.3));
+      this.line(pts, c, c, j === 0 ? 1.2 : 0.95, j === 0 ? 5 : 0, 0);
+    }
+  }
+  dispose() {
+    super.dispose();
+    this.ctx.gl.deleteBuffer(this.buf);
+    this.ctx.gl.deleteVertexArray(this.vao);
+  }
+}
+
+function blendOffFill(gl: WebGL2RenderingContext) { gl.disable(gl.BLEND); }
+
+export const ridges: ArtworkDef = {
+  id: 'ridges',
+  name: 'Ridges',
+  collection: 'Signal',
+  blurb: 'The last few seconds of sound as ridgelines receding into the dusk. Bass in the middle, highs to the sides.',
+  palettes,
+  roles: ['Background', 'Near', 'Far'],
+  tint: 1,
+  controls: [
+    { id: 'speed', label: 'Speed', hint: 'How fast the ridges recede', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'height', label: 'Height', hint: 'How tall the peaks rise', min: 0, max: 1, step: 0.01, default: 0.5 },
+  ],
+  finish: { grain: 0.05, bloom: 0.06, vignette: 0.2, lift: [0.004, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 1 },
+  ambientFps: 30,
+  create: (ctx) => new Ridges(ctx),
+};
