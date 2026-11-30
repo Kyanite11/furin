@@ -80,7 +80,7 @@ export class Conductor {
     const resting = !ambientMode && this.noSignal > 0.4;
     const want = ambientMode ? 1 : resting ? 1 : 0;
     this.weight = env(this.weight, want, dt, 0.25, 0.25);
-    this.ambGain = env(this.ambGain, ambientMode ? 1 : 0.18, dt, 0.8, 0.8);
+    this.ambGain = env(this.ambGain, ambientMode ? 1 : 0.32, dt, 0.8, 0.8);
     this.playing = env(this.playing, !ambientMode && hasMusic ? 1 : 0, dt, 0.3, 0.8);
     const w = this.weight, g = this.ambGain;
     const a = this.ambient.f, o = this.out;
