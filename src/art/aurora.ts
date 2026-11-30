@@ -82,17 +82,37 @@ void main() {
     land = smoothstep(ridge + 0.0015, ridge - 0.0015, yy);
   }
   c = mix(c, uLand, land * (uv.y >= hz ? 1.0 : 0.85));
-  // pines on the near shore frame the lake, darker than anything else
-  float edge = max(smoothstep(0.3, 0.0, uv.x), smoothstep(uAspect - 0.3, uAspect, p.x) );
-  float cell = floor(p.x * 14.0);
-  float cx = (cell + 0.3 + 0.4 * hash12(vec2(cell, 3.0))) / 14.0;
-  float th = (0.08 + 0.2 * hash12(vec2(cell, 9.0))) * edge;
-  float ty = uv.y / max(th, 1e-3);                          // 0 at the foot .. 1 at the tip
-  float tiers = 0.75 + 0.25 * fract(ty * 6.0);
-  float halfW = (1.0 - ty) * th * 0.32 * tiers * (0.7 + 0.5 * hash12(vec2(cell, 5.0)));
-  float tree = step(ty, 1.0) * step(abs(p.x - cx), halfW) * step(0.0, th - 0.01);
-  float ground = smoothstep(0.035 + 0.02 * fbm(vec2(p.x * 4.0, 7.0), 2), 0.0, uv.y) * edge;
-  c = mix(c, uLand * 0.6, max(tree, ground));
+  // spruces on the near shore frame the lake: a back row, hazier, and a front row
+  float edgeL = smoothstep(0.34, 0.02, p.x), edgeR = smoothstep(uAspect - 0.34, uAspect - 0.02, p.x);
+  float edge = max(edgeL, edgeR);
+  float ground = smoothstep(0.03 + 0.02 * fbm(vec2(p.x * 4.0, 7.0), 2), 0.0, uv.y) * edge;
+  float back = 0.0, front = 0.0;
+  for (int row = 0; row < 2; row++) {
+    float dens = row == 0 ? 26.0 : 15.0;
+    float hmax = row == 0 ? 0.16 : 0.3;
+    float cellf = floor(p.x * dens);
+    for (int k = -1; k <= 1; k++) {
+      float cell = cellf + float(k);
+      float seed = cell + float(row) * 57.0;
+      float cxp = (cell + 0.25 + 0.5 * hash12(vec2(seed, 3.0))) / dens;
+      float e = max(smoothstep(0.34, 0.02, cxp), smoothstep(uAspect - 0.34, uAspect - 0.02, cxp));
+      float th = (0.35 + 0.65 * hash12(vec2(seed, 9.0))) * hmax * e;
+      if (th < 0.02) continue;
+      float ty = (uv.y - 0.012) / th;                       // 0 at the foot .. 1 at the tip
+      if (ty < 0.0 || ty > 1.0) continue;
+      // tiers of drooping branches: each tier wide at its bottom, tucked in at its top
+      float nt = 7.0 + floor(hash12(vec2(seed, 4.0)) * 4.0);
+      float tier = fract(ty * nt);
+      float cone = (1.0 - ty) * th * 0.3;
+      float halfW = cone * (0.55 + 0.45 * (1.0 - tier)) + 0.0015;
+      halfW *= 0.85 + 0.3 * vnoise(vec2(uv.y * 160.0, seed));   // ragged branch tips
+      float trunk = step(ty, 0.12) * step(abs(p.x - cxp), 0.0016 + th * 0.012);
+      float t = max(step(abs(p.x - cxp), halfW) * step(0.03, ty), trunk);
+      if (row == 0) back = max(back, t); else front = max(front, t);
+    }
+  }
+  c = mix(c, mix(uLand, sky, 0.35), max(back, ground * 0.0) * 0.9);
+  c = mix(c, uLand * 0.55, max(front, ground));
   // highlights roll off softly
   c = c / (1.0 + max(c - 0.7, 0.0) * 0.9);
   fragColor = vec4(c, 1.0);
