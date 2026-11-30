@@ -11,6 +11,7 @@ const MAXW = 6;
 
 const FRAG = PRELUDE + `
 uniform float uAspect, uTime, uTilt, uSpin, uZoom, uRoll;
+uniform vec2 uPan;
 uniform vec4 uMoons;   // two moons: angle, radius ; angle, radius
 uniform float uSpec[${SPEC_N}];
 uniform float uWave[${MAXW}];   // radius of each travelling wave (0 = none)
@@ -45,7 +46,7 @@ vec4 ringAt(float r) {
 }
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
-  vec2 c = vec2(uAspect * 0.5, 0.5);
+  vec2 c = vec2(uAspect * 0.5, 0.5) + uPan;
   float R = 0.19 * uZoom;
   vec2 q = (p - c) / R;                          // in planet radii
   // a slight roll of the whole system
@@ -53,11 +54,13 @@ void main() {
   q = mat2(cos(roll), -sin(roll), sin(roll), cos(roll)) * q;
   vec3 col = uSpace;
   // stars
-  vec2 sp = p * 300.0;
+  vec2 sp = (p - uPan * 0.35) * 300.0;   // stars move a little with the camera (parallax)
   col += step(0.9985, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp) - 0.5))) * 0.55;
   col += uBand * 0.03 * exp(-length(q) * 0.5);
   // ring plane coordinates: the ring is a tilted disc, so y is foreshortened
-  float st = sin(uTilt);
+  // the camera may pass through the ring plane: keep the sign, never divide by zero
+  float st0 = sin(uTilt);
+  float st = sign(st0 + 1e-6) * max(abs(st0), 0.035);
   vec2 rp = vec2(q.x, q.y / st);
   float r = length(rp);
   vec4 ring = ringAt(r);
@@ -67,7 +70,7 @@ void main() {
   float perp = abs(rp.x * sunDir.y - rp.y * sunDir.x);
   float inShadow = step(0.0, along) * (1.0 - smoothstep(0.97, 1.03, perp));
   ring.rgb *= 1.0 - 0.85 * inShadow;
-  bool front = q.y < 0.0;                         // near half of the ring passes in front
+  bool front = q.y / st < 0.0;                    // the near half of the ring passes in front
   float pd = length(q);
   // back half of the ring, behind the planet
   if (!front) col = mix(col, ring.rgb / max(ring.a, 1e-3), ring.a);
@@ -126,13 +129,18 @@ class Rings implements ArtworkInstance {
     this.spin += f.dt * 0.03;
     // the camera breathes: a slow drift in, out and around over tens of seconds
     this.cam += f.dt;
-    const zoom = 1 + 0.08 * Math.sin(this.cam * 0.11) + 0.04 * Math.sin(this.cam * 0.047 + 1);
-    const roll = -0.18 + 0.06 * Math.sin(this.cam * 0.07);
+    // a slow orbit: in and out, rolling, drifting across the frame, and (with Orbit
+    // up) rising over the rings and dipping below them through the ring plane
+    const orbit = f.params.orbit ?? 0.5;
+    const zoom = 1 + (0.08 + 0.18 * orbit) * Math.sin(this.cam * 0.05) + 0.04 * Math.sin(this.cam * 0.021 + 1);
+    const roll = -0.18 + (0.06 + 0.4 * orbit) * Math.sin(this.cam * 0.031);
+    const panX = orbit * 0.12 * f.aspect * Math.sin(this.cam * 0.017 + 2), panY = orbit * 0.06 * Math.sin(this.cam * 0.023);
     this.moon[0] += f.dt * (0.08 + 0.12 * a.energySlow);
     this.moon[1] += f.dt * (0.05 + 0.08 * a.energySlow);
     const c = this.pal.colors.map(lin);
-    const tilt = (0.2 + 0.25 * (f.params.tilt ?? 0.5)) * (1 + 0.12 * Math.sin(this.cam * 0.083 + 2));
-    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin).f('uZoom', zoom).f('uRoll', roll).f('uMoons', this.moon[0], 3.3, this.moon[1], 4.3)
+    const base = 0.2 + 0.25 * (f.params.tilt ?? 0.5);
+    const tilt = base * (1 - orbit) * (1 + 0.12 * Math.sin(this.cam * 0.083 + 2)) + orbit * (base * 0.4 + 0.55 * Math.sin(this.cam * 0.027));
+    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin).f('uZoom', zoom).f('uRoll', roll).f('uPan', panX, panY).f('uMoons', this.moon[0], 3.3, this.moon[1], 4.3)
       .fv('uSpec', this.sm).fv('uWave', this.waves)
       .v3('uSpace', c[0]).v3('uPlanet', c[1]).v3('uBand', c[2]).v3('uRingLo', c[3]).v3('uRingHi', c[4]).v3('uSun', c[5]);
     blit(this.ctx.gl, out);
@@ -149,7 +157,8 @@ export const rings: ArtworkDef = {
   roles: ['Space', 'Planet', 'Bands', 'Inner ring', 'Outer ring', 'Sunlight'],
   tint: 3,
   controls: [
-    { id: 'tilt', label: 'Tilt', hint: 'How open the rings are to you', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'orbit', label: 'Orbit', hint: 'How far the camera wanders around the planet, even through the ring plane', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
+    { id: 'tilt', label: 'Tilt', group: 'camera', hint: 'How open the rings are to you', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.22, lift: [0.003, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
