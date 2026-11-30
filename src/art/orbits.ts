@@ -12,7 +12,8 @@ import { env, SPEC_N } from '../audio/features';
 const FIELDS = PRELUDE + `
 uniform float uAspect, uTime, uDiscR, uSplit;
 uniform vec3 uA, uB, uDisc, uLight;
-uniform vec4 uOrb[3];   // ring radius, planet angle, planet size, unused
+uniform vec4 uOrb[3];   // ring radius, planet angle, planet size, band level
+uniform vec4 uBeat[4];  // expanding beat rings: radius, alpha
 float ring(vec2 p, vec2 c, float r, float w) { return smoothstep(w + 0.0012, w - 0.0012, abs(length(p - c) - r)); }
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
@@ -29,9 +30,16 @@ void main() {
   col = mix(col, uLight, ring(p, c + vec2(0.0, 0.13), uDiscR * 1.1, 0.0011) * 0.9);
   col = mix(col, uLight, ring(p, c - vec2(0.0, 0.15), uDiscR * 0.95, 0.0011) * 0.7);
   // orbit rings with their planets
+  // rings sent out by the beat
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBeat[i];
+    if (b.y <= 0.0) continue;
+    col = mix(col, uLight, ring(p, c, b.x, 0.0012) * b.y);
+  }
   for (int i = 0; i < 3; i++) {
     vec4 o = uOrb[i];
-    col = mix(col, uLight, ring(p, c, o.x, 0.0009) * 0.85);
+    // each orbit is a band group: its line thickens as the group plays
+    col = mix(col, uLight, ring(p, c, o.x, 0.0007 + 0.0035 * o.w) * (0.55 + 0.45 * o.w));
     vec2 pp = c + vec2(cos(o.y), sin(o.y)) * o.x;
     float d = length(p - pp);
     col = mix(col, uLight, smoothstep(o.z + 0.0015, o.z - 0.0015, d));
@@ -63,6 +71,8 @@ class Orbits implements ArtworkInstance {
   private ang = [0.3, 2.1, 4.0];
   private orb = new Float32Array(12);
   private fanA = 0; private fanB = 0;
+  private beats = new Float32Array(16);
+  private kickPrev = 0;
   private h = 1; private split = -0.45;
   private pts: number[] = [];
   constructor(private ctx: ArtContext) {
@@ -83,20 +93,30 @@ class Orbits implements ArtworkInstance {
     const lively = 0.4 + f.shared.lively * 1.2;
     for (let k = 0; k < SPEC_N; k++) this.sm[k] = env(this.sm[k], a.spectrum[k], f.realDt, 0.04, 0.2);
     const A = f.aspect, cx = A / 2, cy = 0.5;
-    const R = 0.22;
+    // the disc breathes with the bass: the clearest element in the poster carries the beat
+    const bass = this.band(0, 10);
+    const R = 0.2 * (0.92 + 0.22 * bass * lively);
+    const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
+    this.kickPrev = a.kick;
+    if (kickHit) for (let i = 0; i < 4; i++) if (this.beats[i * 4 + 1] <= 0) { this.beats.set([R, 0.9], i * 4); break; }
+    for (let i = 0; i < 4; i++) {
+      if (this.beats[i * 4 + 1] <= 0) continue;
+      this.beats[i * 4] += f.dt * 0.25;
+      this.beats[i * 4 + 1] -= f.dt * 0.55;
+    }
     // planets: bass on the inner ring, slow and heavy; treble on the outer, quick and light
     const groups = [[0, 14], [14, 36], [36, 64]];
-    const radii = [R * 1.45, R * 1.75, R * 2.05];
+    const radii = [0.29, 0.35, 0.41];
     const sizes = [0.022, 0.013, 0.008];
     for (let i = 0; i < 3; i++) {
       const v = this.band(groups[i][0], groups[i][1]);
       this.ang[i] += f.dt * (0.04 + (0.6 + i * 0.5) * v * v * lively) * (i % 2 ? -1 : 1) * f.motion;
-      this.orb.set([radii[i], this.ang[i], sizes[i] * (0.8 + 0.4 * v), 0], i * 4);
+      this.orb.set([radii[i], this.ang[i], sizes[i] * (0.7 + 0.9 * v), Math.min(1, v * 1.3)], i * 4);
     }
     this.split = env(this.split, -0.45 + 0.25 * (a.centroid - 0.5), f.realDt, 3, 3);
     const c = this.pal.colors.map(lin);
     this.pF.use().f('uAspect', A).f('uTime', f.time).f('uDiscR', R).f('uSplit', this.split)
-      .v3('uA', c[0]).v3('uB', c[1]).v3('uDisc', c[2]).v3('uLight', c[3]).v4('uOrb', this.orb);
+      .v3('uA', c[0]).v3('uB', c[1]).v3('uDisc', c[2]).v3('uLight', c[3]).v4('uOrb', this.orb).v4('uBeat', this.beats);
     blit(gl, out);
 
     // curve stitching: a line from each point on one circle to a point further
@@ -118,17 +138,17 @@ class Orbits implements ArtworkInstance {
         const x1 = cA[0] + Math.cos(t1) * rA, y1 = cA[1] + Math.sin(t1) * rA;
         const x2 = cA[0] + Math.cos(t2) * rB, y2 = cA[1] + Math.sin(t2) * rB;
         // the stitch reaches as far as its band plays
-        const reach = 0.25 + 0.75 * Math.min(1, v * 1.25 * lively);
+        const reach = 0.12 + 0.88 * Math.min(1, v * 1.7 * lively);
         pts.length = 0;
-        pts.push(x1, y1, px * 0.75, 0.9, x1 + (x2 - x1) * reach, y1 + (y2 - y1) * reach, px * 0.75, 0.9 * (0.4 + 0.6 * v) + lift);
+        pts.push(x1, y1, px * 0.9, 0.95, x1 + (x2 - x1) * reach, y1 + (y2 - y1) * reach, px * 0.9, 0.95);
         this.ribbon.reset();
         this.ribbon.line(pts, px, 0);
         this.pL.use().f('uAspect', A).f('uPx', px).f('uCol', col[0], col[1], col[2]);
         this.ribbon.draw();
       }
     };
-    fan([cx, cy], R * 0.98, R * 2.1, Math.PI * 0.95 + this.fanA, Math.PI * 0.9, 1.9 + 0.3 * a.energySlow, c[3], 0);
-    fan([cx, cy], R * 0.98, R * 1.9, -Math.PI * 0.1 + this.fanB, Math.PI * 0.8, -1.7 - 0.3 * a.energySlow, c[4], 0.1);
+    fan([cx, cy], R * 0.98, 0.5, Math.PI * 0.95 + this.fanA, Math.PI * 0.9, 1.9 + 0.3 * a.energySlow, c[3], 0);
+    fan([cx, cy], R * 0.98, 0.46, -Math.PI * 0.1 + this.fanB, Math.PI * 0.8, -1.7 - 0.3 * a.energySlow, c[4], 0.1);
     blendOff(gl);
   }
   dispose() { this.ribbon.dispose(); }
@@ -138,7 +158,7 @@ export const orbits: ArtworkDef = {
   id: 'orbits',
   name: 'Orbits',
   collection: 'Poster',
-  blurb: 'A moving deco poster. Planets ride their rings as fast as their bands play; two stitched fans reshape with the spectrum.',
+  blurb: 'A moving deco poster. The disc breathes with the bass; each orbit thickens and its planet runs as its band plays; every stitch in the fans reaches as far as its band. Beats send rings out.',
   palettes,
   roles: ['Field', 'Second field', 'Disc', 'Light line', 'Ink line'],
   tint: 2,
