@@ -192,17 +192,27 @@ class Bloom implements ArtworkInstance {
   private ua = new Float32Array(12); private ub = new Float32Array(12);
   private type = -1;
   private t = 0;
+  private kickPrev = 0;
   constructor(private ctx: ArtContext) {
     this.p = ctx.program('bloom', FRAG);
     this.pp = ctx.program('bloom.petal', PFRAG, PVERT);
     this.inst = new Instances(ctx.gl, 80, 2);
   }
-  resize(w: number, h: number, pxPerCss: number) { this.px = pxPerCss; this.aspect = w / h; this.layout(this.type < 0 ? 0 : this.type); }
+  private side = 0;
+  resize(w: number, h: number, pxPerCss: number) {
+    this.px = pxPerCss;
+    const A = w / h;
+    // quality steps resize the target every few seconds: keep the composition
+    const moved = Math.abs(A - this.aspect) / this.aspect > 0.04;
+    this.aspect = A;
+    if (this.type < 0 || moved) this.layout(this.type < 0 ? 0 : this.type);
+  }
   setPalette(p: Palette) { this.pal = p; }
   private layout(type: number) {
     this.type = type;
     const A = this.aspect, r = this.rng;
-    const side = r.sign();
+    if (!this.side) this.side = r.sign();
+    const side = this.side;
     const cx = A * (0.5 + side * 0.16);
     if (type === 0) {
       // a small spray of cherry blossoms on a branch
@@ -224,13 +234,13 @@ class Bloom implements ArtworkInstance {
     }
   }
   private release(f: FlowerS, n: number, wind: number) {
-    for (let i = 0; i < n && this.petals.length < 80; i++) {
+    for (let i = 0; i < n && this.petals.length < 40; i++) {
       const a = this.rng.next() * 6.28;
       this.petals.push({
-        x: f.x + Math.cos(a) * f.r * 0.6, y: f.y + Math.sin(a) * f.r * 0.6,
+        x: f.x + Math.cos(a) * f.r * 0.85, y: f.y + Math.sin(a) * f.r * 0.85,
         vx: (0.02 + this.rng.next() * 0.05) * wind, vy: this.rng.range(-0.01, 0.03),
         rot: a, spin: this.rng.range(-1.5, 1.5), flip: this.rng.next() * 6, fs: this.rng.range(1.5, 3.5),
-        s: f.r * this.rng.range(0.22, 0.32), shade: this.rng.range(0.85, 1.05), life: 1,
+        s: Math.min(0.034, f.r * this.rng.range(0.12, 0.17)), shade: this.rng.range(0.85, 1.05), life: 1,
       });
     }
   }
@@ -244,14 +254,20 @@ class Bloom implements ArtworkInstance {
     const lively = 0.4 + f.shared.lively * 1.2;
     // flowers open with the phrase, each a little behind the other
     for (const fl of this.flowers) {
-      const target = clamp(0.25 + 0.75 * a.energySlow * (0.6 + 0.6 * f.shared.lively) + 0.1 * noise1(this.t * 0.05 + fl.lag, 5), 0.15, 1);
-      fl.open = env(fl.open, target, f.dt, 2.5 + fl.lag, 4 + fl.lag);
-      fl.tremble = env(fl.tremble, a.onset ? a.onsetStrength * lively : 0, f.realDt, 0.04, 0.5);
+      // closed buds at rest; music opens them, loud passages open them wide
+      const target = clamp(0.12 + 0.55 * a.energySlow + 0.45 * a.energyFast * (0.5 + 0.5 * f.shared.lively) + 0.06 * noise1(this.t * 0.05 + fl.lag, 5), 0.1, 1);
+      fl.open = env(fl.open, target, f.realDt, 0.5 + fl.lag * 0.3, 2.5 + fl.lag);
+      fl.tremble = env(fl.tremble, Math.max(a.snap, a.onset ? a.onsetStrength : 0) * lively, f.realDt, 0.03, 0.35);
       fl.rot += f.dt * 0.01 * (fl.lag + 1) * f.motion;
     }
-    if (a.bigMoment || (a.onset && a.onsetStrength > 0.6 && this.rng.chance(0.15 * lively))) this.release(this.rng.pick(this.flowers), a.bigMoment ? this.rng.int(6, 12) : 2, 0.5 + wind);
-    // petals drift: gravity, flutter, wind gusts on onsets
-    const gust = a.onsetEnv * (0.4 + wind) * 0.06;
+    // every strong hit lets a petal or two go; big moments release a flurry
+    this.kickPrev = this.kickPrev ?? 0;
+    const kickHit = a.kick > 0.45 && a.kick > this.kickPrev + 0.15;
+    this.kickPrev = a.kick;
+    if (a.bigMoment) this.release(this.rng.pick(this.flowers), this.rng.int(8, 14), 0.8 + wind);
+    else if ((kickHit || (a.onset && a.onsetStrength > 0.4)) && this.rng.chance(0.4 * lively)) this.release(this.rng.pick(this.flowers), 1, 0.5 + wind);
+    // petals drift: gravity, flutter, a gust on every hit
+    const gust = (a.onsetEnv * 0.6 + a.kick) * (0.4 + wind) * 0.08;
     for (const p of this.petals) {
       p.flip += p.fs * f.dt;
       const lift = Math.sin(p.flip) * 0.02;
@@ -259,6 +275,7 @@ class Bloom implements ArtworkInstance {
       p.vy += (-0.03 + lift - p.vy * 0.8) * f.dt;
       p.x += p.vx * f.dt * f.motion; p.y += p.vy * f.dt * f.motion;
       p.rot += p.spin * f.dt;
+      p.life -= f.dt / 14;
       if (p.y < -0.1 || p.x > this.aspect + 0.15 || p.x < -0.15) p.life = 0;
     }
     this.petals = this.petals.filter((p) => p.life > 0);
@@ -269,7 +286,7 @@ class Bloom implements ArtworkInstance {
     for (let i = 0; i < 3; i++) {
       const fl = this.flowers[i];
       if (!fl) continue;
-      this.ua.set([fl.x, fl.y, fl.r * (1 + 0.012 * a.energyFast * lively), fl.rot], i * 4);
+      this.ua.set([fl.x, fl.y, fl.r * (1 + (0.035 * a.kick + 0.015 * a.energyFast) * lively * f.motion), fl.rot], i * 4);
       this.ub.set([fl.open, type, type === 0 ? 5 : petals, fl.tremble], i * 4);
     }
     this.p.use().f('uAspect', f.aspect).f('uPx', this.px).f('uTime', this.t).i('uCount', n)
@@ -283,7 +300,7 @@ class Bloom implements ArtworkInstance {
     for (const p of this.petals) {
       const o = k * 8;
       d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.s; d[o + 3] = p.rot;
-      d[o + 4] = Math.cos(p.flip); d[o + 5] = p.shade * (0.85 + 0.15 * Math.abs(Math.cos(p.flip))); d[o + 6] = 0.95; d[o + 7] = type === 1 ? 1 : type === 2 ? 2 : 0;
+      d[o + 4] = Math.cos(p.flip); d[o + 5] = p.shade * (0.85 + 0.15 * Math.abs(Math.cos(p.flip))); d[o + 6] = 0.95 * Math.min(1, p.life * 4); d[o + 7] = type === 1 ? 1 : type === 2 ? 2 : 0;
       k++;
     }
     if (k) {
@@ -301,7 +318,7 @@ export const bloom: ArtworkDef = {
   id: 'bloom',
   name: 'Bloom',
   collection: 'Nature',
-  blurb: 'Flowers open with each phrase and let petals go.',
+  blurb: 'Buds that open with the music, breathe on the beat and let petals go on every hit.',
   palettes,
   roles: ['Ground', 'Petal', 'Petal tip', 'Centre', 'Stem', 'Petal base'],
   tint: 1,
@@ -310,7 +327,7 @@ export const bloom: ArtworkDef = {
     { id: 'petals', label: 'Petal count', hint: 'Petals per ring on peony and lotus', min: 6, max: 14, step: 1, default: 9, format: (v) => String(Math.round(v)) },
     { id: 'wind', label: 'Wind', hint: 'How far loose petals travel', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
-  finish: { grain: 0.03, bloom: 0.05, vignette: 0.14, lift: [0.004, 0.003, 0.004], gain: [1, 0.99, 0.98], gamma: 1, saturation: 0.95 },
+  finish: { pulse: 0.8, grain: 0.03, bloom: 0.05, vignette: 0.14, lift: [0.004, 0.003, 0.004], gain: [1, 0.99, 0.98], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Bloom(ctx),
 };
