@@ -79,9 +79,9 @@ void main() {
     vec4 A = uBA[i], B = uBB[i];
     vec2 d = q - A.xy;
     float ang = atan(d.y, d.x);
-    float wob = 1.0 + 0.22 * (vnoise(vec2(ang * 1.6 + B.w, B.w)) - 0.5) + 0.12 * (vnoise(vec2(ang * 5.0 - B.w, 3.0)) - 0.5);
+    float wob = 1.0 + 0.42 * (vnoise(vec2(ang * 1.3 + B.w, B.w)) - 0.5) + 0.2 * (vnoise(vec2(ang * 4.0 - B.w, 3.0)) - 0.5) + 0.08 * (vnoise(vec2(ang * 13.0, B.w * 2.0)) - 0.5);
     float r = A.z * wob;
-    float m = smoothstep(r, r * 0.86, length(d));
+    float m = smoothstep(r, r * 0.9, length(d * vec2(0.75, 1.15)));
     sP = max(sP, B.rgb * m);
     sW = max(sW, A.w * m);
   }
@@ -266,7 +266,7 @@ class Watercolor implements ArtworkInstance {
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.paper.tex); gl.uniform1i(p.loc('uPaper'), 2);
       p.f('uRes', this.a.w, this.a.h).f('uAspect', f.aspect)
         .f('uDiff', Math.min(0.155, 80 * water * stepDt)).f('uCarry', 0.85)
-        .f('uDep', 0.5 * stepDt).f('uEvap', 0.28 * stepDt / Math.max(0.5, water)).f('uEdge', 26 * stepDt)
+        .f('uDep', 0.5 * stepDt).f('uEvap', 0.28 * stepDt / Math.max(0.5, water)).f('uEdge', 40 * stepDt)
         .f('uGran', f.params.granulation ?? 0.5).f('uFade', fade / steps).f('uTime', this.t).i('uN', n);
       if (n) p.v4('uBA', this.ba).v4('uBB', this.bb);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

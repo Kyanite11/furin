@@ -26,16 +26,8 @@ void main() {
   float band = smoothstep(0.55, 0.75, cl) * smoothstep(0.95, 0.35, t) * smoothstep(0.02, 0.25, t);
   col = mix(col, mix(uLow, uSun, 0.5) * 1.05, band * 0.35);
   // treeline and reeds
-  // a soft, uneven line of tree crowns and reeds
-  float crowns = 0.0;
-  for (int i = 0; i < 3 + uZero_; i++) {
-    float fi = float(i);
-    vec2 cc = vec2(p.x * (18.0 + fi * 13.0), fi * 7.0);
-    vec2 ci = floor(cc), cf = fract(cc);
-    float hgt = hash12(ci) * hash12(ci + 3.0);
-    crowns = max(crowns, sqrt(max(0.0, 1.0 - pow((cf.x - 0.5) * 2.0, 2.0))) * hgt * (0.035 - fi * 0.008));
-  }
-  float tree = hz + 0.012 * fbm(vec2(p.x * 3.0, 1.0), 3) + crowns * smoothstep(0.2, 0.6, fbm(vec2(p.x * 1.3, 5.0), 2));
+  // far, low hills losing themselves in the haze
+  float tree = hz + 0.018 * fbm(vec2(p.x * 1.6, 1.0), 4) + 0.006 * fbm(vec2(p.x * 9.0, 4.0), 3);
   float m = smoothstep(tree + 0.001, tree - 0.001, p.y);
   vec3 ground = mix(uGround, mix(uGround, uLow, 0.35), smoothstep(hz - 0.1, hz, p.y));
   col = mix(col, ground, m);
@@ -122,8 +114,8 @@ class Murmuration implements ArtworkInstance {
     const coh = (0.6 + 1.4 * this.tight) * (0.5 + (f.params.cohesion ?? 0.5));
     // the roost drifts in slow loops over the trees
     const A = this.aspect;
-    this.roost.x = A * (0.5 + 0.28 * Math.sin(this.t * 0.05) + 0.1 * (noise1(this.t * 0.03, 2) - 0.5));
-    this.roost.y = 0.6 + 0.12 * Math.sin(this.t * 0.07 + 1) + 0.04 * a.energySlow;
+    this.roost.x = A * (0.5 + 0.16 * Math.sin(this.t * 0.05) + 0.08 * (noise1(this.t * 0.03, 2) - 0.5));
+    this.roost.y = 0.56 + 0.08 * Math.sin(this.t * 0.07 + 1) + 0.04 * a.energySlow;
     this.roost.z = 0.05 * Math.sin(this.t * 0.04);
     if (a.bigMoment && this.hawk.t <= 0) {
       const side = this.rng.sign();
@@ -170,7 +162,7 @@ class Murmuration implements ArtworkInstance {
           mx += P[j * 3]; my += P[j * 3 + 1]; mz += P[j * 3 + 2];
           vx += V[j * 3]; vy += V[j * 3 + 1]; vz += V[j * 3 + 2];
           const d2 = nd[k];
-          if (d2 < 0.00012) { const s = 1 / (d2 + 1e-6); sx += (x - P[j * 3]) * s; sy += (y - P[j * 3 + 1]) * s; sz += (z - P[j * 3 + 2]) * s; }
+          if (d2 < 0.00022) { const s = 1.6 / (d2 + 1e-6); sx += (x - P[j * 3]) * s; sy += (y - P[j * 3 + 1]) * s; sz += (z - P[j * 3 + 2]) * s; }
         }
         const ic = 1 / cnt;
         ax += (mx * ic - x) * 2.2 * coh + (vx * ic - V[i * 3]) * 2.4;
@@ -181,7 +173,7 @@ class Murmuration implements ArtworkInstance {
       // pull toward the roost, stronger the further out
       const rx = this.roost.x - x, ry = this.roost.y - y, rz = this.roost.z - z;
       const rd = Math.hypot(rx, ry, rz);
-      const pull = 0.35 + rd * 2.5;
+      const pull = 0.22 + rd * 1.9;
       ax += rx * pull; ay += ry * pull * 1.3; az += rz * pull * 2;
       if (y < 0.3) ay += (0.3 - y) * 8;
       // the hawk
