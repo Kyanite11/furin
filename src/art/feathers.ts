@@ -42,12 +42,54 @@ void main() {
 const FRAG = PRELUDE.replace('in vec2 vUv;', 'in vec2 vL;\nin vec4 vB;\nin vec4 vC;\nin vec2 vQ;') + `
 uniform vec3 uBase, uTip, uShaft;
 uniform float uSheen;
+uniform float uKind;   // 0 feathers, 1 leaves, 2 petals
+
+// A leaf: pointed at both ends, a midrib and paired veins, a short stalk.
+vec4 leaf(float x, float y, float blur, float seed, float shade) {
+  float s = clamp((x + 0.9) / 1.85, 0.0, 1.0);
+  float soft = 0.02 + blur * 0.3;
+  float w = 0.44 * pow(max(sin(3.14159 * pow(s, 0.85)), 0.0), 0.75);
+  float ser = (vnoise(vec2(x * 22.0, seed)) - 0.5) * 0.04;
+  float ay = abs(y);
+  float body = smoothstep(w + soft, w - soft * 0.5, ay + ser) * step(-0.92, x);
+  float rib = smoothstep(0.02 + soft, 0.0, ay) * step(-1.0, x) * step(x, 0.85);
+  // veins: paired, angled toward the tip
+  float vu = (x - ay * 1.3) * 7.0 + seed;
+  float vein = (1.0 - smoothstep(0.0, 0.12, abs(fract(vu) - 0.5))) * smoothstep(0.03, 0.1, ay) * (1.0 - blur);
+  float stalk = smoothstep(0.015 + soft, 0.0, ay) * step(-1.0, x) * step(x, -0.85);
+  vec3 col = mix(uBase, uTip, smoothstep(0.0, 1.0, s + (vnoise(vec2(x * 3.0, y * 3.0) + seed) - 0.5) * 0.6));
+  col *= shade * (0.92 + 0.08 * vnoise(vec2(x * 30.0, y * 30.0) + seed));
+  col = mix(col, uShaft, (rib * 0.6 + vein * 0.25) * body);
+  float a = max(body, stalk);
+  col = mix(col, uShaft * 0.8, stalk * (1.0 - body));
+  return vec4(col, a);
+}
+// A cherry petal: narrow at the base, broad and notched at the tip.
+vec4 petal(float x, float y, float blur, float seed, float shade) {
+  float s = clamp((x + 1.0) * 0.5, 0.0, 1.0);
+  float soft = 0.02 + blur * 0.3;
+  float w = 0.5 * pow(s, 0.55) * (1.0 - pow(s, 6.0) * 0.35);
+  float ay = abs(y);
+  float notch = smoothstep(0.9, 1.0, s) * smoothstep(0.08, 0.0, ay) * 0.22;
+  float body = smoothstep(w + soft, w - soft * 0.5, ay) * smoothstep(1.0 + soft, 0.96, s + notch) * step(0.0, s);
+  vec3 col = mix(uShaft, mix(uBase, uTip, smoothstep(0.2, 1.0, s)), smoothstep(0.0, 0.3, s));
+  // fine veins radiating from the base
+  float vein = 0.5 + 0.5 * sin(atan(y, s + 0.15) * 40.0 + seed);
+  col *= shade * (0.95 + 0.05 * vein);
+  return vec4(col, body);
+}
 // A contour feather, base (x = -1) to tip (x = 1): a bare quill, a rachis that
 // tapers to the tip, closed vanes of fine barbs angled toward the tip, a few
 // splits where barbs have parted, and loose down near the base.
 void main() {
   float x = vL.x, y = vL.y;
   float blur = vB.x;
+  if (uKind > 0.5) {
+    vec4 r = uKind < 1.5 ? leaf(x, y * 1.15, blur, vB.w, vB.z) : petal(x * 1.15, y * 0.62, blur, vB.w, vB.z);
+    r.a *= smoothstep(1.0, 0.85, max(abs(vQ.x), abs(vQ.y)));
+    fragColor = vec4(r.rgb, r.a * vC.y);
+    return;
+  }
   float seed = vB.w;
   float sgn = vC.x < 0.0 ? -1.0 : 1.0;
   float soft = 0.025 + blur * 0.35;
@@ -110,6 +152,8 @@ const palettes: Palette[] = [
   { id: 'dove', name: 'Dove', colors: ['#9fadbb', '#d9dcdc', '#f4f1ea', '#f7f5f0', '#9ea3ad', '#e9e5dc'] },
   { id: 'owl', name: 'Owl', colors: ['#e9dfcc', '#d4c1a1', '#fff4de', '#b9935f', '#5e4429', '#efe2c8'] },
   { id: 'heron', name: 'Heron', colors: ['#7f93a3', '#cfd5d5', '#eef0ec', '#d6dbe0', '#4c5664', '#eef0ef'] },
+  { id: 'autumn', name: 'Autumn', colors: ['#c9b49a', '#efe2cf', '#fff3df', '#c2552b', '#e6a33a', '#7a3a1c'] },
+  { id: 'sakura', name: 'Sakura', colors: ['#a9b8c9', '#e9e6ea', '#fff7f4', '#f4c4cf', '#fff0f2', '#d9819a'] },
   { id: 'ember', name: 'Ember', colors: ['#1b1418', '#4a2a22', '#e09a5c', '#c77a4a', '#f2c98f', '#f6e1c2'], dark: true },
 ];
 
@@ -201,7 +245,7 @@ class Feathers implements ArtworkInstance {
     this.pBg.use().f('uAspect', f.aspect).f('uTime', this.t).v3('uTop', c[0]).v3('uBottom', c[1]).v3('uGlow', c[2]);
     blit(gl, out);
     blendAlpha(gl);
-    this.p.use().f('uAspect', f.aspect).f('uSheen', this.sheen).v3('uBase', c[3]).v3('uTip', c[4]).v3('uShaft', c[5]);
+    this.p.use().f('uAspect', f.aspect).f('uSheen', this.sheen).f('uKind', Math.round(f.params.kind ?? 0)).v3('uBase', c[3]).v3('uTip', c[4]).v3('uShaft', c[5]);
     this.inst.draw(k);
     blendOff(gl);
   }
@@ -210,13 +254,14 @@ class Feathers implements ArtworkInstance {
 
 export const feathers: ArtworkDef = {
   id: 'feathers',
-  name: 'Feathers',
+  name: 'Drift',
   collection: 'Painterly',
-  blurb: 'Down and contour feathers in moving air. Beats lift them, loudness quickens their flutter.',
+  blurb: 'Feathers, leaves or petals in moving air. The music is the wind: beats are gusts, loudness quickens the flutter.',
   palettes,
   roles: ['Sky high', 'Sky low', 'Glow', 'Feather', 'Feather tip', 'Shaft'],
   tint: 4,
   controls: [
+    { id: 'kind', label: 'Kind', hint: 'Feathers, autumn leaves or cherry petals', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Feathers', 'Leaves', 'Petals'][Math.round(v)] ?? '' },
     { id: 'count', label: 'Count', hint: 'How many feathers are in the air', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'wind', label: 'Wind', hint: 'How hard the music blows', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'dof', label: 'Depth of field', hint: 'How soft near and far feathers are', min: 0, max: 1, step: 0.01, default: 0.5 },
