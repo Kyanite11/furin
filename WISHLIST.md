@@ -41,6 +41,9 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 
 ## Open problems in the current pieces
 
+- **Round 5:** Impression could still go further; Watercolor still wants the
+  painted-landscape rebuild; Drift is better but needs the user's verdict.
+
 - **Needs real-music checks:** the round-4 pieces were tuned on a synthetic
   funk loop and Bach. Check with real lo-fi, electronic, pop and rock.
 - **Watercolor:** still thin, even strokes with visible ridges between
@@ -89,6 +92,15 @@ with the spectrum in its folds, ferrofluid, a curl-noise particle field.
 
 **Done in round 4:** Tunnel, Aurora, Embers, Night Drive, Rain, Ridges,
 Scope; Drift with leaves and petals; Goldberg Variation 1 demo.
+
+**Done in round 5:** Strings, Orb, Cymatics, Contours, Mandala, Warp,
+Corona; Evolve mode; lo-fi demo (HoliznaCC0, CC0).
+
+**More ideas in Tunnel's spirit:** a nebula painted by fluid dye from each
+band; silk ribbons (the waveform as a flowing 3D ribbon); a 3D synthwave
+terrain flyover made of spectrum history; Lissajous gardens from stereo;
+lanterns rising on a river; a waterfall whose curtain is the spectrum;
+fireflies over grass.
 
 **Still open:** a waterfall; wind through grass; a ringed planet whose
 rings carry the spectrum; a nebula; more retro-future (desert at noon,

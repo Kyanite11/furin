@@ -1,5 +1,56 @@
 # Fūrin — Night log
 
+## Round 5 (2026-11-30): more pieces like Tunnel, fixes, Evolve
+
+Feedback on round 4: big progress. Tunnel is the benchmark ("the
+quintessential music visualizer"); Aurora and Rings loved; Night Drive,
+Ridges, Rain good but needing polish; Embers glitchy; Rings' transparency odd;
+Night Drive lamps blinking and too bright; Scope too busy; Harmonograph choppy
+and dull; Drift's shapes unconvincing; sliders hard to drag; a three-way choice
+shown as a slider. Wanted: many more pieces in Tunnel's spirit, much more line
+work, shapes and 3D, an auto-randomise mode, and a free lo-fi demo.
+
+**New pieces** (contact-sheet reviewed with Bach, the lo-fi demo and the
+synthetic funk loop):
+| Piece | Collection | What you see |
+|---|---|---|
+| Strings | Signal | Sixteen strings, bass at the bottom, treble at the top, each vibrating with its band; beats and bright hits pluck them. |
+| Orb | Signal | A turning 3D wireframe globe; each latitude ring is a band (bass south, treble north); beats climb pole to pole. |
+| Cymatics | Signal | Chladni figures in sand on a plate; pitch picks the figure, loudness makes grains dance, beats shake them loose. |
+| Contours | Signal | A topographic map; a chain of hills, bass left to treble right, rises band by band; beats ripple the land. |
+| Mandala | Cosmos | The spectrum as an eightfold rosette; the past sinks inward and turns (Tunnel's sibling). |
+| Warp | Cosmos | A starfield streaming at you; loudness is speed, beats surge; stars shine with their bands. |
+| Corona | Cosmos | A total eclipse; streamers reach as far as each band plays; beats throw prominences. |
+
+**Fixes and polish**
+- Sliders follow the pointer; slow drags no longer stick on step rounding.
+  Named options (Feathers / Leaves / Petals, Flower) are segmented choices.
+- Embers: a bed of coals glowing band by band replaces the stray red stroke;
+  spark brightness falls to zero with heat.
+- Rings: solid rings (music sets brightness, not opacity), a breathing camera,
+  two moons.
+- Night Drive: lamps fade in and out (no popping at the edge), much dimmer,
+  pools of light sized on the road (they had washed the whole road on pass).
+- Ridges: a low moon behind the range, brighter peaks, slow camera sway.
+- Rain: a far shore with treeline and moon, mirrored in the water; faint rain
+  in the air with loudness.
+- Aurora: pines on the near shore; an occasional shooting star.
+- Drift: cupped petals with light across them; leaves fold at the midrib.
+- Scope calmer; Watercolor broad by default (range 1–2.8, default 1.9);
+  Harmonograph retired.
+
+**Evolve** (Tune panel): "Evolve" lets each artwork control wander to new
+random values every 8–20 s while music plays (named options every 25–50 s);
+a toggle on each control holds it still; hand edits are respected for 20 s.
+"Cycle palettes" moves to the next palette every 30–60 s.
+
+**Demo music:** added *Autumn* by HoliznaCC0 (CC0 lo-fi beat, OpenGameArt
+"Chill Beats" collection). Auto-gain now warms up within ~4 s of a new source
+(the treble took ~10 s to appear before).
+
+**Performance** (GPU, finish included, RTX 4090 laptop): new pieces
+1.2–2.6 ms.
+
 ## Round 4 (2026-11-29): see the music
 
 Feedback: tested with lo-fi funk from YouTube (tab capture works). Only
