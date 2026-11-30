@@ -75,9 +75,12 @@ void main() {
   sky += st * 0.5 * smoothstep(hz + 0.05, 0.8, uv.y);
   vec3 c = sky + light * uExposure;
   // a dark ridge on the far shore, and its reflection
-  float ridge = hz + 0.035 + 0.05 * fbm(vec2(p.x * 1.4, 3.0), 4) * smoothstep(0.0, 0.6, abs(uv.x - 0.42) * 2.0);
   float yy = uv.y >= hz ? uv.y : hz + (hz - uv.y) * 1.15;
-  float land = smoothstep(ridge + 0.0015, ridge - 0.0015, yy);
+  float land = 0.0;
+  if (yy < hz + 0.1) {
+    float ridge = hz + 0.035 + 0.05 * fbm(vec2(p.x * 1.4, 3.0), 4) * smoothstep(0.0, 0.6, abs(uv.x - 0.42) * 2.0);
+    land = smoothstep(ridge + 0.0015, ridge - 0.0015, yy);
+  }
   c = mix(c, uLand, land * (uv.y >= hz ? 1.0 : 0.85));
   // highlights roll off softly
   c = c / (1.0 + max(c - 0.7, 0.0) * 0.9);

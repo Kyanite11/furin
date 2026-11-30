@@ -102,7 +102,7 @@ class Ridges extends FlowArt {
         const y = base + v * height * s * taper;
         pts.push(x, y, hw, fade);
         fill[o++] = x; fill[o++] = y;
-        fill[o++] = x; fill[o++] = -0.05;
+        fill[o++] = x; fill[o++] = base - 0.002;
       }
       // hide what's behind this ridge
       blendOffFill(gl);
