@@ -163,4 +163,5 @@ export const rings: ArtworkDef = {
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.22, lift: [0.003, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Rings(ctx),
+  variants: [{ name: 'Sandstone', palette: 'sand' }, { name: 'Ice giant', palette: 'ice', params: { orbit: 0.9 } }, { name: 'Edge-on', palette: 'mono', params: { orbit: 0, tilt: 0.05 } }, { name: 'From above', palette: 'rose', params: { orbit: 0.2, tilt: 1 } }],
 };

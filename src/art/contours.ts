@@ -106,4 +106,5 @@ export const contours: ArtworkDef = {
   finish: { grain: 0.04, bloom: 0.03, vignette: 0.2, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Contours(ctx),
+  variants: [{ name: 'Night survey', palette: 'night' }, { name: 'Field map', palette: 'paper', params: { density: 0.8 } }, { name: 'Ember', palette: 'ember', params: { density: 0.3 } }, { name: 'Mint', palette: 'mint' }],
 };

@@ -165,4 +165,5 @@ export const corona: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.12, vignette: 0.22, lift: [0.002, 0.002, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Corona(ctx),
+  variants: [{ name: 'Totality', palette: 'totality' }, { name: 'Gold', palette: 'gold', params: { size: 0.3, trail: 0.8 } }, { name: 'Ice', palette: 'ice', params: { size: 0.8 } }, { name: 'Rose', palette: 'rose', params: { trail: 0.2 } }],
 };

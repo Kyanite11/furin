@@ -97,4 +97,5 @@ export const mandala: ArtworkDef = {
   finish: { grain: 0.04, bloom: 0.1, vignette: 0.24, lift: [0.003, 0.002, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Mandala(ctx),
+  variants: [{ name: 'Lotus', palette: 'lotus' }, { name: 'Indigo', palette: 'indigo', params: { folds: 1, trail: 0.8 } }, { name: 'Saffron', palette: 'saffron', params: { folds: 0, size: 0.8 } }, { name: 'Jade', palette: 'jade', params: { folds: 0.75, trail: 0.3 } }],
 };

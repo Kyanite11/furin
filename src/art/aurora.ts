@@ -192,4 +192,5 @@ export const aurora: ArtworkDef = {
   finish: { grain: 0.05, bloom: 0.1, vignette: 0.2, lift: [0.002, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Aurora(ctx),
+  variants: [{ name: 'Boreal', palette: 'boreal' }, { name: 'Rose', palette: 'rose', params: { glow: 0.8 } }, { name: 'Ice', palette: 'ice', params: { glow: 0.3 } }, { name: 'Ember', palette: 'ember', params: { glow: 0.6 } }],
 };

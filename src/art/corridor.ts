@@ -81,4 +81,5 @@ export const corridor: ArtworkDef = {
   finish: { grain: 0.07, bloom: 0.04, vignette: 0.22, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Corridor(ctx),
+  variants: [{ name: 'Print', palette: 'print' }, { name: 'Bone', palette: 'bone', params: { speed: 0.3, trail: 0.8 } }, { name: 'Night', palette: 'night', params: { speed: 0.8 } }, { name: 'Jade', palette: 'jade' }],
 };

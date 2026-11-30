@@ -208,4 +208,5 @@ export const rain: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.08, vignette: 0.24, lift: [0.003, 0.004, 0.006], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Rain(ctx),
+  variants: [{ name: 'Moonlit', palette: 'moon' }, { name: 'Lanterns', palette: 'lantern', params: { drizzle: 0.8 } }, { name: 'Dawn', palette: 'dawn', params: { size: 0.8, calm: 0.9 } }, { name: 'Jade pool', palette: 'jade', params: { drizzle: 0.2, calm: 0.2 } }],
 };

@@ -189,4 +189,5 @@ export const ridges: ArtworkDef = {
   finish: { grain: 0.05, bloom: 0.06, vignette: 0.2, lift: [0.004, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Ridges(ctx),
+  variants: [{ name: 'Dusk', palette: 'dusk' }, { name: 'Night paper', palette: 'paper', params: { height: 0.9 } }, { name: 'Sea', palette: 'sea', params: { speed: 0.8, moon: 0 } }, { name: 'Ember', palette: 'ember', params: { speed: 0.2, height: 0.5 } }],
 };

@@ -125,4 +125,5 @@ export const lattice: ArtworkDef = {
   finish: { grain: 0.07, bloom: 0, vignette: 0.14, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Lattice(ctx),
+  variants: [{ name: 'Dusk', palette: 'dusk' }, { name: 'Deco', palette: 'deco' }, { name: 'Navy', palette: 'navy', params: { size: 0.8 } }, { name: 'Rose', palette: 'rose', params: { size: 0.3 } }],
 };

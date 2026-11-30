@@ -167,4 +167,5 @@ export const embers: ArtworkDef = {
   finish: { grain: 0.05, bloom: 0.12, vignette: 0.22, lift: [0.004, 0.002, 0.001], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Embers(ctx),
+  variants: [{ name: 'Fire', palette: 'fire' }, { name: 'Blue flame', palette: 'blue', params: { amount: 0.8, trail: 0.3 } }, { name: 'Gold leaf', palette: 'gold', params: { amount: 0.3, trail: 0.9 } }, { name: 'Sakura', palette: 'sakura', params: { amount: 0.6 } }],
 };

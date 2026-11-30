@@ -304,4 +304,5 @@ export const impression: ArtworkDef = {
   finish: { grain: 0.03, bloom: 0.04, vignette: 0.16, lift: [0.006, 0.006, 0.01], gain: [1, 0.99, 0.97], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Impression(ctx),
+  variants: [{ name: 'Giverny', palette: 'giverny' }, { name: 'Haystacks', palette: 'haystack', params: { stroke: 0.9, wander: 0.3 } }, { name: 'Thames fog', palette: 'thames', params: { stroke: 0.45, strokes: 0.6 } }, { name: 'Poplars', palette: 'poplars', params: { wander: 0.9 } }],
 };

@@ -102,4 +102,5 @@ export const scope: ArtworkDef = {
   finish: { grain: 0.04, bloom: 0.1, vignette: 0.2, lift: [0.004, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Scope(ctx),
+  variants: [{ name: 'Amber', palette: 'amber' }, { name: 'Phosphor', palette: 'phosphor', params: { trail: 0.7, weight: 0.3 } }, { name: 'Ice', palette: 'ice', params: { delay: 0.8, trail: 0.15 } }, { name: 'Rose', palette: 'rose', params: { weight: 0.9, delay: 0.1 } }],
 };

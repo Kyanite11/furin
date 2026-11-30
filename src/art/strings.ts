@@ -87,4 +87,5 @@ export const strings: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.09, vignette: 0.22, lift: [0.004, 0.003, 0.002], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Strings(ctx),
+  variants: [{ name: 'Brass', palette: 'brass' }, { name: 'Silver', palette: 'silver', params: { blur: 0.9 } }, { name: 'Koto', palette: 'koto', params: { blur: 0.2 } }, { name: 'Aqua', palette: 'aqua', params: { blur: 0.6 } }],
 };

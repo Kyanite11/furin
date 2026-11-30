@@ -123,4 +123,5 @@ export const binary: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.12, vignette: 0.24, lift: [0.002, 0.002, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Binary(ctx),
+  variants: [{ name: 'Twin suns', palette: 'twin' }, { name: 'Close pair', palette: 'rose', params: { orbit: 0.1, speed: 0.8 } }, { name: 'Wide orbit', palette: 'jade', params: { orbit: 1, speed: 0.3, trail: 0.8 } }, { name: 'Silver', palette: 'mono', params: { trail: 0.3 } }],
 };

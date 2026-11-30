@@ -219,4 +219,5 @@ export const horizon: ArtworkDef = {
   finish: { grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.012, 0.008, 0.014], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.9 },
   ambientFps: 30,
   create: (ctx) => new Horizon(ctx),
+  variants: [{ name: 'Faded print', palette: 'faded' }, { name: 'Desert noon', palette: 'desert', params: { clouds: 0.2, haze: 0.8 } }, { name: 'Teal hour', palette: 'teal', params: { grid: 0.9, clouds: 0.8 } }, { name: 'Mono', palette: 'mono', params: { sun: 0.9, clouds: 0 } }],
 };

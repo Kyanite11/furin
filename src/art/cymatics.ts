@@ -127,4 +127,5 @@ export const cymatics: ArtworkDef = {
   finish: { grain: 0.04, bloom: 0.04, vignette: 0.24, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Cymatics(ctx),
+  variants: [{ name: 'Iron', palette: 'iron' }, { name: 'Brass', palette: 'brass', params: { range: 0.9 } }, { name: 'Indigo', palette: 'indigo', params: { range: 0.3 } }, { name: 'Jade', palette: 'jade' }],
 };

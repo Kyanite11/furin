@@ -118,4 +118,5 @@ export const orb: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.1, vignette: 0.22, lift: [0.003, 0.003, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Orb(ctx),
+  variants: [{ name: 'Ember', palette: 'ember' }, { name: 'Glacier', palette: 'glacier', params: { size: 1.2, trail: 0.7 } }, { name: 'Orchid', palette: 'orchid', params: { size: 0.8, trail: 0.2 } }, { name: 'Gold', palette: 'gold', params: { trail: 0.9 } }],
 };

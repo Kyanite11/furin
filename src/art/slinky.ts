@@ -122,4 +122,5 @@ export const slinky: ArtworkDef = {
   finish: { grain: 0.07, bloom: 0, vignette: 0.14, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Slinky(ctx),
+  variants: [{ name: 'Poster', palette: 'poster' }, { name: 'Night', palette: 'night', params: { size: 0.7 } }, { name: 'Cream', palette: 'cream', params: { speed: 0.8 } }, { name: 'Mint', palette: 'mint', params: { size: 0.3 } }],
 };

@@ -240,4 +240,5 @@ export const nightdrive: ArtworkDef = {
   finish: { grain: 0.06, bloom: 0.08, vignette: 0.22, lift: [0.006, 0.004, 0.008], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.92 },
   ambientFps: 30,
   create: (ctx) => new NightDrive(ctx),
+  variants: [{ name: 'Dusk', palette: 'dusk' }, { name: 'Late', palette: 'neon', params: { traffic: 0.9, speed: 0.7 } }, { name: 'Teal', palette: 'teal', params: { bends: 1 } }, { name: 'Empty road', palette: 'mono', params: { traffic: 0, bends: 0.2 } }],
 };
