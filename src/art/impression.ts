@@ -12,6 +12,7 @@ import { env } from '../audio/features';
 const SCENE = `
 uniform vec3 uC0, uC1, uC2, uC3, uC4, uC5;
 uniform float uTime, uWarm, uAspect, uGlint, uSunX, uBright;
+uniform vec2 uWorld;   // where we are in the landscape: drifts, so the motif slowly changes
 uniform vec4 uRip[4];
 float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 float n2(vec2 p) {
@@ -26,17 +27,17 @@ float f3(vec2 p) { return n2(p) * 0.55 + n2(p * 2.1 + 3.1) * 0.3 + n2(p * 4.3 - 
 // pads: horizontally squashed blobs, smaller further away (higher up)
 float padField(vec2 p) {
   float persp = 1.0 + (1.0 - p.y) * 1.4;
-  vec2 q = vec2(p.x * 3.2 * persp, p.y * 13.0 * persp) + vec2(uTime * 0.01, 0.0);
+  vec2 q = vec2(p.x * 3.2 * persp, p.y * 13.0 * persp) + vec2(uTime * 0.01, 0.0) + uWorld * vec2(4.0, 9.0);
   return f3(q);
 }
 vec3 scene(vec2 p) {
   float t = uTime;
   // water: deep at the bottom, sky light skimming the far surface
   vec3 col = mix(uC0, mix(uC0, uC1, 0.5), smoothstep(0.0, 1.0, p.y));
-  float sky = f3(vec2(p.x * 1.6 + t * 0.012, p.y * 7.0));
+  float sky = f3(vec2(p.x * 1.6 + t * 0.012, p.y * 7.0) + uWorld * 1.7);
   col = mix(col, uC1, smoothstep(0.5, 0.78, sky) * (0.35 + 0.5 * p.y));
   // willow reflections: dark green curtains hanging from the top
-  float wil = f3(vec2(p.x * 4.0, p.y * 0.8 + t * 0.005));
+  float wil = f3(vec2(p.x * 4.0, p.y * 0.8 + t * 0.005) + uWorld * 2.3);
   col = mix(col, uC2, smoothstep(0.52, 0.72, wil) * smoothstep(0.15, 0.95, p.y) * 0.85);
   // ripples from the music
   for (int i = 0; i < 4; i++) {
@@ -60,7 +61,7 @@ vec3 scene(vec2 p) {
   // flowers: soft round blooms sitting on the bigger pads
   vec2 fg = vec2(p.x * 14.0, p.y * 38.0);
   vec2 fc = floor(fg), ff = fract(fg) - 0.5;
-  float has = step(0.86, h1(dot(fc, vec2(1.0, 57.0)))) * smoothstep(0.7, 0.73, padField((fc + 0.5) / vec2(14.0, 38.0)));
+  float has = step(0.86, h1(dot(fc + floor(uWorld * 9.0), vec2(1.0, 57.0)))) * smoothstep(0.7, 0.73, padField((fc + 0.5) / vec2(14.0, 38.0)));
   float fl = has * smoothstep(0.32, 0.18, length(ff * vec2(1.0, 0.75)));
   col = mix(col, mix(uC4, vec3(1.0), 0.25 * smoothstep(0.2, 0.0, length(ff - vec2(-0.05, 0.08)))), fl);
   // light: warm or cool with the music's brightness
@@ -69,7 +70,7 @@ vec3 scene(vec2 p) {
   return col;
 }
 float flowAngle(vec2 p) {
-  float wil = f3(vec2(p.x * 4.0, p.y * 0.8 + uTime * 0.005));
+  float wil = f3(vec2(p.x * 4.0, p.y * 0.8 + uTime * 0.005) + uWorld * 2.3);
   float pad = padField(p);
   float a = (n2(p * 3.0 + uTime * 0.02) - 0.5) * 0.7;          // water: near horizontal
   a = mix(a, 1.5708 + (n2(p * 9.0) - 0.5) * 0.4, smoothstep(0.55, 0.7, wil) * smoothstep(0.2, 0.9, p.y)); // willow: vertical
@@ -183,6 +184,8 @@ class Impression implements ArtworkInstance {
   private ripI = 0;
   private primed = 0;
   private time = Math.random() * 100;
+  private world = [Math.random() * 10, Math.random() * 10];
+  private wAng = Math.random() * 6.28;
   private glint = 0; private bright = 0; private sunX = 0.5;
   private fx = 0.5; private fy = 0.4; private fAng = 0;
   private kickPrev = 0;
@@ -214,7 +217,7 @@ class Impression implements ArtworkInstance {
     const c = this.pal.colors.map(lin);
     const p = this.pStroke.use();
     p.f('uSeed', this.rng.next() * 1000).f('uSize', size).f('uAlpha', alpha).f('uAspect', f.aspect)
-      .f('uTime', this.time).f('uWarm', this.warm)
+      .f('uTime', this.time).f('uWarm', this.warm).f('uWorld', this.world[0], this.world[1])
       .v3('uC0', c[0]).v3('uC1', c[1]).v3('uC2', c[2]).v3('uC3', c[3]).v3('uC4', c[4]).v3('uC5', c[5] ?? c[1])
       .v4('uRip', new Float32Array(this.rip))
       .f('uFocus', focus ? focus[0] : 0, focus ? focus[1] : 0, focus ? focus[2] : 0, focus ? 1 : 0)
@@ -228,6 +231,11 @@ class Impression implements ArtworkInstance {
     const a = f.audio;
     const lively = 0.4 + f.shared.lively * 1.2;
     this.time += f.dt * (0.4 + 1.2 * a.energySlow);
+    // wander through the landscape: the motif changes over minutes, quicker with energy
+    const wander = (f.params.wander ?? 0.5);
+    this.wAng += f.dt * 0.03 * (noise1(this.time * 0.02, 41) - 0.5);
+    const ws = f.dt * 0.006 * wander * (0.4 + 1.2 * a.energySlow);
+    this.world[0] += Math.cos(this.wAng) * ws; this.world[1] += Math.sin(this.wAng) * ws;
     this.warm = env(this.warm, a.centroid, f.realDt, 1.2, 2.5);
     this.glint = Math.max(this.glint * Math.exp(-f.realDt / 0.2), a.snap * lively);
     this.bright = env(this.bright, a.energyFast * lively, f.realDt, 0.1, 0.6);
@@ -289,8 +297,9 @@ export const impression: ArtworkDef = {
   roles: ['Deep water', 'Sky light', 'Willow', 'Lily pads', 'Flowers', 'Warm light'],
   tint: 4,
   controls: [
-    { id: 'stroke', label: 'Stroke size', hint: 'Size of the brush strokes', min: 0.5, max: 1.8, step: 0.01, default: 1 },
-    { id: 'strokes', label: 'Brush pace', hint: 'How busy the painter is', min: 0.3, max: 2, step: 0.01, default: 1 },
+    { id: 'stroke', label: 'Stroke size', hint: 'Size of the brush strokes', min: 0.3, max: 1.6, step: 0.01, default: 0.6 },
+    { id: 'strokes', label: 'Brush pace', hint: 'How busy the painter is', min: 0.3, max: 2, step: 0.01, default: 0.8 },
+    { id: 'wander', label: 'Wander', hint: 'How quickly the scene itself drifts and changes', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.03, bloom: 0.04, vignette: 0.16, lift: [0.006, 0.006, 0.01], gain: [1, 0.99, 0.97], gamma: 1, saturation: 0.95 },
   ambientFps: 30,

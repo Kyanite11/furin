@@ -5,6 +5,7 @@ import { AudioEngine, DEMO, DEMOS, type InputKind } from './audio/engine';
 import { Stage, type ArtSettings } from './core/stage';
 import { Settings, prefs } from './core/settings';
 import { ARTWORKS, COLLECTIONS, byId } from './art/registry';
+import { hex } from './art/types';
 import type { ArtworkDef, Frame, Palette } from './art/types';
 import { h, setOpen, svg, trapFocus, isTouch } from './ui/dom';
 import { icons, bellGlyph } from './ui/icons';
@@ -190,8 +191,9 @@ export class App {
 
   // ------------------------------------------------------------------ frame
   private tuneSliders: Record<string, { set: (v: number) => void }> = {};
-  private evo: { target: Record<string, number>; next: Record<string, number>; held: Record<string, number>; pal: number; saved: number; clock: number } =
-    { target: {}, next: {}, held: {}, pal: 0, saved: 0, clock: 0 };
+  private evo: { target: Record<string, number>; next: Record<string, number>; held: Record<string, number>; pal: number; saved: number; clock: number;
+    dCur?: number[][]; dTo?: number[][]; dNext: number; dT: number } =
+    { target: {}, next: {}, held: {}, pal: 0, saved: 0, clock: 0, dNext: 0, dT: 0 };
   /** The user just moved a control by hand: leave it where they put it for a while. */
   private evoHold(id: string) { this.evo.held[id] = this.evo.clock + 20; this.evo.target[id] = NaN; }
   /** Evolve: chosen controls drift toward new random values; palettes may cycle. */
@@ -201,7 +203,7 @@ export class App {
     const ev = st.evolve;
     const E = this.evo;
     E.clock += f.realDt;
-    if (!ev || (!ev.on && !ev.palettes)) return;
+    if (!ev || (!ev.on && !ev.palettes && !ev.drift)) return;
     // only while something is playing (or in Ambient)
     if (!this.stage.ambient && this.stage.conductor.playing < 0.5) return;
     const rnd = Math.random;
@@ -227,6 +229,18 @@ export class App {
         st.params[c.id] = v;
         this.tuneSliders[c.id]?.set(v);
       }
+    }
+    if (ev.drift) {
+      // drift: glide toward an invented scheme, then invent another
+      const base = this.currentPalette().colors;
+      if (!E.dCur || E.dCur.length !== base.length) { E.dCur = base.map(hex); E.dT = 0; }
+      if (!E.dTo || E.dTo.length !== base.length || E.clock > E.dNext) {
+        E.dTo = this.inventPalette(base).map(hex);
+        E.dNext = E.clock + 15 + 15 * Math.random();
+      }
+      const k = 1 - Math.exp(-f.realDt / 6);
+      for (let i = 0; i < base.length; i++) for (let j = 0; j < 3; j++) E.dCur[i][j] += (E.dTo[i][j] - E.dCur[i][j]) * k;
+      this.stage.previewPalette(E.dCur.map(toHexRgb));
     }
     if (ev.palettes && a.palettes.length > 1) {
       E.pal += f.realDt;
@@ -511,15 +525,7 @@ export class App {
 
     // artwork-specific controls
     body.append(h('div', { class: 'section-label' }, 'Artwork'));
-    // Evolve: chosen controls wander on their own while the music plays
     const ev = st.evolve ?? { on: false, off: [], palettes: false };
-    const evoBtn = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(ev.on), 'data-tip': 'Let the settings wander on their own while the music plays' });
-    evoBtn.append(svg(icons.shuffle), 'Evolve');
-    evoBtn.addEventListener('click', () => { st.evolve = { ...ev, on: !ev.on }; save(); this.renderTune(); });
-    const palBtn = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(ev.palettes), 'data-tip': 'Move to the next palette every so often' });
-    palBtn.append(svg(icons.gallery), 'Cycle palettes');
-    palBtn.addEventListener('click', () => { st.evolve = { ...ev, palettes: !ev.palettes }; save(); this.renderTune(); });
-    body.append(h('div', { class: 'evo' }, evoBtn, palBtn));
     this.tuneSliders = {};
     for (const c of a.controls) {
       const val = st.params[c.id] ?? c.default;
@@ -564,15 +570,37 @@ export class App {
     const pct = (v: number) => `${Math.round(v * 100)}`;
     const sh = st.shared;
     body.append(
-      slider({ label: 'Sensitivity', hint: 'How much sound it takes to react', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
-      slider({ label: 'Calm ↔ Lively', hint: 'How strongly it moves with the music', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
-      slider({ label: 'Speed', hint: 'How fast everything drifts', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
-      slider({ label: 'Detail', hint: 'More detail needs a faster graphics chip', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => {
+      slider({ label: 'Sensitivity', hint: 'Quiet music: raise it. Loud music that overwhelms the picture: lower it', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
+      slider({ label: 'Calm ↔ Lively', hint: 'How strongly the picture answers the music: low is gentle, high is dramatic', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
+      slider({ label: 'Speed', hint: 'How fast the picture moves on its own, music or not', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
+      slider({ label: 'Detail', hint: 'Finer simulation and more particles. Lower it if the picture stutters', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => {
         sh.detail = v; save();
         clearTimeout(this.detailTimer);
         this.detailTimer = window.setTimeout(() => this.stage.reloadIfTierChanged(), 500);
       } }).el,
     );
+
+    // randomize: a shuffle now, and things that keep changing on their own
+    {
+      const lock = ev.lock ?? {};
+      const tog = (label: string, tip: string, on: boolean, flip: () => void) => {
+        const b = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
+        b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
+        return b;
+      };
+      const shuffle = h('button', { class: 'tb primary', type: 'button', 'data-tip': 'Randomise everything that is switched on below' });
+      shuffle.append(svg(icons.shuffle), 'Shuffle');
+      shuffle.addEventListener('click', () => this.shuffle());
+      body.append(h('div', { class: 'section-label' }, 'Randomize'),
+        h('div', { class: 'evo' }, shuffle,
+          tog('Colours', 'Shuffle invents new colours', !lock.colours, () => { st.evolve = { ...ev, lock: { ...lock, colours: !lock.colours } }; }),
+          tog('Artwork', 'Shuffle changes the artwork settings', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
+          tog('Motion', 'Shuffle changes Calm ↔ Lively and Speed', !lock.motion, () => { st.evolve = { ...ev, lock: { ...lock, motion: !lock.motion } }; })),
+        h('div', { class: 'evo' },
+          tog('Evolve settings', 'Artwork settings wander on their own while music plays (choose which with the small toggles)', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
+          tog('Drift colours', 'Colours slowly drift to new, invented schemes while music plays', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
+          tog('Cycle palettes', 'Move to the next built-in palette every so often', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; })));
+    }
 
     // presets
     const list = this.presets[a.id] ?? [];
@@ -606,6 +634,38 @@ export class App {
     reset.append(svg(icons.reset), 'Reset');
     reset.addEventListener('click', () => { this.settings.set(a.id, this.settings.defaults(a.id)); this.applyTheme(); this.renderTune(); });
     body.append(h('div', { class: 'panel-foot' }, surprise, reset));
+  }
+
+  /** Invent a colour scheme from a base one: any hue, the same light and dark structure. */
+  inventPalette(base: string[]): string[] {
+    const rot = Math.random() * 360;
+    const satK = 0.75 + Math.random() * 0.55;
+    return base.map((c) => {
+      const [hh, s, l] = rgbToHsl(c);
+      return hslToHex((hh + rot + (Math.random() - 0.5) * 30 + 360) % 360, Math.min(1, s * satK + (s < 0.08 ? Math.random() * 0.15 : 0)), l);
+    });
+  }
+  /** Shuffle: randomise every unlocked group, truly random rather than near the defaults. */
+  shuffle() {
+    const a = this.art;
+    const st = this.settings.get(a.id);
+    const lock = st.evolve?.lock ?? {};
+    if (!lock.colours) {
+      st.custom = this.inventPalette(this.currentPalette().colors);
+      st.palette = 'custom';
+    }
+    if (!lock.artwork) for (const c of a.controls) {
+      const span = c.max - c.min;
+      const discrete = c.step === 1 && !!c.format && span <= 4;
+      st.params[c.id] = discrete ? c.min + Math.floor(Math.random() * (span + 1)) : c.min + span * (0.05 + 0.9 * Math.random());
+    }
+    if (!lock.motion) {
+      st.shared.lively = 0.2 + 0.7 * Math.random();
+      st.shared.speed = 0.6 + 0.9 * Math.random();
+    }
+    this.settings.set(a.id, st);
+    this.applyTheme();
+    this.renderTune();
   }
 
   /** Random but tasteful: curated palette, values near the defaults. */
@@ -862,3 +922,17 @@ export class App {
   }
 }
 
+function toHexRgb(c: number[]) { return '#' + c.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, '0')).join(''); }
+function rgbToHsl(c: string): [number, number, number] {
+  const [r, g, b] = hex(c);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hslToHex(h: number, s: number, l: number) {
+  const k = (n: number) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return toHexRgb([f(0), f(8), f(4)]);
+}
