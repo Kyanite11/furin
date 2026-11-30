@@ -13,6 +13,11 @@ const FRAG = PRELUDE + `
 uniform float uAspect, uTime, uScroll;
 uniform float uSpec[${SPEC_N}];
 uniform float uLamp[${MAXL}];   // lamp distances (0 = none)
+uniform vec4 uCar[8];          // lane X, distance z, kind (0 tail lights, 1 headlights), alpha
+uniform float uCurve;          // how the road bends toward the horizon
+uniform vec2 uPlane;           // an aircraft crossing the sky (x, blink)
+// the road bends: a ground point (X, z) appears at x = cx + X / z + bend(z)
+float bend(float z) { return uCurve * 0.018 * z; }
 uniform vec3 uSkyHi, uSkyLo, uMoon, uCity, uLight, uRoad;
 float spec(float x) {
   float fx = clamp(x, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)} - 0.001;
@@ -32,23 +37,33 @@ void main() {
     float md = length(p - mc);
     col = mix(col, uMoon, smoothstep(0.072, 0.069, md));
     col += uMoon * exp(-max(md - 0.07, 0.0) * 14.0) * 0.12;
+    // thin clouds drifting across, lit from behind by the moon
+    float cl = smoothstep(0.5, 0.78, fbm(vec2(p.x * 2.2 - uTime * 0.015, p.y * 9.0), 4)) * smoothstep(hz + 0.08, hz + 0.3, p.y);
+    col = mix(col, mix(uSkyLo, uMoon, 0.25 + 0.5 * exp(-md * 8.0)), cl * 0.45);
+    // an aircraft crossing high up: a steady white light and a slow red blink
+    vec2 ap = vec2(uPlane.x, hz + 0.47);
+    col += vec3(1.0) * exp(-length(p - ap) * 900.0) * 0.8 + vec3(1.0, 0.2, 0.15) * exp(-length(p - ap - vec2(0.006, 0.0)) * 700.0) * uPlane.y;
     vec2 sp = p * 220.0;
     col += step(0.998, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.4, length(fract(sp) - 0.5))) * 0.4 * smoothstep(0.3, 0.9, t);
     // the skyline: one building per band, mirrored about the road
     float bw = uAspect / 56.0;
-    float ci = floor((p.x - cx) / bw + 0.5);
+    float sx0 = cx + bend(12.0);
+    float ci = floor((p.x - sx0) / bw + 0.5);
     float bx = ci * bw;
     float m = clamp(abs(bx) / (uAspect * 0.5), 0.0, 1.0);
     float v = spec(pow(m, 1.15));
     float seed = hash12(vec2(ci, 7.0));
     float hgt = (0.02 + 0.03 * seed) + v * (0.26 - 0.1 * m) * (0.75 + 0.5 * seed);
     float top = hz + hgt;
-    float inX = smoothstep(0.0, 0.0012, bw * 0.5 - abs(p.x - cx - bx) - bw * 0.06);
+    float inX = smoothstep(0.0, 0.0012, bw * 0.5 - abs(p.x - sx0 - bx) - bw * 0.06);
+    // a red warning light blinking on the tallest towers
+    float tall = step(0.18, hgt);
+    col += vec3(1.0, 0.18, 0.12) * tall * exp(-length(p - vec2(sx0 + bx, top + 0.004)) * 900.0) * step(0.5, fract(uTime * 0.45 + seed));
     if (p.y < top && inX > 0.0) {
       // haze makes the far city lighter at its foot
       vec3 b = mix(uCity, uSkyLo, 0.25 * (1.0 - (p.y - hz) / 0.3));
       // windows: a grid; more come on the louder the band plays
-      vec2 wg = vec2((p.x - cx - bx) / bw * 5.0, (p.y - hz) * 240.0);
+      vec2 wg = vec2((p.x - sx0 - bx) / bw * 5.0, (p.y - hz) * 240.0);
       vec2 wc = floor(wg), wf = fract(wg);
       float win = step(0.25, wf.x) * step(wf.x, 0.75) * step(0.3, wf.y) * step(wf.y, 0.75) * step(abs(wc.x), 1.6);
       float lit = step(hash12(wc + vec2(ci * 13.1, seed * 91.0)), 0.04 + 0.9 * v * v);
@@ -61,7 +76,7 @@ void main() {
     // ground: a road running to the horizon
     float d = hz - p.y;
     float z = 0.09 / d;
-    float wx = (p.x - cx) * z;
+    float wx = (p.x - cx - bend(z)) * z;
     vec3 g = mix(uRoad * 0.6, uSkyLo * 0.35, exp(-d * 18.0));
     float road = step(abs(wx), 0.55);
     vec3 asphalt = uRoad * (0.9 + 0.1 * hash12(floor(vec2(wx * 300.0, z * 80.0))));
@@ -84,6 +99,22 @@ void main() {
         col += uLight * 0.14 * fa * exp(-dot(dd, dd)) * exp(-lz * 0.06);
       }
     }
+    // traffic: tail lights ahead in our lane, headlights coming the other way
+    for (int i = 0; i < 8 + uZero_; i++) {
+      vec4 C = uCar[i];
+      if (C.w <= 0.0) continue;
+      vec3 lc = C.z < 0.5 ? vec3(1.0, 0.16, 0.12) : vec3(1.0, 0.95, 0.85);
+      for (int s = 0; s < 2; s++) {
+        float X = C.x + (s == 0 ? -0.09 : 0.09);
+        vec2 lp = vec2(cx + X / C.y + bend(C.y), hz - 0.05 / C.y);
+        float r = length(p - lp);
+        float sz = 0.002 + 0.011 / C.y;
+        col += lc * C.w * (smoothstep(sz, 0.0, r) * 1.6 + exp(-r / (sz * 5.0)) * 0.3);
+        // and their reflection streaking down the wet road
+        float ry = lp.y - p.y;
+        col += lc * C.w * 0.12 * exp(-abs(p.x - lp.x) / (sz * 1.5)) * step(0.0, ry) * exp(-ry * (12.0 + 30.0 / C.y)) * road;
+      }
+    }
     // the city's glow reflected on the wet road
     float refl = spec(abs(p.x - cx) / (uAspect * 0.5));
     col += uLight * 0.06 * refl * exp(-d * 10.0) * road;
@@ -93,17 +124,17 @@ void main() {
   for (int i = 0; i < ${MAXL} + uZero_; i++) {
     float lz = uLamp[i];
     if (lz <= 0.0) continue;
-    float fa = smoothstep(12.0, 8.5, lz);
+    float fa = smoothstep(12.0, 8.5, lz) * smoothstep(0.35, 0.9, lz);
     for (int s = 0; s < 2; s++) {
       float sx = s == 0 ? -0.85 : 0.85;
       // a ground point (X, z) projects to (cx + X / z, hz - 0.09 / z)
-      float px = cx + sx / lz;
+      float px = cx + sx / lz + bend(lz);
       float baseY = hz - 0.09 / lz;
       float topY = baseY + 0.36 / lz;
       float w = 0.006 / lz + 0.0006;
       float pole = step(abs(p.x - px), w) * step(baseY, p.y) * step(p.y, topY);
       col = mix(col, uCity * 0.6, pole * 0.9 * fa);
-      vec2 lp = vec2(cx + sx * 0.66 / lz, topY);
+      vec2 lp = vec2(cx + sx * 0.66 / lz + bend(lz), topY);
       // the arm reaching over the road
       float arm = step(min(px, lp.x), p.x) * step(p.x, max(px, lp.x)) * step(abs(p.y - topY), w * 0.7);
       col = mix(col, uCity * 0.6, arm * 0.9 * fa);
@@ -126,6 +157,10 @@ class NightDrive implements ArtworkInstance {
   private p: Program;
   private sm = new Float32Array(SPEC_N);
   private lamps = new Float32Array(MAXL);
+  private cars = new Float32Array(32);
+  private curve = 0; private curveT = 0; private curveNext = 8;
+  private plane = -1; private planeNext = 20;
+  private carT = 0;
   private scroll = 0;
   private kickPrev = 0;
   private pal = palettes[0];
@@ -151,8 +186,37 @@ class NightDrive implements ArtworkInstance {
       this.lamps[i] -= f.dt * speed * 0.6;
       if (this.lamps[i] < 0.08) this.lamps[i] = 0;  // gone past the camera, well off screen
     }
+    // the road bends gently one way, then the other
+    this.curveNext -= f.dt;
+    if (this.curveNext <= 0) { this.curveT = (Math.random() * 2 - 1) * (f.params.bends ?? 0.6); this.curveNext = 10 + Math.random() * 14; }
+    this.curve += (this.curveT - this.curve) * (1 - Math.exp(-f.dt / 4));
+    // traffic: more of it when the music is busier
+    this.carT -= f.dt * (0.15 + 0.9 * a.energySlow) * (f.params.traffic ?? 0.5) * 2;
+    if (this.carT <= 0) {
+      this.carT = 1 + Math.random() * 1.5;
+      const oncoming = Math.random() < 0.6;
+      for (let i = 0; i < 8; i++) if (this.cars[i * 4 + 3] <= 0) {
+        this.cars.set(oncoming ? [-0.3, 13, 1, 0.01] : [0.28, 1.4, 0, 0.01], i * 4);
+        break;
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const o = i * 4;
+      if (this.cars[o + 3] <= 0) continue;
+      const oncoming = this.cars[o + 2] > 0.5;
+      // oncoming cars rush toward you; cars ahead pull slowly away
+      this.cars[o + 1] += f.dt * (oncoming ? -(speed * 0.6 + 2.2) : 0.9 + 0.4 * Math.sin(i));
+      const z = this.cars[o + 1];
+      this.cars[o + 3] = Math.min(1, this.cars[o + 3] + f.dt * 0.8) * (oncoming ? Math.min(1, (z - 0.2) * 2) : Math.min(1, (16 - z) / 4));
+      if (z < 0.25 || z > 16) this.cars[o + 3] = 0;
+    }
+    // now and then an aircraft crosses the sky
+    this.planeNext -= f.dt;
+    if (this.planeNext <= 0 && this.plane < 0) { this.plane = 0; this.planeNext = 40 + Math.random() * 40; }
+    if (this.plane >= 0) { this.plane += f.dt * 0.025; if (this.plane > 1.1) this.plane = -1; }
     const c = this.pal.colors.map(lin);
-    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uScroll', this.scroll / 0.09 * 0.6)
+    this.p.use().v4('uCar', this.cars).f('uCurve', this.curve)
+      .f('uPlane', this.plane < 0 ? -10 : this.plane * f.aspect * 1.2 - 0.1, this.plane >= 0 && (f.time % 1.4) < 0.15 ? 1 : 0).f('uAspect', f.aspect).f('uTime', f.time).f('uScroll', this.scroll / 0.09 * 0.6)
       .fv('uSpec', this.sm).fv('uLamp', this.lamps)
       .v3('uSkyHi', c[0]).v3('uSkyLo', c[1]).v3('uMoon', c[2]).v3('uCity', c[3]).v3('uLight', c[4]).v3('uRoad', c[5]);
     blit(this.ctx.gl, out);
@@ -170,6 +234,8 @@ export const nightdrive: ArtworkDef = {
   tint: 4,
   controls: [
     { id: 'speed', label: 'Speed', hint: 'How fast you drive', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'traffic', label: 'Traffic', hint: 'How many other cars are on the road', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'bends', label: 'Bends', hint: 'How much the road curves', min: 0, max: 1, step: 0.01, default: 0.6, group: 'camera' },
   ],
   finish: { grain: 0.06, bloom: 0.08, vignette: 0.22, lift: [0.006, 0.004, 0.008], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.92 },
   ambientFps: 30,
