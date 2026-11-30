@@ -35,21 +35,57 @@ void main() {
 const SHOW = PRELUDE + `
 uniform sampler2D uH;
 uniform vec2 uTexel;
-uniform float uAspect, uTime, uMoonX;
+uniform float uAspect, uTime, uMoonX, uRain;
 uniform vec3 uDeep, uSky, uMoon, uMist;
+const float HZ = 0.84;
+float trees(float x) {
+  // a far treeline: a soft ridge with the points of pines
+  float h = 0.018 + 0.02 * fbm(vec2(x * 3.0, 1.3), 3);
+  float pines = pow(vnoise(vec2(x * 55.0, 2.0)), 3.0) * 0.035 + pow(vnoise(vec2(x * 23.0, 5.0)), 4.0) * 0.03;
+  return h + pines;
+}
 // screen → water plane: we look across the pond, so far water (top) is compressed
 vec2 plane(vec2 uv) {
   float z = 1.0 / (1.0 - 0.8 * uv.y);           // 1 at the bottom .. 5 at the top
   return vec2(0.5 + (uv.x - 0.5) * z * 0.42, (z - 1.0) / 4.0);
 }
+vec3 rainStreaks(vec2 uv) {
+  // faint falling rain in the air, slanted a little; more of it when it's loud
+  vec2 p = vec2(uv.x * uAspect + uv.y * 0.12, uv.y);
+  vec2 g = vec2(p.x * 90.0, p.y * 6.0 + uTime * 9.0);
+  vec2 c = floor(g);
+  float h = hash12(c);
+  float on = step(1.0 - uRain * 0.35, h);
+  float x = abs(fract(g.x) - (0.2 + 0.6 * hash12(c + 7.0)));
+  float y = fract(g.y + h * 3.0);
+  float streak = smoothstep(0.06, 0.0, x) * smoothstep(0.0, 0.3, y) * smoothstep(0.75, 0.35, y);
+  return uMist * streak * on * 0.18;
+}
 void main() {
-  vec2 pu = plane(vUv);
-  float z = 1.0 / (1.0 - 0.8 * vUv.y);
+  if (vUv.y >= HZ) {
+    // the sky above the far shore: the moon, a few stars, the treeline
+    vec2 p = vec2(vUv.x * uAspect, vUv.y);
+    vec3 col = mix(uMist * 0.9, uSky, smoothstep(HZ, 1.0, vUv.y));
+    vec2 mc = vec2(uMoonX * uAspect, 0.935);
+    float md = length(p - mc);
+    col = mix(col, uMoon, smoothstep(0.024, 0.021, md));
+    col += uMoon * exp(-max(md - 0.022, 0.0) * 30.0) * 0.18;
+    vec2 sp = p * 260.0;
+    col += step(0.998, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp) - 0.5))) * 0.35;
+    float t = trees(vUv.x);
+    col = mix(col, uDeep * 0.7, smoothstep(HZ + t + 0.0015, HZ + t - 0.0015, vUv.y));
+    col += rainStreaks(vUv);
+    fragColor = vec4(col, 1.0);
+    return;
+  }
+  vec2 wuv = vec2(vUv.x, vUv.y / HZ);
+  vec2 pu = plane(wuv);
+  float z = 1.0 / (1.0 - 0.8 * wuv.y);
   float hl = texture(uH, pu - vec2(uTexel.x, 0.0)).r, hr = texture(uH, pu + vec2(uTexel.x, 0.0)).r;
   float hd = texture(uH, pu - vec2(0.0, uTexel.y)).r, hu = texture(uH, pu + vec2(0.0, uTexel.y)).r;
   vec3 n = normalize(vec3((hl - hr) * 3.0, (hd - hu) * 3.0, 1.0));
   // camera low over the water looking toward the far shore
-  vec3 v = normalize(vec3((vUv.x - 0.5) * uAspect * 0.6, 1.0, -mix(0.9, 0.12, vUv.y)));
+  vec3 v = normalize(vec3((vUv.x - 0.5) * uAspect * 0.6, 1.0, -mix(0.9, 0.12, wuv.y)));
   vec3 rd = reflect(v, n);
   vec3 md = normalize(vec3((uMoonX - 0.5) * 0.8, 1.0, 0.16));
   float mdot = max(dot(rd, md), 0.0);
@@ -60,9 +96,14 @@ void main() {
   vec3 col = mix(uDeep, sky, fres) + uMoon * moon * fres;
   // near ripples catch a soft light from behind the viewer, so low hits read too
   float slope = 1.0 - n.z;
-  col += mix(uMist, uMoon, 0.35) * smoothstep(0.0015, 0.03, slope) * (1.0 - vUv.y) * 0.22;
+  col += mix(uMist, uMoon, 0.35) * smoothstep(0.0015, 0.03, slope) * (1.0 - wuv.y) * 0.34;
+  // the treeline mirrored in the water, broken by the ripples
+  float below = HZ - vUv.y;
+  float tr = trees(vUv.x + n.x * 0.05);
+  col = mix(col, uDeep * 0.55, smoothstep(tr * 1.1 + 0.002, tr * 1.1 - 0.002, below + n.y * 0.01) * 0.8);
   // mist sits on the far water
-  col = mix(col, uMist * 0.8, smoothstep(0.7, 1.0, vUv.y) * 0.5);
+  col = mix(col, uMist * 0.8, smoothstep(0.75, 1.0, wuv.y) * 0.45);
+  col += rainStreaks(vUv);
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -144,7 +185,7 @@ class Rain implements ArtworkInstance {
     }
     const c = this.pal.colors.map(lin);
     this.pShow.use().tex('uH', this.a.tex).f('uTexel', 1 / this.a.w, 1 / this.a.h).f('uAspect', this.aspect)
-      .f('uTime', this.t).f('uMoonX', 0.62)
+      .f('uTime', this.t).f('uMoonX', 0.62).f('uRain', Math.min(1, f.audio.energyFast * (0.3 + (f.params.drizzle ?? 0.5))))
       .v3('uDeep', c[0]).v3('uSky', c[1]).v3('uMoon', c[2]).v3('uMist', c[3]);
     blit(gl, out);
   }
