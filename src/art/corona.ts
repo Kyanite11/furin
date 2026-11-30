@@ -51,14 +51,39 @@ void main() {
 const SHOW = PRELUDE + `
 uniform sampler2D uSrc;
 uniform vec3 uBg, uSky;
-uniform float uAspect, uR, uExposure;
+uniform float uAspect, uR, uExposure, uTime;
+uniform vec3 uRoseC;
+vec3 starLayer(vec2 q, float scale, float thr, float size, float seed) {
+  vec2 sp = q * scale;
+  vec2 cell = floor(sp);
+  float h = hash12(cell + seed);
+  if (h < thr) return vec3(0.0);
+  vec2 o = vec2(hash12(cell + seed + 7.0), hash12(cell + seed + 13.0)) - 0.5;
+  float d = length(fract(sp) - 0.5 - o * 0.6);
+  float tw = 0.65 + 0.35 * sin(uTime * (0.5 + h * 1.5) + h * 60.0);
+  // a little colour: warm and cool stars
+  vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(0.75, 0.85, 1.0), hash12(cell + seed + 3.0));
+  return tint * (1.0 - smoothstep(0.0, size, d)) * tw;
+}
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y) - vec2(uAspect * 0.5, 0.5);
   float r = length(p);
   // a deep twilight sky, brighter low on the horizon as during totality
   vec3 sky = mix(uSky, uBg, smoothstep(-0.5, 0.5, p.y));
-  vec2 sp = vec2(vUv.x * uAspect, vUv.y) * 240.0;
-  sky += step(0.9988, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp) - 0.5))) * 0.45;
+  // the sky turns very slowly
+  float rot = uTime * 0.004;
+  vec2 q = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * p;
+  // a faint Milky Way: a diagonal band of mottled light and dust
+  float band = exp(-pow(dot(q, normalize(vec2(0.45, 1.0))) / 0.16, 2.0));
+  float dust = fbm(q * 5.0 + 3.0, 5);
+  sky += mix(uSky, vec3(0.75, 0.72, 0.85), 0.5) * band * smoothstep(0.35, 0.75, dust) * 0.09;
+  sky += starLayer(q, 380.0, 0.9975, 0.12, 0.0) * 0.35 * (1.0 + band * 2.0);
+  sky += starLayer(q, 160.0, 0.996, 0.16, 50.0) * 0.5;
+  sky += starLayer(q, 60.0, 0.993, 0.11, 90.0) * 0.8;
+  // two bright planets near the sun, as during a real totality
+  vec2 v1 = vec2(-0.42, 0.21), v2 = vec2(0.37, -0.16);
+  sky += vec3(1.0, 0.95, 0.85) * exp(-length(p - v1) * 260.0) * 1.6 + vec3(1.0, 0.95, 0.85) * exp(-length(p - v1) * 30.0) * 0.04;
+  sky += uRoseC * exp(-length(p - v2) * 300.0) * 1.1;
   vec3 c = sky + texture(uSrc, vUv).rgb * uExposure;
   // the moon: perfectly black, with the faintest earthshine
   float disc = smoothstep(uR + 0.0015, uR - 0.0015, r);
@@ -116,7 +141,7 @@ class Corona extends FlowArt {
   }
   protected showExtra() {
     const sky = this.col(3);
-    this.pShow.f('uSky', sky[0], sky[1], sky[2]).f('uAspect', this.aspect).f('uR', this.lastR);
+    this.pShow.f('uSky', sky[0], sky[1], sky[2]).f('uAspect', this.aspect).f('uR', this.lastR).f('uTime', this.t).f('uRoseC', 1, 0.75, 0.6);
   }
   render(f: Frame, out: import('../gl/core').Target) {
     this.lastR = this.R(f);
