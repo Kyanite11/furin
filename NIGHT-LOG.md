@@ -1,5 +1,57 @@
 # Fūrin — Night log
 
+## Round 7 (2026-11-30): breadth (VIZZ study), variants, camera, the brief's fixes
+
+The user's brief (notes plus voice memo, full list in WISHLIST.md "Round 7
+brief") asked for fixes to Ridges, Rings, Corona, Aurora, Cymatics, Wave,
+Warp, Night Drive, Horizon, Orbits and Watercolor; prominent Live options and
+camera controls; numbered variants; fluid, binary-star, bouncing-ball, wisp
+and kaleidoscope pieces; much more line art; and the breadth of VIZZ.fm.
+
+**Interface**
+- Tune now opens with **Variants** (numbered presets that look genuinely
+  different, on almost every piece) and a highlighted **Live** card: Evolve
+  settings, Drift colours, Cycle palettes, **Tour** (moves to another artwork
+  with a random variant every 2-4 min, on a big moment), plus Shuffle with
+  Colours / Artwork / Motion toggles.
+- A **Camera** section collects camera controls (Rings orbit and tilt, Wave
+  perspective, Wisp follow, Night Drive bends, Horizon sunset, Terrain height
+  and sway, Mesh orbit and angle, Hallway sway).
+
+**New pieces (14)**
+| Piece | Collection | What you see |
+|---|---|---|
+| Spectrum | Signal | Classic analyser with falling peak caps: LED, bars, mirrored hall, circle. |
+| Studio | Signal | Analyser with peak hold, spectrogram, waveform, vectorscope, loudness. |
+| Hallway | Signal | Walls of spectrum tiles, time flowing away down the hall, glossy floor. |
+| Wisp | Signal | Lines of light flying through space, a camera following behind. |
+| Mesh | Signal | A floating wireframe sheet raised by the spectrum; beats race across. |
+| Bounce | Signal | Spheres of horizontal slices bouncing off the edges, each slice a band. |
+| Fluid | Signal | A real fluid simulation; band emitters around a ring pour dye. |
+| Kaleidoscope | Cosmos | Mirrored wedges; spectrum curve, peak beads and wave thread flow out. |
+| Light Fall | Cosmos | A waterfall of light threads; hits send pulses down them. |
+| Binary | Cosmos | Two orbiting stars sending rings of bass and treble that spiral away. |
+| Slinky | Poster | A tube of circles over flat fields; size = loudness, offset = melody. |
+| Lattice | Poster | A woven shell of circles above a disc; each circle a band. |
+| Terrain | Landscape | A wireframe flyover whose hills are the spectrum's last seconds. |
+| Wash | Painterly | A watercolour landscape painted in Hobbs-style glazes by the music. |
+
+**Fixed and enriched:** Ridges (moon arcs across the sky, twinkling stars,
+thin cloud, far ridges fade out), Rings (orbiting camera through the ring
+plane, parallax), Corona (three twinkling star layers, Milky Way, planets),
+Aurora (real spruce silhouettes), Cymatics (crisp even lines, no pulsing,
+metal rim), Wave (Glow, Trails, Perspective, five variants), Warp (galaxy and
+ship events), Night Drive (bending road, traffic, clouds, tower lights,
+aircraft), Horizon (cloud bands, slow sunset, shooting stars), Orbits (disc
+breathes with the bass, orbits thicken by band, stitches reach by band, beat
+rings), Tunnel (shapes: circle, polygon, web, dots; twist; eight variants).
+
+**Performance** (GPU incl. finish, RTX 4090 laptop): new pieces 0.3-4.7 ms
+(Studio 4.7, Fluid 4.1, Light Fall 3.2, Terrain 3.1; most 1-2 ms).
+
+**Note:** the user was using the browser pane during part of this round, so a
+few checks were repeated; Wash was reviewed after ~30 s of Bach.
+
 ## Round 6 (2026-11-30): poster pieces, Impression as the flagship, Randomize
 
 Feedback on round 5: more progress. Orb is "the perfect balance" (motion and
