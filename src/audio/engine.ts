@@ -26,6 +26,13 @@ export const DEMOS: DemoTrack[] = [
     source: 'The Open Goldberg Variations. Released into the public domain (CC0).',
   },
   {
+    url: 'audio/holizna-autumn.mp3',
+    title: 'Autumn',
+    composer: 'HoliznaCC0',
+    performer: 'HoliznaCC0',
+    source: 'Lo-fi beat from the Chill Beats collection on OpenGameArt. Released into the public domain (CC0).',
+  },
+  {
     url: 'audio/gymnopedie-1.mp3',
     title: 'Gymnopédie No. 1',
     composer: 'Erik Satie',

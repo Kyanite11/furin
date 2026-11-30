@@ -137,6 +137,9 @@ export class FeatureExtractor {
     const minRange = (mic ? 30 : 22) - (sens - 0.5) * 16;
     const floorDb = (mic ? -58 : -80) + (0.5 - sens) * 12;
 
+    // the first seconds of a new source: let every range tracker find its level fast
+    const warm = this.time < 4 ? 0.08 + 0.23 * this.time : 1;
+
     // --- bands (power → dB) ---
     let totalPow = 0;
     let wsum = 0, fsum = 0;
@@ -156,7 +159,7 @@ export class FeatureExtractor {
       const db = 10 * Math.log10(p / (hi - lo) + 1e-12);
       const r = this.bandRange[b];
       r.minRange = minRange;
-      r.update(Math.max(db, floorDb), dt, mic ? 10 : 7);
+      r.update(Math.max(db, floorDb), dt, (mic ? 10 : 7) * warm, 10 * warm);
       const v = r.norm(db);
       f.bands[b] = env(f.bands[b], v, dt, 0.05, 0.25);
     }
@@ -171,7 +174,7 @@ export class FeatureExtractor {
     // total power in the 20 Hz–16 kHz range (a sum, so sparse spectra like solo piano still read loud)
     const totalDb = 10 * Math.log10(totalPow + 1e-12);
     this.levelRange.minRange = minRange;
-    this.levelRange.update(Math.max(totalDb, floorDb), dt, mic ? 10 : 7);
+    this.levelRange.update(Math.max(totalDb, floorDb), dt, (mic ? 10 : 7) * warm, 10 * warm);
     const level = this.levelRange.norm(totalDb);
     f.level = level;
     f.energyFast = env(f.energyFast, level, dt, 0.07, 0.45);
@@ -197,12 +200,12 @@ export class FeatureExtractor {
       if (db > specMax) specMax = db;
     }
     this.specRange.minRange = minRange + 14;
-    this.specRange.update(Math.max(specMax, floorDb), dt, mic ? 10 : 6, 6);
+    this.specRange.update(Math.max(specMax, floorDb), dt, (mic ? 10 : 6) * warm, 6 * warm);
     let lowRaw = 0, hiRaw = 0;
     for (let k = 0; k < SPEC_N; k++) {
       const br = this.barRange[k];
       br.minRange = minRange;
-      br.update(Math.max(this.specDb[k], floorDb), dt, 8, 8);
+      br.update(Math.max(this.specDb[k], floorDb), dt, 8 * warm, 8 * warm);
       // half the programme's spectral shape, half each bar against its own range
       const v = Math.pow(this.specRange.norm(this.specDb[k]) * 0.55 + br.norm(this.specDb[k]) * 0.45, 1.3);
       if (k < LOW_N) lowRaw += v / LOW_N;
