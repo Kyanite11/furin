@@ -5,7 +5,7 @@
 
 import type { ArtContext, ArtworkDef, Frame, Palette } from './types';
 import { FlowArt, type Warp } from './lib/flow';
-import { PRELUDE } from '../gl/core';
+import { PRELUDE, blit } from '../gl/core';
 import type { Program } from '../gl/core';
 import { env, SPEC_N } from '../audio/features';
 
@@ -13,6 +13,21 @@ const FILL_VERT = `#version 300 es
 layout(location=0) in vec2 aPos;
 uniform float uAspect;
 void main() { gl_Position = vec4(aPos.x / uAspect * 2.0 - 1.0, aPos.y * 2.0 - 1.0, 0.0, 1.0); }`;
+// a large low moon behind the range (drawn first, so the ridges hide it)
+const MOON = PRELUDE + `
+uniform float uAspect;
+uniform vec2 uC;
+uniform float uR;
+uniform vec3 uCol;
+void main() {
+  vec2 p = vec2(vUv.x * uAspect, vUv.y);
+  float d = length(p - uC);
+  float disc = smoothstep(uR + 0.002, uR - 0.002, d);
+  // faint maria and a soft halo
+  float maria = 0.9 + 0.1 * fbm((p - uC) * 9.0, 3);
+  vec3 col = uCol * (disc * 0.55 * maria + exp(-max(d - uR, 0.0) * 9.0) * 0.07);
+  fragColor = vec4(col, 1.0);
+}`;
 const FILL_FRAG = PRELUDE.replace('in vec2 vUv;', '') + `
 void main() { fragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
 
@@ -33,6 +48,7 @@ class Ridges extends FlowArt {
   private acc = 0;
   private cur = new Float32Array(SPEC_N);
   private pFill: Program;
+  private pMoon: Program;
   private vao: WebGLVertexArrayObject;
   private buf: WebGLBuffer;
   private fill = new Float32Array((PTS * 2 + 2) * 2);
@@ -40,6 +56,7 @@ class Ridges extends FlowArt {
   constructor(ctx: ArtContext) {
     super(ctx, 'ridges', palettes[0]);
     this.pFill = ctx.program('ridges.fill', FILL_FRAG, FILL_VERT);
+    this.pMoon = ctx.program('ridges.moon', MOON);
     for (let i = 0; i < LINES; i++) this.hist.push(new Float32Array(SPEC_N));
     const gl = ctx.gl;
     this.vao = gl.createVertexArray()!;
@@ -69,7 +86,14 @@ class Ridges extends FlowArt {
       this.hist[this.head].set(this.cur);
     }
     const frac = this.acc / step;
-    const A = this.aspect, cx = A / 2;
+    const A = this.aspect;
+    // the camera sways slowly, as if gliding over the range
+    const cx = A / 2 + 0.03 * Math.sin(this.t * 0.06) * A;
+    if ((f.params.moon ?? 1) > 0.5) {
+      const mc = this.col(1);
+      this.pMoon.use().f('uAspect', A).f('uC', A / 2 + A * 0.12, 0.66).f('uR', 0.11).f('uCol', mc[0], mc[1], mc[2]);
+      blit(gl, this.fb.read);
+    }
     const height = 0.22 + 0.26 * (f.params.height ?? 0.5);
     const near = this.col(1), far = this.col(2);
     // far to near, so nearer ridges cover the ones behind
@@ -100,7 +124,8 @@ class Ridges extends FlowArt {
         const taper = Math.min(1, Math.sin(Math.PI * u) * 3);
         const x = cx + (u - 0.5) * W;
         const y = base + v * height * s * taper;
-        pts.push(x, y, hw, fade);
+        // peaks glow brighter than the valleys
+        pts.push(x, y, hw, fade * (0.45 + 0.9 * Math.min(1, v * 1.3)));
         fill[o++] = x; fill[o++] = y;
         fill[o++] = x; fill[o++] = base - 0.002;
       }
@@ -138,7 +163,8 @@ export const ridges: ArtworkDef = {
   tint: 1,
   controls: [
     { id: 'speed', label: 'Speed', hint: 'How fast the ridges recede', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'height', label: 'Height', hint: 'How tall the peaks rise', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'height', label: 'Height', hint: 'How tall the peaks rise', min: 0, max: 1, step: 0.01, default: 0.65 },
+    { id: 'moon', label: 'Moon', hint: 'A low moon behind the range', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'On' : 'Off') },
   ],
   finish: { grain: 0.05, bloom: 0.06, vignette: 0.2, lift: [0.004, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
