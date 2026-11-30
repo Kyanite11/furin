@@ -6,12 +6,12 @@
 import { PRELUDE, Target, blit, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
 import { paperGlsl, blendAlpha, blendOff } from './lib/gfx';
-import { Rng } from '../lib/rng';
+import { Rng, noise1 } from '../lib/rng';
 import { env } from '../audio/features';
 
 const SCENE = `
 uniform vec3 uC0, uC1, uC2, uC3, uC4, uC5;
-uniform float uTime, uWarm, uAspect;
+uniform float uTime, uWarm, uAspect, uGlint, uSunX, uBright;
 uniform vec4 uRip[4];
 float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 float n2(vec2 p) {
@@ -43,9 +43,13 @@ vec3 scene(vec2 p) {
     vec4 r = uRip[i];
     if (r.w <= 0.0) continue;
     vec2 d = (p - r.xy) * vec2(1.0, 2.6);
-    float ring = exp(-abs(length(d) - r.z * 0.12) * 60.0) * r.w;
-    col = mix(col, uC1 * 1.1, clamp(ring, 0.0, 0.8));
+    float ring = exp(-abs(length(d) - r.z * 0.16) * 45.0) * r.w;
+    col = mix(col, mix(uC1, uC5, 0.35) * 1.15, clamp(ring, 0.0, 0.85));
   }
+  // a column of sunlight on the water; hats and cymbals set it glittering
+  float colm = exp(-pow((p.x - uSunX) / (0.12 + 0.18 * (1.0 - p.y)), 2.0));
+  float spark = smoothstep(0.72, 0.95, n2(vec2(p.x * 38.0, p.y * 140.0) + uTime * 3.0));
+  col = mix(col, mix(uC5, vec3(1.0), 0.35), clamp(colm * (0.25 * uBright + spark * (0.35 + 1.2 * uGlint)), 0.0, 0.9));
   // lily pads with flowers
   float pad = padField(p);
   float onPad = smoothstep(0.645, 0.665, pad);
@@ -77,6 +81,7 @@ float flowAngle(vec2 p) {
 const VERT = `#version 300 es
 precision highp float;
 uniform float uSeed, uSize, uAlpha;
+uniform vec4 uFocus; // x, y, radius, on
 ${SCENE}
 out vec2 vLocal;
 out vec3 vCol;
@@ -87,6 +92,12 @@ void main() {
   vec2 c = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, k == 2 || k == 4 || k == 5 ? 1.0 : -1.0);
   float id = float(gl_InstanceID);
   vec2 p = vec2(hh(vec2(id, uSeed)) * (uAspect + 0.1) - 0.05, hh(vec2(uSeed, id * 1.37)) * 1.1 - 0.05);
+  if (uFocus.w > 0.5) {
+    // the painter working one passage: strokes gather in a soft disc
+    float ra = sqrt(hh(vec2(id * 0.73, uSeed + 2.0))) * uFocus.z;
+    float an = hh(vec2(uSeed + 4.0, id * 0.91)) * 6.2832;
+    p = uFocus.xy + vec2(cos(an), sin(an) * 0.8) * ra;
+  }
   float s = uSize * mix(0.6, 1.4, hh(vec2(id * 0.7, uSeed * 1.3)));
   float ang = flowAngle(p) + (hh(vec2(id, 3.1 + uSeed)) - 0.5) * 0.35;
   float len = s * mix(2.2, 4.2, hh(vec2(uSeed * 0.3, id)));
@@ -157,6 +168,9 @@ class Impression implements ArtworkInstance {
   private ripI = 0;
   private primed = 0;
   private time = Math.random() * 100;
+  private glint = 0; private bright = 0; private sunX = 0.5;
+  private fx = 0.5; private fy = 0.4; private fAng = 0;
+  private kickPrev = 0;
   constructor(private ctx: ArtContext) {
     this.pStroke = ctx.program('impression.stroke', FRAG, VERT);
     this.pShow = ctx.program('impression.show', SHOW);
@@ -179,7 +193,7 @@ class Impression implements ArtworkInstance {
     this.w = w; this.h = h; this.px = pxPerCss;
   }
   setPalette(p: Palette) { this.pal = p; }
-  private strokes(f: Frame, count: number, size: number, alpha: number) {
+  private strokes(f: Frame, count: number, size: number, alpha: number, focus?: [number, number, number]) {
     if (count <= 0) return;
     const gl = this.ctx.gl;
     const c = this.pal.colors.map(lin);
@@ -187,7 +201,9 @@ class Impression implements ArtworkInstance {
     p.f('uSeed', this.rng.next() * 1000).f('uSize', size).f('uAlpha', alpha).f('uAspect', f.aspect)
       .f('uTime', this.time).f('uWarm', this.warm)
       .v3('uC0', c[0]).v3('uC1', c[1]).v3('uC2', c[2]).v3('uC3', c[3]).v3('uC4', c[4]).v3('uC5', c[5] ?? c[1])
-      .v4('uRip', new Float32Array(this.rip));
+      .v4('uRip', new Float32Array(this.rip))
+      .f('uFocus', focus ? focus[0] : 0, focus ? focus[1] : 0, focus ? focus[2] : 0, focus ? 1 : 0)
+      .f('uGlint', this.glint).f('uSunX', this.sunX).f('uBright', this.bright);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(count));
     gl.bindVertexArray(null);
@@ -196,17 +212,25 @@ class Impression implements ArtworkInstance {
     const gl = this.ctx.gl;
     const a = f.audio;
     const lively = 0.4 + f.shared.lively * 1.2;
-    this.time += f.dt * (0.6 + 0.8 * a.energySlow);
+    this.time += f.dt * (0.4 + 1.2 * a.energySlow);
     this.warm = env(this.warm, a.centroid, f.realDt, 1.2, 2.5);
-    // ripples: drop on onsets, spread and fade
+    this.glint = Math.max(this.glint * Math.exp(-f.realDt / 0.2), a.snap * lively);
+    this.bright = env(this.bright, a.energyFast * lively, f.realDt, 0.1, 0.6);
+    this.sunX = f.aspect * (0.62 + 0.1 * Math.sin(this.time * 0.01));
+    // ripples: every beat drops one into the pond, and the painter paints it in
     for (let i = 0; i < 4; i++) {
       const o = i * 4;
-      if (this.rip[o + 3] > 0) { this.rip[o + 2] += f.dt; this.rip[o + 3] *= Math.pow(0.5, f.dt / 1.4); if (this.rip[o + 3] < 0.02) this.rip[o + 3] = 0; }
+      if (this.rip[o + 3] > 0) { this.rip[o + 2] += f.dt; this.rip[o + 3] *= Math.pow(0.5, f.dt / 1.0); if (this.rip[o + 3] < 0.02) this.rip[o + 3] = 0; }
     }
-    if (a.onset && a.onsetStrength > 0.2) {
+    const kickHit = a.kick > 0.4 && a.kick > this.kickPrev + 0.12;
+    this.kickPrev = a.kick;
+    const drops: [number, number][] = [];
+    if (kickHit || (a.onset && a.onsetStrength > 0.35 && a.centroid < 0.5)) {
       const o = (this.ripI++ % 4) * 4;
-      this.rip[o] = this.rng.range(0.1, f.aspect - 0.1); this.rip[o + 1] = this.rng.range(0.08, 0.6);
-      this.rip[o + 2] = 0; this.rip[o + 3] = 0.4 + 0.6 * a.onsetStrength * lively;
+      const x = this.rng.range(0.1, f.aspect - 0.1), y = this.rng.range(0.08, 0.55);
+      this.rip[o] = x; this.rip[o + 1] = y;
+      this.rip[o + 2] = 0; this.rip[o + 3] = 0.5 + 0.5 * Math.max(a.kick, a.onsetStrength) * lively;
+      drops.push([x, y]);
     }
     const detail = 0.5 + f.shared.detail;
     const k = (f.params.strokes ?? 1);
@@ -221,11 +245,22 @@ class Impression implements ArtworkInstance {
       this.strokes(f, 4000 * area, 0.017 * ss, 0.9);
       this.primed++;
     }
-    // the brush keeps working: quiet music paints slowly, loud music quickly
-    const pace = (0.25 + 1.4 * a.energyFast * lively) * k * f.motion;
-    this.strokes(f, 14 * area * pace, 0.06 * ss, 0.75);
-    this.strokes(f, 70 * area * pace * detail, 0.03 * ss, 0.85);
-    this.strokes(f, 220 * area * pace * detail, 0.016 * ss, 0.9);
+    // the painter works one passage at a time, moving on as the music moves;
+    // at rest the brush is still and the painting holds
+    const pace = (0.03 + 1.6 * a.energyFast * lively) * k * f.motion;
+    this.fAng += f.dt * (noise1(this.time * 0.2, 4) - 0.5) * 3;
+    const fs = 0.05 + 0.25 * a.energyFast;
+    this.fx += Math.cos(this.fAng) * fs * f.dt; this.fy += Math.sin(this.fAng) * fs * f.dt * 0.7;
+    if (this.fx < 0.15 || this.fx > f.aspect - 0.15 || this.fy < 0.1 || this.fy > 0.85) this.fAng += Math.PI * 0.6 * f.dt * 4;
+    this.fx = Math.min(f.aspect - 0.1, Math.max(0.1, this.fx)); this.fy = Math.min(0.9, Math.max(0.08, this.fy));
+    this.strokes(f, 5 * area * pace, 0.06 * ss, 0.7);
+    this.strokes(f, 24 * area * pace * detail, 0.028 * ss, 0.85);
+    this.strokes(f, 90 * pace * detail, 0.03 * ss, 0.9, [this.fx, this.fy, 0.16]);
+    this.strokes(f, 160 * pace * detail, 0.016 * ss, 0.92, [this.fx, this.fy, 0.12]);
+    // each drop is painted in with a quick burst of small strokes
+    for (const [x, y] of drops) this.strokes(f, 260 * detail, 0.014 * ss, 0.95, [x, y, 0.13]);
+    // bright hits dab light into the sun's column on the water
+    if (this.glint > 0.3) this.strokes(f, 60 * this.glint * detail, 0.012 * ss, 0.95, [this.sunX + this.rng.range(-0.12, 0.12), this.rng.range(0.05, 0.5), 0.07]);
     if (a.bigMoment) this.strokes(f, 900 * area, 0.022 * ss, 0.85);
     blendOff(gl);
     this.pShow.use().tex('uAcc', this.acc.tex).f('uPx', this.px);
@@ -238,7 +273,7 @@ export const impression: ArtworkDef = {
   id: 'impression',
   name: 'Impression',
   collection: 'Ink & Paint',
-  blurb: 'A lily pond in oil, repainted as the music plays.',
+  blurb: 'A lily pond in oil. The painter works with the music: beats drop ripples, cymbals dab light on the water.',
   palettes,
   roles: ['Deep water', 'Sky light', 'Willow', 'Lily pads', 'Flowers', 'Warm light'],
   tint: 4,
