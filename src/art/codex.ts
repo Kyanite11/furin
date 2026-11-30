@@ -249,24 +249,27 @@ class Codex extends PenArt {
 
     if (!this.active && !this.queue.length) {
       this.wait += f.dt;
-      if (!this.studies.length || (this.wait > 3 && (a.onset || a.bigMoment)) || this.wait > 9) { this.wait = 0; this.newStudy(f); }
+      if (!this.studies.length || (a.silence < 0.6 && ((this.wait > 2 && (a.onset || a.bigMoment)) || this.wait > 6))) { this.wait = 0; this.newStudy(f); }
     }
     if (!this.active && this.queue.length) {
       // the next stroke waits for a note, but never long
       this.wait += f.dt;
-      if (a.onset || this.wait > 0.5 || this.queue[0].chalk) { this.active = this.queue.shift()!; this.wait = 0; }
+      if (a.silence < 0.6 && (a.onset || this.wait > 0.5 || this.queue[0].chalk)) { this.active = this.queue.shift()!; this.wait = 0; }
     }
     if (this.active) {
       const st = this.active;
       const n = st.pts.length / 4;
       // pen speed in points per second: the music hurries the hand
-      const pps = (st.chalk ? 90 : 120) * (0.6 + 1.1 * a.energyFast * (0.5 + f.shared.lively)) * f.motion + 20;
+      // silence lifts the pen; loudness races it; each beat presses the nib down
+      const lively = 0.4 + f.shared.lively * 1.2;
+      const pps = a.silence > 0.6 ? 0 : (st.chalk ? 90 : 120) * (0.15 + 2.2 * a.energyFast * lively) * f.motion + 6;
       const from = Math.floor(st.drawn);
       st.drawn = Math.min(n - 1, st.drawn + pps * f.dt);
       const to = Math.floor(st.drawn);
       if (to > from) {
         const seg = st.pts.slice(from * 4, (to + 1) * 4);
-        const wmul = 0.7 + 0.6 * (f.params.weight ?? 0.5);
+        const press = st.chalk ? 1 : 0.65 + 0.45 * a.energyFast * lively + 1.1 * a.kick * lively;
+        const wmul = (0.7 + 0.6 * (f.params.weight ?? 0.5)) * press;
         for (let i = 0; i < seg.length; i += 4) seg[i + 2] *= wmul;
         this.ribbon.reset();
         this.ribbon.line(seg, this.px, this.t);
@@ -291,7 +294,7 @@ export const codex: ArtworkDef = {
   id: 'codex',
   name: 'Codex',
   collection: 'Line',
-  blurb: 'Notebook studies of water and flight, in chalk and sepia.',
+  blurb: 'Notebook studies of water and flight. The music moves the pen: loudness races it, beats press the nib.',
   palettes,
   roles: ['Paper', 'Ink', 'Chalk', 'Stain'],
   tint: 2,
@@ -300,7 +303,7 @@ export const codex: ArtworkDef = {
     { id: 'annotation', label: 'Annotation', hint: 'Blocks of handwriting-like marks', min: 0, max: 1, step: 0.01, default: 0.6 },
     { id: 'weight', label: 'Line weight', hint: 'Thickness of pen and chalk', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
-  finish: { grain: 0.04, bloom: 0, vignette: 0.12, lift: [0.006, 0.004, 0.002], gain: [1, 0.99, 0.96], gamma: 1, saturation: 0.92 },
+  finish: { pulse: 0.6, grain: 0.04, bloom: 0, vignette: 0.12, lift: [0.006, 0.004, 0.002], gain: [1, 0.99, 0.96], gamma: 1, saturation: 0.92 },
   ambientFps: 30,
   create: (ctx) => new Codex(ctx),
 };
