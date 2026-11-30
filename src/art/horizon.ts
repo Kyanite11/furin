@@ -57,7 +57,7 @@ void main() {
   col = mix(col, mix(uSkyLo, uSunCol, 0.35), exp(-max(p.y - hz, 0.0) * 18.0) * (0.35 + 0.4 * uHaze));
   // faint stars, high up only
   vec2 sp = p * 140.0;
-  float star = step(0.9985, hash12(floor(sp))) * smoothstep(0.45, 0.85, t);
+  float star = step(0.9985, hash12(floor(sp))) * smoothstep(0.45, 0.85, t) * smoothstep(0.42, 0.05, length(fract(sp) - 0.5));
   star *= 0.5 + 0.5 * sin(uTime * (1.0 + hash12(floor(sp) + 3.0) * 2.0) + hash12(floor(sp)) * 6.28);
   col += star * (0.3 + 0.9 * uSnap) * smoothstep(0.35, 0.0, length(uSkyHi));
 

@@ -18,7 +18,7 @@
   --t-panel: 260ms;
   --font-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Spectral', 'Iowan Old Style', Georgia, serif;
-  --blur: blur(22px) saturate(1.12);
+  --blur: blur(26px) saturate(1.45) brightness(1.04);
 
   /* dark theme (default) */
   --fg: #f1ece3;
@@ -28,7 +28,7 @@
   --line-strong: rgba(241, 236, 227, 0.24);
   --wash: rgba(241, 236, 227, 0.07);
   --wash-strong: rgba(241, 236, 227, 0.12);
-  --surface: color-mix(in oklab, rgba(22, 20, 18, 0.66), var(--tint) 5%);
+  --surface: color-mix(in oklab, rgba(22, 20, 18, 0.46), var(--tint) 6%);
   --surface-strong: color-mix(in oklab, rgba(22, 20, 18, 0.84), var(--tint) 4%);
   --surface-solid: #1b1916;
   --tip: rgba(16, 15, 13, 0.92);
@@ -45,7 +45,7 @@
   --line-strong: rgba(28, 26, 23, 0.24);
   --wash: rgba(28, 26, 23, 0.055);
   --wash-strong: rgba(28, 26, 23, 0.1);
-  --surface: color-mix(in oklab, rgba(247, 243, 235, 0.66), var(--tint) 4%);
+  --surface: color-mix(in oklab, rgba(247, 243, 235, 0.5), var(--tint) 5%);
   --surface-strong: color-mix(in oklab, rgba(247, 243, 235, 0.86), var(--tint) 3%);
   --surface-solid: #f3eee5;
   --tip: rgba(28, 26, 23, 0.92);
