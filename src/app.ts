@@ -346,6 +346,9 @@ export class App {
     if (def.id === this.art.id) return;
     this.art = def;
     prefs.set('artwork', def.id);
+    // drifting colours belong to the artwork that invented them
+    this.stage.previewPalette(null);
+    this.evo.dCur = undefined; this.evo.dTo = undefined;
     this.stage.setArtwork(def, cut);
     this.audio.extractor.opts.sensitivity = this.settings.get(def.id).shared.sensitivity;
     this.els.name.textContent = def.name;
