@@ -36,7 +36,7 @@ void main() {
   float d = length(vL);
   float a = exp(-d * d * 3.5) * smoothstep(1.0, 0.7, d);
   // hot sparks are pale and bright; cooling ones redden and dim
-  vec3 col = mix(uCool, uHot, vHeat) * (0.25 + 1.1 * vHeat * vHeat);
+  vec3 col = mix(uCool, uHot, vHeat) * vHeat * (0.35 + 1.1 * vHeat);
   fragColor = vec4(col * a, 1.0);
 }`;
 
@@ -55,7 +55,6 @@ class Embers extends FlowArt {
   private x = new Float32Array(MAX); private y = new Float32Array(MAX);
   private vx = new Float32Array(MAX); private vy = new Float32Array(MAX);
   private heat = new Float32Array(MAX); private size = new Float32Array(MAX); private ph = new Float32Array(MAX);
-  private bed: number[] = [];
   private n = 0;
   private carry = new Float32Array(SPEC_N);
   private lift = 0;
@@ -129,18 +128,26 @@ class Embers extends FlowArt {
       d[o + 4] = this.size[i]; d[o + 5] = Math.max(0, this.heat[i]) * (0.75 + 0.25 * Math.sin(t * 23 + this.ph[i] * 7));
     }
     const hot = this.col(1), cool = this.col(2);
-    // the bed of coals: it glows where the music is, band by band
-    const bed = this.bed;
-    bed.length = 0;
-    for (let i = 0; i <= 160; i++) {
-      const u = i / 160;
-      const fk = u * (SPEC_N - 1.001), k0 = Math.floor(fk), tt = fk - k0;
-      const v = a.spectrum[k0] * (1 - tt) + a.spectrum[k0 + 1] * tt;
-      bed.push(margin + (A - 2 * margin) * u, 0.055, this.px * (1 + 2.5 * v), 0.15 + 0.85 * v * v);
+    // the bed of coals: two embers per band, glowing and flickering with its level
+    let o2 = this.n;
+    for (let k = 0; k < SPEC_N; k++) {
+      const v = a.spectrum[k];
+      for (let j = 0; j < 2; j++) {
+        if (o2 >= MAX) break;
+        const seed = k * 2 + j;
+        const o = o2 * 8;
+        const jx = Math.sin(seed * 12.9898) * 0.5 + 0.5;
+        d[o] = margin + (A - 2 * margin) * ((k + 0.25 + 0.5 * j + 0.2 * (jx - 0.5)) / SPEC_N);
+        d[o + 1] = 0.04 + 0.022 * (Math.sin(seed * 78.233) * 0.5 + 0.5);
+        d[o + 2] = 0; d[o + 3] = 0;
+        d[o + 4] = (A - 2 * margin) / SPEC_N * (0.9 + 0.8 * jx);
+        const flick = 0.8 + 0.2 * Math.sin(t * (5 + 3 * jx) + seed);
+        d[o + 5] = Math.min(0.45, (0.015 + 0.42 * v * v * v) * flick);
+        o2++;
+      }
     }
-    this.line(bed, cool, hot, 0.6, 6, 0);
     this.pSpark.use().f('uAspect', A).f('uHot', hot[0], hot[1], hot[2]).f('uCool', cool[0], cool[1], cool[2]);
-    this.inst.draw(this.n);
+    this.inst.draw(o2);
   }
   dispose() { super.dispose(); this.inst.dispose(); }
 }
