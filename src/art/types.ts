@@ -23,6 +23,8 @@ export interface ControlDef {
   default: number;
   /** Format for the editable value. */
   format?: (v: number) => string;
+  /** Shown in the Camera section of Tune instead of Artwork. */
+  group?: 'camera';
 }
 
 export interface FinishParams {
@@ -97,6 +99,15 @@ export interface ArtworkDef {
   /** Preferred ambient frame rate cap. */
   ambientFps?: number;
   create(ctx: ArtContext): ArtworkInstance;
+  /** Numbered variants: presets that make the piece look genuinely different. */
+  variants?: Variant[];
+}
+
+export interface Variant {
+  name: string;
+  params?: Record<string, number>;
+  palette?: string;
+  shared?: Partial<Shared>;
 }
 
 export function hex(c: string): [number, number, number] {

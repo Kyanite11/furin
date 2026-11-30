@@ -16,6 +16,8 @@ export interface ArtSettings {
   params: Record<string, number>;
   shared: Shared;
   /** Evolve: chosen controls wander on their own while music plays; palettes may cycle. */
+  /** Index of the variant last applied (for highlighting). */
+  variant?: number;
   evolve?: { on: boolean; off: string[]; palettes: boolean; drift?: boolean; lock?: { colours?: boolean; artwork?: boolean; motion?: boolean } };
 }
 

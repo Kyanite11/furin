@@ -172,6 +172,18 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 .seg button:hover { color: var(--fg); }
 .seg button[aria-checked='true'] { color: var(--fg); background: var(--wash-strong); }
 
+/* ---------- live card and variants ---------- */
+.live { margin: 4px 0 10px; padding: 10px 10px 6px; border-radius: var(--r-control); background: var(--wash);
+  box-shadow: inset 0 0 0 var(--hair) color-mix(in oklab, var(--accent) 45%, transparent); }
+.live-title { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; display: flex; gap: 8px; align-items: baseline; }
+.live-title span { text-transform: none; letter-spacing: 0; color: var(--fg-3); font-size: 11.5px; }
+.live .tb[aria-pressed='true'] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 70%, transparent); background: transparent; }
+.variants { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 8px; }
+.variants button { min-width: 30px; height: 28px; border-radius: 7px; font-size: 12.5px; color: var(--fg-2); font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 var(--hair) var(--line-strong); transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
+.variants button:hover { color: var(--fg); background: var(--wash); }
+.variants button[aria-checked='true'] { color: var(--fg); background: var(--wash-strong); box-shadow: inset 0 0 0 1px var(--accent); }
+
 /* ---------- evolve ---------- */
 .evo { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
 .tb[aria-pressed='true'] { color: var(--fg); background: var(--wash-strong); box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }

@@ -491,6 +491,50 @@ export class App {
     const body = h('div', { class: 'panel-body' });
     el.replaceChildren(this.head(a.name, a.blurb), body);
 
+    // variants: presets that make the piece look genuinely different
+    if (a.variants?.length) {
+      const vr = h('div', { class: 'variants', role: 'radiogroup', 'aria-label': 'Variants' });
+      a.variants.forEach((v, i) => {
+        const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.variant === i), 'data-tip': v.name }, String(i + 1));
+        b.addEventListener('click', () => {
+          const d = this.settings.defaults(a.id);
+          st.params = { ...d.params, ...(v.params ?? {}) };
+          if (v.palette) st.palette = v.palette;
+          st.shared = { ...st.shared, ...(v.shared ?? {}) };
+          st.variant = i;
+          save();
+          this.stage.previewPalette(null);
+          this.applyTheme();
+          this.renderTune();
+        });
+        vr.append(b);
+      });
+      body.append(h('div', { class: 'section-label' }, 'Variants'), vr);
+    }
+
+    const ev = st.evolve ?? { on: false, off: [], palettes: false };
+    // randomize: a shuffle now, and things that keep changing on their own
+    {
+      const lock = ev.lock ?? {};
+      const tog = (label: string, tip: string, on: boolean, flip: () => void) => {
+        const b = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
+        b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
+        return b;
+      };
+      const shuffle = h('button', { class: 'tb primary', type: 'button', 'data-tip': 'Randomise everything that is switched on below' });
+      shuffle.append(svg(icons.shuffle), 'Shuffle');
+      shuffle.addEventListener('click', () => this.shuffle());
+      body.append(h('div', { class: 'live' }, h('div', { class: 'live-title' }, 'Live', h('span', {}, 'Keep it changing while the music plays')),
+        h('div', { class: 'evo evo-auto' },
+          tog('Evolve settings', 'Artwork settings wander on their own while music plays (choose which with the small toggles)', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
+          tog('Drift colours', 'Colours slowly drift to new, invented schemes while music plays', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
+          tog('Cycle palettes', 'Move to the next built-in palette every so often', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; })),
+        h('div', { class: 'evo' }, shuffle,
+          tog('Colours', 'Shuffle invents new colours', !lock.colours, () => { st.evolve = { ...ev, lock: { ...lock, colours: !lock.colours } }; }),
+          tog('Artwork', 'Shuffle changes the artwork settings', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
+          tog('Motion', 'Shuffle changes Calm ↔ Lively and Speed', !lock.motion, () => { st.evolve = { ...ev, lock: { ...lock, motion: !lock.motion } }; }))));
+    }
+
     // palette: hover previews live, click commits
     const sws = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Palette' });
     const mkSw = (p: Palette | null) => {
@@ -526,9 +570,8 @@ export class App {
       body.append(row);
     }
 
-    // artwork-specific controls
-    body.append(h('div', { class: 'section-label' }, 'Artwork'));
-    const ev = st.evolve ?? { on: false, off: [], palettes: false };
+    // artwork-specific controls (camera controls get their own section)
+    const artBox = h('div'), camBox = h('div');
     this.tuneSliders = {};
     for (const c of a.controls) {
       const val = st.params[c.id] ?? c.default;
@@ -566,8 +609,10 @@ export class App {
         head.insertBefore(w, head.lastChild === head.firstChild ? null : head.lastChild);
         if (included) row.classList.add('wandering');
       }
-      body.append(row);
+      (c.group === 'camera' ? camBox : artBox).append(row);
     }
+    if (camBox.childElementCount) body.append(h('div', { class: 'section-label' }, 'Camera'), camBox);
+    if (artBox.childElementCount) body.append(h('div', { class: 'section-label' }, 'Artwork'), artBox);
     // shared controls
     body.append(h('div', { class: 'section-label' }, 'Motion'));
     const pct = (v: number) => `${Math.round(v * 100)}`;
@@ -582,28 +627,6 @@ export class App {
         this.detailTimer = window.setTimeout(() => this.stage.reloadIfTierChanged(), 500);
       } }).el,
     );
-
-    // randomize: a shuffle now, and things that keep changing on their own
-    {
-      const lock = ev.lock ?? {};
-      const tog = (label: string, tip: string, on: boolean, flip: () => void) => {
-        const b = h('button', { class: 'tb', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
-        b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
-        return b;
-      };
-      const shuffle = h('button', { class: 'tb primary', type: 'button', 'data-tip': 'Randomise everything that is switched on below' });
-      shuffle.append(svg(icons.shuffle), 'Shuffle');
-      shuffle.addEventListener('click', () => this.shuffle());
-      body.append(h('div', { class: 'section-label' }, 'Randomize'),
-        h('div', { class: 'evo' }, shuffle,
-          tog('Colours', 'Shuffle invents new colours', !lock.colours, () => { st.evolve = { ...ev, lock: { ...lock, colours: !lock.colours } }; }),
-          tog('Artwork', 'Shuffle changes the artwork settings', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
-          tog('Motion', 'Shuffle changes Calm ↔ Lively and Speed', !lock.motion, () => { st.evolve = { ...ev, lock: { ...lock, motion: !lock.motion } }; })),
-        h('div', { class: 'evo' },
-          tog('Evolve settings', 'Artwork settings wander on their own while music plays (choose which with the small toggles)', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
-          tog('Drift colours', 'Colours slowly drift to new, invented schemes while music plays', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
-          tog('Cycle palettes', 'Move to the next built-in palette every so often', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; })));
-    }
 
     // presets
     const list = this.presets[a.id] ?? [];
