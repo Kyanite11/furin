@@ -256,8 +256,28 @@ export class App {
     if (E.clock - E.saved > 3) { E.saved = E.clock; this.settings.set(a.id, st); }
   }
 
+  private tourAt = 0;
+  /** Tour: every 2-4 minutes, preferably on a big moment, move to another artwork with a random variant. */
+  private tour(f: Frame) {
+    if (!prefs.get('tour', false) || (!this.stage.ambient && this.stage.conductor.playing < 0.5)) return;
+    this.tourAt += f.realDt;
+    if (this.tourAt < 120 || (this.tourAt < 240 && !f.audio.bigMoment)) return;
+    this.tourAt = 0;
+    const others = ARTWORKS.filter((x) => x.id !== this.art.id);
+    const next = others[Math.floor(Math.random() * others.length)];
+    if (next.variants?.length) {
+      const v = next.variants[Math.floor(Math.random() * next.variants.length)];
+      const st = this.settings.get(next.id);
+      const d = this.settings.defaults(next.id);
+      st.params = { ...d.params, ...(v.params ?? {}) };
+      if (v.palette) st.palette = v.palette;
+      this.settings.set(next.id, st);
+    }
+    this.setArtwork(next);
+  }
   private onFrame(f: Frame) {
     this.evolve(f);
+    this.tour(f);
     // bell strip: a damped pendulum pushed by the music
     const s = this.sway;
     const push = (f.audio.onset ? f.audio.onsetStrength * 2.2 : 0) + (f.audio.energyFast - 0.3) * 0.15;
@@ -528,7 +548,8 @@ export class App {
         h('div', { class: 'evo evo-auto' },
           tog('Evolve settings', 'Artwork settings wander on their own while music plays (choose which with the small toggles)', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
           tog('Drift colours', 'Colours slowly drift to new, invented schemes while music plays', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
-          tog('Cycle palettes', 'Move to the next built-in palette every so often', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; })),
+          tog('Cycle palettes', 'Move to the next built-in palette every so often', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; }),
+          tog('Tour', 'Move on to another artwork every few minutes, on a big moment in the music', prefs.get('tour', false), () => { prefs.set('tour', !prefs.get('tour', false)); this.tourAt = 0; })),
         h('div', { class: 'evo' }, shuffle,
           tog('Colours', 'Shuffle invents new colours', !lock.colours, () => { st.evolve = { ...ev, lock: { ...lock, colours: !lock.colours } }; }),
           tog('Artwork', 'Shuffle changes the artwork settings', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
