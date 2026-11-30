@@ -10,7 +10,7 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
 
 ## Rules every agent must follow
 - **Start of every session & after `/compact`:** run `git fetch origin` and, if clean, `git pull --ff-only origin main` before reading or editing files (see `CLAUDE.md`). Never edit `main` concurrently across tools.
-- **Commit and push to `origin/main` at the end of every round of changes**, without asking. Confirm the push landed so the other tool (`D:\AI VIBE CODING\furin` in Claude Code or Antigravity cloud VM) stays in sync.
+- **Commit and push to `origin/main` at the end of every round of changes**, without asking. Confirm the push landed so local files (`D:\AI VIBE CODING\Furin`), GitHub (`Kyanite11/furin`), and both tools (Claude Code and Gemini in Antigravity) stay in sync.
 - **Graphics code** must follow `../GRAPHICS-PERFORMANCE-STANDARDS.md` (in the parent folder):
   - Shaders must suit Direct3D's FXC compiler, so dynamic loop bounds use `+ uZero_`.
   - Compile with `KHR_parallel_shader_compile` and poll for completion. Don't query compile or link status synchronously.
@@ -61,10 +61,11 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
 5. Take Impression (flagship painterly piece) to the next level; test with real tracks across genres.
 
 ## Latest session
-- **2026-11-30 · Gemini (Antigravity):** Round 8 — added cross-agent `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` sync rules, fixed Vite `allowedHosts` for live previews, rebuilt `Hallway` from scratch (5 architectural forms + true Fresnel reflections), upgraded `FlowArt` with ProjectM-inspired warp fields & soft atmospheric glow, elevated `Tunnel`, and replaced color-only variants with real structural geometry/modes across `Strings`, `Corridor`, `Slinky`, `Light Fall`, `Cymatics`, `Corona`, and `Aurora`. Verified all shaders & renders in headless Chrome + clean production build. Next: user live review + either finish structural variants pass on remaining pieces or tackle Simple/Advanced UI polish & gallery curation.
+- **2026-11-30 · Gemini (Antigravity, local):** Switched Antigravity workflow from Cloud Project to local workspace (`D:\AI VIBE CODING\Furin`), fast-forward pulled Round 8 (`b4792a1`) from `origin/main` into local files, verified local `npm run build` and GitHub push access, and updated `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`/`HANDOFF.md` so both Claude Code and Antigravity share the local workspace + GitHub (`origin/main`) seamlessly. Next: user live review of Round 8 + either finish structural variants pass on remaining pieces or tackle Simple/Advanced UI polish & gallery curation.
 
 <!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
 
 ## History
+- **2026-11-30 · Gemini (Antigravity, cloud):** Round 8 — added cross-agent `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` sync rules, fixed Vite `allowedHosts` for live previews, rebuilt `Hallway` from scratch (5 architectural forms + true Fresnel reflections), upgraded `FlowArt` with ProjectM-inspired warp fields & soft atmospheric glow, elevated `Tunnel`, and replaced color-only variants with real structural geometry/modes across `Strings`, `Corridor`, `Slinky`, `Light Fall`, `Cymatics`, `Corona`, and `Aurora`. Verified all shaders & renders in headless Chrome + clean production build.
 - **2026-11-30 · Claude Code (Opus):** finished round 7 (14 new pieces, numbered variants, Live card with Tour, Camera section, fixes) and created `HANDOFF.md`.
 - Rounds 1–7: see `NIGHT-LOG.md`.

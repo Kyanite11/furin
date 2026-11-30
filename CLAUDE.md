@@ -1,11 +1,11 @@
 # Agent Instructions (Claude Code / Gemini / All AI Agents)
 
-The user switches back and forth between **Claude Code** (local desktop at `D:\AI VIBE CODING\furin`) and **Gemini in Antigravity** (cloud VM connected to `Kyanite11/furin`). **GitHub (`origin/main`) is the shared bridge between both tools.**
+The user switches back and forth between **Claude Code** and **Gemini in Antigravity**, both working directly on the local workspace at `D:\AI VIBE CODING\Furin` and syncing to **GitHub (`origin/main`, `Kyanite11/furin`)**. **Never edit files concurrently across both tools.**
 
 Follow this protocol on **every session start, after every context compaction, and before stopping**:
 
 ## 1. Starting a session or resuming after `/compact`
-1. **Sync from GitHub first:** run `git fetch origin` and check `git status`. If `origin/main` is ahead and the working tree is clean, run `git pull --ff-only origin main` before reading or editing files. (If there are uncommitted local changes, alert the user before pulling so nothing is lost.)
+1. **Sync from GitHub first:** run `git fetch origin` and check `git status`. If `origin/main` is ahead and the working tree is clean, run `git pull --ff-only origin main` before reading or editing files. (If there are uncommitted local changes, inspect them or alert the user before pulling so nothing is lost.)
 2. **Read `HANDOFF.md` first** — especially **Current state**, **Open next steps**, and **Latest session** — to get up to speed on what the previous agent (Claude or Gemini) just built or changed.
 3. Also consult `WISHLIST.md`, `ART-DIRECTION.md`, and `DESIGN-SYSTEM.md` as needed so all visual and UI work stays faithful to Fūrin's aesthetic.
 
