@@ -107,7 +107,8 @@ class Ridges extends FlowArt {
       pts.length = 0;
       const fill = this.fill;
       let o = 0;
-      const fade = Math.pow(1 - d, 1.3);
+      // the far ridges dissolve gradually into the dusk
+      const fade = Math.pow(1 - d, 0.8) * (1 - smoothstep01(0.35, 1, d));
       const hw = this.px * (j === 0 ? 1.6 : 1.0 + 0.4 * s);
       for (let i = 0; i < PTS; i++) {
         const u = i / (PTS - 1);
@@ -150,6 +151,8 @@ class Ridges extends FlowArt {
     this.ctx.gl.deleteVertexArray(this.vao);
   }
 }
+
+function smoothstep01(a: number, b: number, x: number) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 function blendOffFill(gl: WebGL2RenderingContext) { gl.disable(gl.BLEND); }
 

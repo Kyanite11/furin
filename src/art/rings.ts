@@ -82,9 +82,6 @@ void main() {
     vec3 surf = mix(uPlanet, uBand, bands * 0.6);
     vec3 pc = surf * (0.04 + 1.05 * lam) + uSun * pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 24.0) * 0.08;
     // the ring's shadow on the planet: a dark band where the ring blocks the sun
-    vec2 sp2 = vec2(q.x, q.y / st) + sunDir * 0.35 * z;
-    float rs = ringAt(length(sp2)).a;
-    pc *= 1.0 - rs * 0.6 * step(0.0, q.y);
     float limb = smoothstep(1.0, 0.985, pd);
     col = mix(col, pc, limb);
   }

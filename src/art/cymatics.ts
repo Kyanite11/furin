@@ -38,9 +38,10 @@ void main() {
       vec2 q = p * 0.98;
       float f = mix(chladni(q, uA), chladni(q, uB), uMix) + uOver * chladni(q, uC) * 0.35;
       // shaking blurs the lines; dancing grains jitter
-      float jitter = (hash12(floor(gl_FragCoord.xy * 0.5) + floor(uTime * 24.0)) - 0.5) * uDance * 0.08;
+      float jitter = (vnoise(q * 34.0 + uTime * 1.5) - 0.5) * uDance * 0.06;
       float w = 0.05 + 0.35 * uShake;
-      float dens = exp(-pow((f + jitter) / w, 2.0));
+      // shaken sand spreads thinner, never brighter: the light stays even
+      float dens = exp(-pow((f + jitter) / w, 2.0)) * (0.05 / w);
       // grains: speckle the sand so it reads as particles, not paint
       float g = hash12(floor(gl_FragCoord.xy * 0.75) + 13.0);
       float grain = smoothstep(1.0 - dens * 0.95, 1.0 - dens * 0.95 + 0.08, g);
