@@ -88,6 +88,10 @@ export interface ArtworkDef {
   /** One-line description for the gallery. */
   blurb: string;
   palettes: Palette[];
+  /** Names of the palette colour roles, for the custom palette editor. */
+  roles?: string[];
+  /** Which palette colour tints the interface. */
+  tint?: number;
   controls: ControlDef[];
   finish: FinishParams;
   /** Preferred ambient frame rate cap. */

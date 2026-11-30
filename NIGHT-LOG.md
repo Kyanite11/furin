@@ -57,3 +57,41 @@
   source, so they're implemented but not exercised yet. The browser pane was
   hidden during testing, so frame-rate numbers there are throttled; GPU timer
   queries were used instead.
+
+## Phase 3 · Interface (done)
+
+- **Bar:** bell glyph whose paper strip swings like a damped pendulum pushed by
+  onsets, play/pause, artwork name in Spectral, a fine live line meter, Gallery,
+  Tune, Ambient, Fullscreen. Fades after 3.5 s idle with the cursor; never while
+  a surface is open or the bar is hovered.
+- **Decision: the UI follows the artwork.** Light artworks get light washi glass
+  with ink text, dark artworks get dark lacquer glass. A dark slab over paper
+  looked heavy and failed contrast over bright frames. The tint comes from the
+  palette's accent.
+- **Decision: the Gallery is a left side panel**, not a full overlay, because the
+  hover preview plays on the main canvas and must stay visible. Live tiles come
+  from one extra WebGL2 context that exists only while the Gallery is open
+  (round-robin, one drawImage per tile update, destroyed with loseContext on close).
+- **Tune:** palette swatches (hover previews live, palette changes glide),
+  custom palette with named colour roles, 3 artwork controls + 4 shared
+  (Sensitivity, Calm ↔ Lively, Speed, Detail) = 8 including palette, presets
+  (save/name/recall/right-click delete), Surprise me (curated palettes, values
+  near defaults), Reset. Sumi's "Splatter" control was dropped to keep 8.
+- **Slider:** 1 px track, ring handle, default tick, click-to-edit value,
+  double-click reset, Shift fine, arrows/Page/Home/End/Backspace.
+- **Input sheet:** options sorted by what works in this browser, "Best here"
+  on the first, honest one-liners for unsupported paths, a privacy line, and a
+  link to the big-screen sheet. Drag and drop a file anywhere.
+- **States:** loading veil (wordmark + swaying bell), WebGL2 unsupported,
+  "Click anywhere to listen · Erik Satie, Gymnopédie No. 1" start hint (the
+  demo autoplays when the browser allows), permission and capture errors as
+  one-line notices, "Nothing playing? Start your music, or try Ambient" after 6 s
+  of silence on a capture, offline notice.
+- **Menus:** right-click on the canvas (next/previous, favourite, Tune, copy
+  share link, fullscreen), keyboard navigable with typeahead.
+- **Shortcuts:** Space, ←/→, F, T, G, A, I, ?, Esc.
+- **Fixed during review:** Vite served an empty `main.ts` it caught mid-write
+  (touch fixed it); surfaces opened with a focus ring and tooltip on Close
+  (now the surface itself takes focus unless opened by keyboard); the input
+  sheet overflowed a 500 px window (now scrolls, copy shortened); the meter
+  zigzagged; double-rAF open transitions stalled in throttled pages.

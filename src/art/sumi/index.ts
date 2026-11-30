@@ -296,7 +296,7 @@ class Sumi implements ArtworkInstance {
     this.paper = new Target(gl, w, h, false, true);
     // simulation resolution from tier: crisp enough for brush cores, cheap enough for 6–8 steps
     // sim cells per CSS px, independent of the adaptive render scale
-    const perCss = this.ctx.preview ? 0.5 : [0.45, 0.6, 0.75, 0.9][this.ctx.tier] ?? 0.6;
+    const perCss = this.ctx.preview ? 0.9 : [0.45, 0.6, 0.75, 0.9][this.ctx.tier] ?? 0.6;
     const maxSide = this.ctx.preview ? 320 : 1600;
     // …but never above 0.8× the render target, so adaptive quality sheds sim cost too
     const k0 = Math.min(perCss / Math.max(pxPerCss, 1e-3), 0.8);
@@ -511,11 +511,12 @@ export const sumi: ArtworkDef = {
   collection: 'Ink & Paint',
   blurb: 'Ink on washi. Strokes land, bleed and fade.',
   palettes,
+  roles: ['Paper', 'Ink', 'Accent', 'Thin ink'],
+  tint: 2,
   controls: [
     { id: 'ink', label: 'Ink density', hint: 'How dark each stroke is', min: 0.4, max: 1.3, step: 0.01, default: 1 },
     { id: 'bleed', label: 'Bleed', hint: 'How far wet ink travels into the paper', min: 0.3, max: 1.6, step: 0.01, default: 1 },
     { id: 'brush', label: 'Brush size', hint: 'Size of the brush and the motifs', min: 0.6, max: 1.5, step: 0.01, default: 1 },
-    { id: 'splatter', label: 'Splatter', hint: 'Droplets thrown on bright notes', min: 0, max: 1, step: 0.01, default: 0.35 },
   ],
   finish: { grain: 0.035, bloom: 0, vignette: 0.14, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.96 },
   ambientFps: 30,

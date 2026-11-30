@@ -1,0 +1,749 @@
+// The interface: bar, gallery, Tune, input sheet, menus, notices, shortcuts,
+// idle fade and every state. Quiet by default; the artwork is the product.
+
+import { AudioEngine, DEMO, type InputKind } from './audio/engine';
+import { Stage, type ArtSettings } from './core/stage';
+import { Settings, prefs } from './core/settings';
+import { ARTWORKS, COLLECTIONS, byId } from './art/registry';
+import type { ArtworkDef, Frame, Palette } from './art/types';
+import { hex } from './art/types';
+import { h, setOpen, svg, trapFocus, isTouch } from './ui/dom';
+import { icons, bellGlyph } from './ui/icons';
+import { installTooltips } from './ui/tooltip';
+import { slider } from './ui/slider';
+import { PreviewRenderer } from './ui/previews';
+import { encodeShare, decodeShare } from './core/share';
+import { Rng, clamp } from './lib/rng';
+
+type Surface = 'gallery' | 'tune' | 'input' | 'help' | 'screens' | 'about' | null;
+
+interface Preset { name: string; s: ArtSettings }
+
+export class App {
+  audio = new AudioEngine();
+  settings = new Settings(ARTWORKS);
+  stage: Stage;
+  art: ArtworkDef;
+  private root = document.getElementById('app')!;
+  private ui = h('div', { class: 'ui' });
+  private bar!: HTMLElement;
+  private els: Record<string, HTMLElement> = {};
+  private meter!: CanvasRenderingContext2D;
+  private open: Surface = null;
+  private surfaces: Partial<Record<Exclude<Surface, null>, HTMLElement>> = {};
+  private release: (() => void) | null = null;
+  private previews: PreviewRenderer | null = null;
+  private idleTimer = 0;
+  private started = false;
+  private sway = { a: 0, v: 0 };
+  private silentFor = 0;
+  private noticeEl: HTMLElement | null = null;
+  private noticeTimer = 0;
+  private favorites: string[] = prefs.get('favorites', []);
+  private presets: Record<string, Preset[]> = prefs.get('presets', {});
+  private hint: HTMLElement | null = null;
+  private tips = installTooltips();
+  private veil: HTMLElement;
+  private meterHist = new Float32Array(48);
+
+  constructor() {
+    this.veil = this.makeVeil();
+    document.body.appendChild(this.veil);
+    // a share link wins over the remembered artwork
+    const shared = decodeShare(location.hash);
+    if (shared && byId(shared.art)) {
+      const cur = this.settings.get(shared.art);
+      this.settings.set(shared.art, { ...cur, ...shared.settings, shared: { ...cur.shared, ...shared.settings.shared }, params: { ...cur.params, ...shared.settings.params } });
+      history.replaceState(null, '', location.pathname);
+    }
+    this.art = byId(shared?.art ?? prefs.get('artwork', 'sumi')) ?? ARTWORKS[0];
+    this.stage = new Stage(this.root, this.audio, (id) => this.settings.get(id));
+    if (!this.stage.gl) { this.unsupported(); return; }
+    this.stage.onFail = (m) => { if (m === 'webgl') this.unsupported(); else this.notice('This artwork couldn’t start on this device.', true); };
+    this.stage.onReady = () => this.onReady();
+    this.stage.onFrame = (f) => this.onFrame(f);
+    this.stage.ambient = prefs.get('ambient', false);
+    this.stage.setArtwork(this.art, true);
+    this.audio.extractor.opts.sensitivity = this.settings.get(this.art.id).shared.sensitivity;
+    this.stage.start();
+    this.build();
+    this.applyTheme();
+    this.audio.on(() => this.syncAudio());
+    this.bindGlobal();
+  }
+
+  // ------------------------------------------------------------------ states
+  private makeVeil() {
+    return h('div', { class: 'veil', role: 'status', 'aria-live': 'polite' },
+      h('div', { class: 'veil-inner', html: `${bellGlyph(34)}<div class="wordmark">Fūrin</div>` }));
+  }
+  private unsupported() {
+    const inner = this.veil.querySelector('.veil-inner')!;
+    inner.append(h('p', {}, 'Fūrin paints with WebGL 2, which this browser doesn’t offer. A recent Chrome, Edge, Safari or Firefox will work.'));
+  }
+  private onReady() {
+    this.veil.setAttribute('data-gone', '');
+    setTimeout(() => this.veil.remove(), 1000);
+    this.showStartHint();
+    // returning visitors who last used the demo get it straight away if the browser allows
+    if (prefs.get<InputKind>('input', 'demo') === 'demo' && !this.stage.ambient) {
+      this.audio.playDemo().then((ok) => { if (ok) this.started = true; this.syncStartHint(); });
+    }
+    this.armIdle();
+  }
+  private showStartHint() {
+    if (this.started || this.stage.ambient) return;
+    const last = prefs.get<InputKind>('input', 'demo');
+    const text = last === 'demo' ? `Click anywhere to listen · ${DEMO.composer}, ${DEMO.title}` : 'Click anywhere to listen';
+    this.hint = h('div', { class: 'hint chrome pop' }, text);
+    this.ui.appendChild(this.hint);
+    setOpen(this.hint, true);
+  }
+  private syncStartHint() {
+    if (this.hint && (this.started || this.stage.ambient)) {
+      const el = this.hint; this.hint = null;
+      setOpen(el, false);
+      setTimeout(() => el.remove(), 300);
+    }
+  }
+  /** First click on the canvas starts the last-used input (the demo by default). */
+  private startListening() {
+    if (this.started) return;
+    this.started = true;
+    this.syncStartHint();
+    const last = prefs.get<InputKind>('input', 'demo');
+    if (last === 'mic') this.useInput('mic');
+    else if (last === 'tab' || last === 'system') this.toggle('input');
+    else this.useInput('demo');
+  }
+
+  // ------------------------------------------------------------------ build
+  private build() {
+    const ib = (name: keyof typeof icons, label: string, tip: string, key: string | undefined, on: () => void, extra = '') => {
+      const b = h('button', { class: `ib ${extra}`, type: 'button', 'aria-label': label, 'data-tip': tip, 'data-key': key, onclick: on });
+      b.appendChild(svg(icons[name]));
+      return b;
+    };
+    const bell = h('button', { class: 'ib bell-btn', type: 'button', 'aria-label': 'About Fūrin', 'data-tip': 'About Fūrin', html: bellGlyph(22), onclick: () => this.toggle('about') });
+    const play = ib('play', 'Play', 'Play or pause', 'Space', () => this.togglePlay());
+    const name = h('div', { class: 'art-name' }, this.art.name);
+    const meterCanvas = h('canvas', { class: 'meter', width: 112, height: 24, 'aria-hidden': 'true' });
+    const src = h('span', { class: 'src-name' }, '');
+    const now = h('button', { class: 'now', type: 'button', 'aria-label': 'Choose music', 'data-tip': 'Choose what to listen to', 'data-key': 'I', onclick: () => this.toggle('input') },
+      name, h('div', { class: 'src-line' }, meterCanvas, src));
+    const gallery = ib('gallery', 'Gallery', 'Browse artworks', 'G', () => this.toggle('gallery'));
+    const tune = ib('tune', 'Tune', 'Tune this artwork', 'T', () => this.toggle('tune'));
+    const ambient = ib('ambient', 'Ambient', 'Ambient: drift without music', 'A', () => this.setAmbient(!this.stage.ambient));
+    const fs = ib('fullscreen', 'Fullscreen', 'Fullscreen', 'F', () => this.toggleFullscreen(), 'opt');
+    if (!document.fullscreenEnabled) fs.hidden = true;
+    this.bar = h('nav', { class: 'bar glass chrome', 'aria-label': 'Fūrin controls' }, bell, play, now, h('div', { class: 'sep' }), gallery, tune, ambient, fs);
+    this.ui.appendChild(this.bar);
+    this.root.appendChild(this.ui);
+    this.meter = meterCanvas.getContext('2d')!;
+    Object.assign(this.els, { bell, play, name, src, gallery, tune, ambient, fs, now });
+    this.syncAudio();
+    this.syncToggles();
+  }
+
+  private syncToggles() {
+    const set = (el: HTMLElement, on: boolean) => el.setAttribute('aria-pressed', String(on));
+    set(this.els.gallery, this.open === 'gallery');
+    set(this.els.tune, this.open === 'tune');
+    set(this.els.ambient, this.stage.ambient);
+    const fsOn = !!document.fullscreenElement;
+    this.els.fs.replaceChildren(svg(fsOn ? icons.exitFullscreen : icons.fullscreen));
+    this.els.fs.setAttribute('aria-label', fsOn ? 'Exit fullscreen' : 'Fullscreen');
+    this.els.fs.dataset.tip = fsOn ? 'Exit fullscreen' : 'Fullscreen';
+  }
+
+  private syncAudio() {
+    const a = this.audio;
+    const playing = a.state === 'playing';
+    const mediaKind = a.kind === 'demo' || a.kind === 'file' || !a.kind;
+    const p = this.els.play;
+    if (!p) return;
+    p.replaceChildren(svg(playing && mediaKind ? icons.pause : icons.play));
+    p.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    p.hidden = !mediaKind;
+    const labels: Record<string, string> = { tab: 'Browser tab', system: 'Computer audio', mic: 'Microphone', wallpaper: 'Computer audio' };
+    let line = this.stage.ambient ? 'Ambient' : a.kind ? (labels[a.kind] ?? a.trackTitle) : 'Nothing playing';
+    if (a.kind === 'demo') line = `${DEMO.composer} · ${DEMO.title}`;
+    if (a.kind === 'file') line = a.trackTitle;
+    if (a.state === 'starting') line = 'Connecting…';
+    this.els.src.textContent = line;
+    if (a.state === 'error' && a.error) this.notice(a.error, true);
+    this.refreshInputSheet();
+  }
+
+  // ------------------------------------------------------------------ frame
+  private onFrame(f: Frame) {
+    // bell strip: a damped pendulum pushed by the music
+    const s = this.sway;
+    const push = (f.audio.onset ? f.audio.onsetStrength * 2.2 : 0) + (f.audio.energyFast - 0.3) * 0.15;
+    s.v += (-s.a * 18 - s.v * 2.6) * f.realDt + push * (Math.random() < 0.5 ? -1 : 1) * 0.5;
+    s.a += s.v * f.realDt;
+    const strip = this.els.bell?.querySelector('.strip') as SVGGElement | null;
+    if (strip) strip.style.transform = `rotate(${clamp(s.a * 22, -18, 18).toFixed(2)}deg)`;
+    this.drawMeter(f);
+    // "nothing playing" while a capture is open
+    const cap = this.audio.kind === 'tab' || this.audio.kind === 'system' || this.audio.kind === 'mic';
+    this.silentFor = cap && !this.stage.ambient && this.audio.features.silence > 0.9 ? this.silentFor + f.realDt : 0;
+    if (this.silentFor > 6 && !this.noticeEl) {
+      this.notice('Nothing playing? Start your music, or try Ambient.', false, { label: 'Use Ambient', run: () => this.setAmbient(true) }, 9000);
+      this.silentFor = -30;
+    }
+  }
+
+  private drawMeter(f: Frame) {
+    const c = this.meter, W = 112, H = 24;
+    const hist = this.meterHist;
+    hist.copyWithin(0, 1);
+    const a = this.stage.ambient ? 0 : f.audio.energyFast * (1 - f.audio.silence);
+    hist[hist.length - 1] = a;
+    c.clearRect(0, 0, W, H);
+    c.lineWidth = 1.5;
+    c.lineJoin = 'round';
+    c.strokeStyle = getComputedStyle(this.bar).color;
+    c.globalAlpha = 0.7;
+    c.beginPath();
+    // a fine line that swells with the music, older values to the left
+    for (let i = 0; i < hist.length; i++) {
+      const x = (i / (hist.length - 1)) * W;
+      const amp = hist[i] * (H / 2 - 2) * (0.35 + 0.65 * (i / hist.length));
+      const y = H / 2 + Math.sin(i * 0.32 - f.realDt * 0 - performance.now() * 0.0021) * amp;
+      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.stroke();
+  }
+
+  // ------------------------------------------------------------------ actions
+  togglePlay() {
+    if (!this.started) { this.startListening(); return; }
+    const k = this.audio.kind;
+    if (k === 'demo' || k === 'file') this.audio.togglePlay();
+    else if (!k) this.useInput('demo');
+  }
+
+  setAmbient(on: boolean) {
+    this.stage.ambient = on;
+    prefs.set('ambient', on);
+    if (on && (this.audio.kind === 'demo' || this.audio.kind === 'file') && this.audio.isPlaying) this.audio.togglePlay();
+    this.syncToggles();
+    this.syncAudio();
+    this.syncStartHint();
+    this.notice(on ? 'Ambient. The artwork drifts on its own.' : 'Listening again.', false, undefined, 2600);
+  }
+
+  async useInput(kind: InputKind) {
+    this.started = true;
+    this.syncStartHint();
+    if (this.stage.ambient) { this.stage.ambient = false; prefs.set('ambient', false); this.syncToggles(); }
+    let ok = false;
+    if (kind === 'demo') ok = await this.audio.playDemo();
+    else if (kind === 'tab' || kind === 'system') ok = await this.audio.captureDisplay(kind);
+    else if (kind === 'mic') ok = await this.audio.captureMic();
+    if (ok) {
+      prefs.set('input', kind);
+      if (this.open === 'input') this.close();
+    }
+  }
+
+  pickFile() {
+    const inp = h('input', { type: 'file', accept: 'audio/*' }) as HTMLInputElement;
+    inp.onchange = () => { const f = inp.files?.[0]; if (f) this.playFile(f); };
+    inp.click();
+  }
+  async playFile(f: File) {
+    this.started = true;
+    this.syncStartHint();
+    if (this.stage.ambient) { this.stage.ambient = false; this.syncToggles(); }
+    const ok = await this.audio.playFile(f);
+    if (ok) { prefs.set('input', 'file'); if (this.open === 'input') this.close(); }
+  }
+
+  setArtwork(def: ArtworkDef, cut = false) {
+    if (def.id === this.art.id) return;
+    this.art = def;
+    prefs.set('artwork', def.id);
+    this.stage.setArtwork(def, cut);
+    this.audio.extractor.opts.sensitivity = this.settings.get(def.id).shared.sensitivity;
+    this.els.name.textContent = def.name;
+    this.applyTheme();
+    if (this.open === 'tune') this.renderTune();
+    this.markGalleryCurrent();
+  }
+  step(dir: 1 | -1) {
+    const i = ARTWORKS.indexOf(this.art);
+    this.setArtwork(ARTWORKS[(i + dir + ARTWORKS.length) % ARTWORKS.length]);
+  }
+
+  private currentPalette(): Palette {
+    return this.stage.resolvePalette(this.art, this.settings.get(this.art.id));
+  }
+  /** UI follows the artwork: light washi glass over light work, dark over dark. */
+  applyTheme(pal = this.currentPalette()) {
+    const dark = !!pal.dark;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const ti = this.art.tint ?? Math.min(2, pal.colors.length - 1);
+    document.documentElement.style.setProperty('--tint', pal.colors[ti] ?? '#a8432f');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pal.colors[0]);
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+  }
+
+  // ------------------------------------------------------------------ surfaces
+  private keyboardOpened = false;
+  toggle(s: Exclude<Surface, null>) {
+    if (this.open === s) this.close();
+    else this.openSurface(s);
+  }
+  private openSurface(s: Exclude<Surface, null>) {
+    if (this.open) this.close(true);
+    this.open = s;
+    const el = this.makeSurface(s);
+    this.surfaces[s] = el;
+    this.ui.appendChild(el);
+    setOpen(el, true);
+    this.release = trapFocus(el);
+    // focus the surface itself (no ring, no tooltip); keyboard users tab straight in
+    el.tabIndex = -1;
+    const first = el.querySelector<HTMLElement>('[data-autofocus]');
+    const kb = this.keyboardOpened;
+    requestAnimationFrame(() => (first && kb ? first : el).focus({ preventScroll: true }));
+    this.syncToggles();
+    this.wake();
+  }
+  close(instant = false) {
+    const s = this.open;
+    if (!s) return;
+    const el = this.surfaces[s]!;
+    this.open = null;
+    if (s === 'gallery') { this.stage.preview(null); this.previews?.destroy(); this.previews = null; }
+    this.stage.previewPalette(null);
+    this.applyTheme();
+    this.release?.(); this.release = null;
+    if (instant) el.remove();
+    else { setOpen(el, false); setTimeout(() => el.remove(), 200); }
+    delete this.surfaces[s];
+    this.syncToggles();
+  }
+  private makeSurface(s: Exclude<Surface, null>): HTMLElement {
+    switch (s) {
+      case 'gallery': return this.makeGallery();
+      case 'tune': { const el = h('aside', { class: 'panel glass pop from-right', role: 'dialog', 'aria-label': 'Tune', hidden: true }); this.tuneEl = el; this.renderTune(); return el; }
+      case 'input': return this.makeInputSheet();
+      case 'help': return this.makeHelp();
+      case 'screens': return this.makeScreens();
+      case 'about': return this.makeAbout();
+    }
+  }
+  private head(title: string, sub?: string) {
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', 'data-key': 'Esc', onclick: () => this.close() });
+    close.appendChild(svg(icons.close));
+    return h('div', { class: 'panel-head' }, h('div', {}, h('h2', { class: 'title' }, title), sub ? h('p', { class: 'subtitle' }, sub) : null), close);
+  }
+
+  // ---- gallery
+  private makeGallery() {
+    const el = h('section', { class: 'gallery glass pop from-right', role: 'dialog', 'aria-label': 'Gallery', hidden: true });
+    const body = h('div', { class: 'gallery-body' });
+    el.append(this.head('Gallery', 'Hover to preview. Click to keep.'), body);
+    this.previews = new PreviewRenderer(() => this.stage.conductor.out, (id) => this.settings.get(id), (d, st) => this.stage.resolvePalette(d, st));
+    const tiles: HTMLButtonElement[] = [];
+    for (const coll of COLLECTIONS) {
+      const arts = ARTWORKS.filter((a) => a.collection === coll);
+      if (!arts.length) continue;
+      const grid = h('div', { class: 'tiles' });
+      body.append(h('div', { class: 'coll' }, h('h3', { class: 'coll-title' }, coll), grid));
+      for (const a of arts) {
+        const cv = h('canvas', { 'aria-hidden': 'true' });
+        const fav = this.favorites.includes(a.id) ? svg(icons.heart) : null;
+        fav?.classList.add('tile-fav');
+        const t = h('button', { class: 'tile', type: 'button', 'data-id': a.id, 'aria-current': String(a.id === this.art.id), 'aria-label': `${a.name}. ${a.blurb}` },
+          h('div', { class: 'tile-frame' }, cv),
+          h('div', { class: 'tile-meta' }, h('span', { class: 'tile-name' }, a.name), fav ?? ''),
+          h('div', { class: 'tile-blurb' }, a.blurb));
+        let hoverT = 0;
+        const preview = () => { clearTimeout(hoverT); hoverT = window.setTimeout(() => { this.stage.preview(a); this.previews && (this.previews.focus = a.id); this.applyTheme(this.stage.resolvePalette(a, this.settings.get(a.id))); }, 90); };
+        t.addEventListener('pointerenter', (e) => { if ((e as PointerEvent).pointerType !== 'touch') preview(); });
+        t.addEventListener('focus', () => { if (t.matches(':focus-visible')) preview(); });
+        t.addEventListener('pointerleave', () => clearTimeout(hoverT));
+        t.addEventListener('click', () => { this.setArtwork(a); this.close(); });
+        this.previews.add(a, cv);
+        tiles.push(t);
+        grid.append(t);
+      }
+    }
+    // moving off the grid restores the committed artwork
+    body.addEventListener('pointerleave', () => { this.stage.preview(null); this.applyTheme(); });
+    // arrow keys move between tiles
+    body.addEventListener('keydown', (e) => {
+      const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
+      if (i < 0) return;
+      const cols = Math.max(1, Math.round(body.clientWidth / (tiles[0].offsetWidth + 14)));
+      const d: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols };
+      if (e.key in d) { e.preventDefault(); tiles[clamp(i + d[e.key], 0, tiles.length - 1)].focus(); }
+    });
+    tiles.find((t) => t.dataset.id === this.art.id)?.setAttribute('data-autofocus', '');
+    this.previews.start();
+    return el;
+  }
+  private markGalleryCurrent() {
+    this.surfaces.gallery?.querySelectorAll<HTMLElement>('.tile').forEach((t) => t.setAttribute('aria-current', String(t.dataset.id === this.art.id)));
+  }
+
+  // ---- tune
+  private tuneEl: HTMLElement | null = null;
+  renderTune() {
+    const el = this.tuneEl;
+    if (!el) return;
+    const a = this.art;
+    const st = this.settings.get(a.id);
+    const save = () => this.settings.set(a.id, st);
+    const body = h('div', { class: 'panel-body' });
+    el.replaceChildren(this.head(a.name, a.blurb), body);
+
+    // palette: hover previews live, click commits
+    const sws = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Palette' });
+    const mkSw = (p: Palette | null) => {
+      const isCustom = !p;
+      const colors = p ? p.colors : st.custom;
+      const disc = h('span', { class: `sw-disc${isCustom && !colors ? ' empty' : ''}` });
+      if (colors) for (const c of colors.slice(0, 4)) disc.append(h('i', { style: `background:${c}` }));
+      else disc.append(svg(icons.plus));
+      const id = p ? p.id : 'custom';
+      const b = h('button', { class: `sw${isCustom ? ' custom' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(st.palette === id), 'aria-label': p ? p.name : 'Custom palette', 'data-tip': p ? p.name : 'Custom colours' }, disc);
+      b.addEventListener('pointerenter', () => { if (colors) { this.stage.previewPalette(colors); this.applyTheme({ id, name: '', colors, dark: p ? p.dark : lum(colors[0]) < 0.3 }); } });
+      b.addEventListener('pointerleave', () => { this.stage.previewPalette(null); this.applyTheme(); });
+      b.addEventListener('click', () => {
+        if (isCustom && !st.custom) st.custom = [...this.currentPalette().colors];
+        st.palette = id;
+        save();
+        this.stage.previewPalette(null);
+        this.applyTheme();
+        this.renderTune();
+      });
+      return b;
+    };
+    for (const p of a.palettes) sws.append(mkSw(p));
+    sws.append(mkSw(null));
+    body.append(h('div', { class: 'section-label' }, 'Palette'), sws);
+    if (st.palette === 'custom' && st.custom) {
+      const row = h('div', { class: 'custom-row' });
+      st.custom.forEach((c, i) => {
+        const inp = h('input', { type: 'color', value: c, 'aria-label': a.roles?.[i] ?? `Colour ${i + 1}` }) as HTMLInputElement;
+        inp.addEventListener('input', () => { st.custom![i] = inp.value; save(); this.applyTheme(); });
+        row.append(h('label', {}, inp, a.roles?.[i] ?? `Colour ${i + 1}`));
+      });
+      body.append(row);
+    }
+
+    // artwork-specific controls
+    body.append(h('div', { class: 'section-label' }, 'Artwork'));
+    for (const c of a.controls) {
+      body.append(slider({ label: c.label, hint: c.hint, min: c.min, max: c.max, step: c.step, value: st.params[c.id] ?? c.default, def: c.default, format: c.format,
+        onInput: (v) => { st.params[c.id] = v; save(); } }).el);
+    }
+    // shared controls
+    body.append(h('div', { class: 'section-label' }, 'Motion'));
+    const pct = (v: number) => `${Math.round(v * 100)}`;
+    const sh = st.shared;
+    body.append(
+      slider({ label: 'Sensitivity', hint: 'How much sound it takes to react', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
+      slider({ label: 'Calm ↔ Lively', hint: 'How strongly it moves with the music', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
+      slider({ label: 'Speed', hint: 'How fast everything drifts', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
+      slider({ label: 'Detail', hint: 'More detail needs a faster graphics chip', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => { sh.detail = v; save(); } }).el,
+    );
+
+    // presets
+    const list = this.presets[a.id] ?? [];
+    const pr = h('div', { class: 'row' });
+    for (const p of list) {
+      const b = h('button', { class: 'tb', type: 'button', 'data-tip': 'Recall this preset', onclick: () => { this.settings.set(a.id, structuredClone(p.s)); this.applyTheme(); this.renderTune(); } }, p.name);
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.menuAt(e as MouseEvent, [{ label: `Delete “${p.name}”`, run: () => { this.presets[a.id] = list.filter((x) => x !== p); prefs.set('presets', this.presets); this.renderTune(); } }]); });
+      pr.append(b);
+    }
+    const saveBtn = h('button', { class: 'tb primary', type: 'button', 'data-tip': 'Save these settings under a name' });
+    saveBtn.append(svg(icons.plus), 'Save');
+    saveBtn.addEventListener('click', () => {
+      const input = h('input', { class: 'sl-input', type: 'text', 'aria-label': 'Preset name', placeholder: 'Name', style: 'width:120px;text-align:left' }) as HTMLInputElement;
+      saveBtn.replaceWith(input);
+      input.focus();
+      const done = (ok: boolean) => {
+        const name = input.value.trim();
+        if (ok && name) { (this.presets[a.id] ??= []).push({ name: name.slice(0, 24), s: structuredClone(st) }); prefs.set('presets', this.presets); }
+        this.renderTune();
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
+      input.addEventListener('blur', () => done(true));
+    });
+    pr.append(saveBtn);
+    body.append(h('div', { class: 'section-label' }, 'Presets'), pr);
+
+    const surprise = h('button', { class: 'tb', type: 'button', 'data-tip': 'A new tasteful combination' });
+    surprise.append(svg(icons.shuffle), 'Surprise me');
+    surprise.addEventListener('click', () => this.surprise());
+    const reset = h('button', { class: 'tb', type: 'button', 'data-tip': 'Back to how it ships' });
+    reset.append(svg(icons.reset), 'Reset');
+    reset.addEventListener('click', () => { this.settings.set(a.id, this.settings.defaults(a.id)); this.applyTheme(); this.renderTune(); });
+    body.append(h('div', { class: 'panel-foot' }, surprise, reset));
+  }
+
+  /** Random but tasteful: curated palette, values near the defaults. */
+  surprise() {
+    const a = this.art, rng = new Rng();
+    const st = this.settings.get(a.id);
+    const others = a.palettes.filter((p) => p.id !== st.palette);
+    st.palette = rng.pick(others.length ? others : a.palettes).id;
+    for (const c of a.controls) {
+      const span = c.max - c.min;
+      st.params[c.id] = clamp(c.default + rng.gauss() * span * 0.16, c.min + span * 0.1, c.max - span * 0.1);
+    }
+    st.shared.lively = clamp(0.5 + rng.gauss() * 0.15, 0.2, 0.85);
+    st.shared.speed = clamp(1 + rng.gauss() * 0.15, 0.7, 1.4);
+    this.settings.set(a.id, st);
+    this.applyTheme();
+    this.renderTune();
+  }
+
+  // ---- input sheet
+  private inputList: HTMLElement | null = null;
+  private makeInputSheet() {
+    const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Choose music', hidden: true });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', 'data-key': 'Esc', onclick: () => this.close() });
+    close.append(svg(icons.close));
+    this.inputList = h('ul', { class: 'inputs' });
+    el.append(
+      h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'Listen to'), close),
+      this.inputList,
+      h('p', { class: 'sheet-note' }, 'Only the sound is used. Nothing is recorded or sent anywhere. ',
+        h('a', { class: 'text-link', tabindex: 0, role: 'button', onclick: () => this.toggle('screens') }, 'Put it on a big screen')),
+    );
+    this.refreshInputSheet();
+    return el;
+  }
+  private refreshInputSheet() {
+    const ul = this.inputList;
+    if (!ul) return;
+    const s = this.audio.support;
+    const cur = this.audio.kind;
+    const mac = /Mac/i.test(navigator.platform);
+    type Opt = { kind: InputKind | 'file'; icon: keyof typeof icons; name: string; desc: string; ok: boolean; run: () => void };
+    const opts: Opt[] = [
+      { kind: 'tab', icon: 'tab', name: 'A browser tab', desc: s.tab ? 'Spotify, YouTube, SoundCloud. Keep “Share tab audio” on.' : 'Needs Chrome or Edge on a computer.', ok: s.tab, run: () => this.useInput('tab') },
+      { kind: 'system', icon: 'screen', name: 'Your whole computer', desc: s.system ? 'Any app. Share the entire screen with “Share system audio” on.' : s.systemMaybe ? 'Any app. Share your entire screen with system audio on (macOS 14.2 or later).' : mac ? 'Needs Chrome on macOS 14.2 or later.' : 'Needs Chrome or Edge on Windows or ChromeOS.', ok: s.system || s.systemMaybe, run: () => this.useInput('system') },
+      { kind: 'mic', icon: 'mic', name: 'The room', desc: s.mic ? 'The microphone. For speakers, a TV or a record player.' : 'No microphone is available here.', ok: s.mic, run: () => this.useInput('mic') },
+      { kind: 'file', icon: 'file', name: 'A file', desc: 'Pick an audio file, or drop one anywhere.', ok: true, run: () => this.pickFile() },
+      { kind: 'demo', icon: 'note', name: `${DEMO.composer}, ${DEMO.title}`, desc: `The demo. Performed by ${DEMO.performer}.`, ok: true, run: () => this.useInput('demo') },
+    ];
+    // best first for this browser: supported options keep their order, unsupported sink
+    const sorted = [...opts.filter((o) => o.ok), ...opts.filter((o) => !o.ok)];
+    ul.replaceChildren(...sorted.map((o, i) => {
+      const active = cur === o.kind && this.audio.state === 'playing';
+      const b = h('button', { class: `inp${i === 0 && o.ok ? ' best' : ''}`, type: 'button', disabled: !o.ok, 'aria-current': String(active) },
+        svg(icons[o.icon]), h('span', { class: 'inp-name' }, o.name), h('span', { class: 'inp-state' }, active ? 'Listening' : ''), h('span', { class: 'inp-desc' }, o.desc));
+      b.addEventListener('click', o.run);
+      if (i === 0) b.setAttribute('data-autofocus', '');
+      return h('li', {}, b);
+    }));
+  }
+
+  // ---- help, screens, about
+  private makeHelp() {
+    const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Keyboard shortcuts', hidden: true });
+    const keys: [string, string][] = [
+      ['Space', 'Play or pause'], ['← →', 'Previous or next artwork'], ['G', 'Gallery'], ['T', 'Tune'],
+      ['I', 'Choose music'], ['A', 'Ambient'], ['F', 'Fullscreen'], ['?', 'This list'], ['Esc', 'Close'],
+    ];
+    const grid = h('div', { class: 'keys' });
+    for (const [k, d] of keys) grid.append(h('kbd', {}, k), h('span', {}, d));
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.close() });
+    close.append(svg(icons.close));
+    el.append(h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'Shortcuts'), close), grid);
+    return el;
+  }
+  private makeScreens() {
+    const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Put it on a big screen', hidden: true });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.close() });
+    close.append(svg(icons.close));
+    el.append(h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'On a big screen'), close),
+      h('div', { class: 'prose', html: `
+        <p><strong>Second monitor.</strong> Drag this window there and press F.</p>
+        <p><strong>TV by cable.</strong> Connect your laptop by HDMI, then press F.</p>
+        <p><strong>Chromecast or Google TV.</strong> In Chrome’s menu choose Cast, then Cast tab.</p>
+        <p><strong>Apple TV.</strong> On a Mac, use Screen Mirroring in Control Centre.</p>
+        <p><strong>The TV’s own browser.</strong> Open this site there and choose Ambient, or The room if the TV has a microphone.</p>
+        <p><strong>As a wallpaper.</strong> Add this site as a web wallpaper in Lively Wallpaper or Wallpaper Engine. It hears your computer’s sound without asking.</p>` }));
+    return el;
+  }
+  private makeAbout() {
+    const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'About Fūrin', hidden: true });
+    const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.close() });
+    close.append(svg(icons.close));
+    el.append(h('div', { class: 'sheet-head' }, h('div', { class: 'wordmark', style: 'font-size:18px' }, 'Fūrin'), close),
+      h('div', { class: 'prose', html: `
+        <p>A fūrin is a Japanese wind chime. It makes the invisible wind audible. This does the reverse: it makes music visible, as living paintings that move the way a dancer would.</p>
+        <p>Made by Stefan Tilke. It runs entirely in your browser. No account, no tracking, nothing uploaded.</p>
+        <p><strong>Demo music.</strong> ${DEMO.composer}, <em>${DEMO.title}</em>, performed by ${DEMO.performer}. ${DEMO.source}</p>
+        <p><strong>Type.</strong> Spectral by Production Type and Hanken Grotesk by Alfredo Marco Pradil, both under the SIL Open Font License.</p>` }),
+      h('p', { class: 'sheet-note' }, h('a', { class: 'text-link', tabindex: 0, role: 'button', onclick: () => this.toggle('help') }, 'Keyboard shortcuts')));
+    return el;
+  }
+
+  // ------------------------------------------------------------------ menus & notices
+  private menuEl: HTMLElement | null = null;
+  menuAt(e: MouseEvent | { clientX: number; clientY: number }, items: ({ label: string; key?: string; run: () => void } | '-')[]) {
+    this.closeMenu();
+    const m = h('div', { class: 'menu glass pop from-top', role: 'menu', hidden: true });
+    const btns: HTMLButtonElement[] = [];
+    for (const it of items) {
+      if (it === '-') { m.append(h('hr')); continue; }
+      const b = h('button', { class: 'mi', type: 'button', role: 'menuitem', tabindex: -1, onclick: () => { this.closeMenu(); it.run(); } }, h('span', {}, it.label), it.key ? h('kbd', {}, it.key) : '');
+      btns.push(b);
+      m.append(b);
+    }
+    this.ui.append(m);
+    m.hidden = false;
+    const r = m.getBoundingClientRect();
+    const x = Math.min(e.clientX, window.innerWidth - r.width - 8), y = Math.min(e.clientY, window.innerHeight - r.height - 8);
+    m.style.left = `${Math.max(8, x)}px`; m.style.top = `${Math.max(8, y)}px`;
+    m.hidden = true;
+    setOpen(m, true);
+    this.menuEl = m;
+    let i = -1;
+    const focus = (n: number) => { i = (n + btns.length) % btns.length; btns[i].focus(); };
+    m.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); focus(i + 1); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); focus(i - 1); }
+      else if (ev.key === 'Home') { ev.preventDefault(); focus(0); }
+      else if (ev.key === 'End') { ev.preventDefault(); focus(btns.length - 1); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this.closeMenu(); }
+      else if (ev.key.length === 1) {
+        const j = btns.findIndex((b, k) => k > i && b.textContent!.toLowerCase().startsWith(ev.key.toLowerCase()));
+        if (j >= 0) focus(j);
+      }
+    });
+    requestAnimationFrame(() => focus(0));
+  }
+  private closeMenu() {
+    if (!this.menuEl) return;
+    const m = this.menuEl; this.menuEl = null;
+    m.remove();
+  }
+  private canvasMenu(e: MouseEvent) {
+    const fav = this.favorites.includes(this.art.id);
+    this.menuAt(e, [
+      { label: 'Next artwork', key: '→', run: () => this.step(1) },
+      { label: 'Previous artwork', key: '←', run: () => this.step(-1) },
+      '-',
+      { label: fav ? 'Remove from favourites' : 'Add to favourites', run: () => this.toggleFavorite() },
+      { label: 'Tune', key: 'T', run: () => this.toggle('tune') },
+      { label: 'Copy share link', run: () => this.copyLink() },
+      '-',
+      { label: document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen', key: 'F', run: () => this.toggleFullscreen() },
+    ]);
+  }
+  private toggleFavorite() {
+    const i = this.favorites.indexOf(this.art.id);
+    if (i >= 0) this.favorites.splice(i, 1); else this.favorites.push(this.art.id);
+    prefs.set('favorites', this.favorites);
+    this.notice(i >= 0 ? `${this.art.name} removed from favourites.` : `${this.art.name} added to favourites.`, false, undefined, 2200);
+  }
+  private async copyLink() {
+    const url = location.origin + location.pathname + encodeShare(this.art.id, this.settings.get(this.art.id));
+    try { await navigator.clipboard.writeText(url); this.notice('Link copied. It opens this artwork with these settings.', false, undefined, 2800); }
+    catch { this.notice('Couldn’t copy. Here’s the link: ' + url, true, undefined, 8000); }
+  }
+
+  notice(msg: string, error = false, action?: { label: string; run: () => void }, ms = 6000) {
+    clearTimeout(this.noticeTimer);
+    this.noticeEl?.remove();
+    const n = h('div', { class: `notice glass pop chrome${error ? ' error' : ''}`, role: error ? 'alert' : 'status', hidden: true }, h('span', { class: 'msg' }, msg));
+    if (action) n.append(h('button', { class: 'tb primary', type: 'button', onclick: () => { action.run(); this.dismissNotice(); } }, action.label));
+    this.ui.append(n);
+    setOpen(n, true);
+    this.noticeEl = n;
+    this.noticeTimer = window.setTimeout(() => this.dismissNotice(), ms);
+    this.wake();
+  }
+  private dismissNotice() {
+    const n = this.noticeEl;
+    if (!n) return;
+    this.noticeEl = null;
+    setOpen(n, false);
+    setTimeout(() => n.remove(), 200);
+  }
+
+  // ------------------------------------------------------------------ global input
+  private bindGlobal() {
+    const canvasClick = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      if (this.menuEl) { this.closeMenu(); return; }
+      if (!this.started && !this.stage.ambient) { this.startListening(); return; }
+      if (this.open && this.open !== 'tune') this.close();
+    };
+    this.root.addEventListener('pointerdown', (e) => { if (e.target === this.stage.canvas) canvasClick(e); });
+    this.root.addEventListener('contextmenu', (e) => { if (e.target === this.stage.canvas) { e.preventDefault(); this.canvasMenu(e); } });
+    document.addEventListener('pointerdown', (e) => { if (this.menuEl && !this.menuEl.contains(e.target as Node)) this.closeMenu(); }, true);
+    document.addEventListener('keydown', (e) => this.onKey(e));
+    document.addEventListener('fullscreenchange', () => this.syncToggles());
+    for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, () => this.wake(), { passive: true });
+    // drag and drop a file anywhere
+    let drop: HTMLElement | null = null;
+    window.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      if (!drop) { drop = h('div', { class: 'drop' }, 'Drop to listen'); document.body.append(drop); }
+    });
+    const clear = () => { drop?.remove(); drop = null; };
+    window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) clear(); });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault(); clear();
+      const f = [...(e.dataTransfer?.files ?? [])].find((x) => x.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i.test(x.name));
+      if (f) this.playFile(f); else this.notice('That isn’t an audio file.', true, undefined, 3000);
+    });
+    window.addEventListener('offline', () => this.notice('You’re offline. Everything here still works.', false, undefined, 4000));
+  }
+
+  private onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const inMenu = !!this.menuEl;
+    switch (e.key) {
+      case 'Escape': if (inMenu) this.closeMenu(); else if (this.open) this.close(); return;
+      case ' ': if (t.closest('button, [role="slider"]')) return; e.preventDefault(); this.togglePlay(); return;
+      case 'ArrowRight': if (t.closest('[role="slider"], .gallery, .menu')) return; this.step(1); return;
+      case 'ArrowLeft': if (t.closest('[role="slider"], .gallery, .menu')) return; this.step(-1); return;
+    }
+    if (inMenu) return;
+    const k = e.key.toLowerCase();
+    this.keyboardOpened = true;
+    setTimeout(() => (this.keyboardOpened = false), 0);
+    if (k === 'f') this.toggleFullscreen();
+    else if (k === 't') this.toggle('tune');
+    else if (k === 'g') this.toggle('gallery');
+    else if (k === 'a') this.setAmbient(!this.stage.ambient);
+    else if (k === 'i') this.toggle('input');
+    else if (e.key === '?') this.toggle('help');
+  }
+
+  private wake() {
+    document.body.classList.remove('idle');
+    this.armIdle();
+  }
+  private armIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = window.setTimeout(() => {
+      if (this.open || this.menuEl || isTouch() && this.open) { this.armIdle(); return; }
+      if (this.bar.matches(':hover') || this.bar.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')) { this.armIdle(); return; }
+      this.tips.hide();
+      document.body.classList.add('idle');
+    }, 3500);
+  }
+}
+
+function lum(c: string) { const [r, g, b] = hex(c); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }

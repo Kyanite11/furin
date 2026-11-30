@@ -1,16 +1,11 @@
+/* Fūrin tokens. See DESIGN-SYSTEM.md. Two surface themes follow the artwork:
+   light washi glass over light artworks, dark lacquer glass over dark ones. */
 :root {
   --ink-0: #0d0c0b;
   --ink-1: #161412;
   --paper-0: #f1ece3;
-  --paper-1: rgba(241, 236, 227, 0.72);
-  --paper-2: rgba(241, 236, 227, 0.48);
-  --line: rgba(241, 236, 227, 0.12);
-  --line-strong: rgba(241, 236, 227, 0.22);
   --tint: #a8432f;
-  --accent: color-mix(in oklab, var(--tint) 62%, var(--paper-0));
-  --surface: color-mix(in oklab, rgba(20, 18, 16, 0.58), var(--tint) 6%);
-  --surface-solid: rgba(20, 18, 16, 0.94);
-  --danger: #c8735a;
+  --danger: #b4583e;
   --hair: 1px;
   --r-surface: 10px;
   --r-control: 7px;
@@ -23,19 +18,68 @@
   --t-panel: 260ms;
   --font-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Spectral', 'Iowan Old Style', Georgia, serif;
+  --blur: blur(22px) saturate(1.12);
+
+  /* dark theme (default) */
+  --fg: #f1ece3;
+  --fg-1: rgba(241, 236, 227, 0.76);
+  --fg-2: rgba(241, 236, 227, 0.52);
+  --line: rgba(241, 236, 227, 0.13);
+  --line-strong: rgba(241, 236, 227, 0.24);
+  --wash: rgba(241, 236, 227, 0.07);
+  --wash-strong: rgba(241, 236, 227, 0.12);
+  --surface: color-mix(in oklab, rgba(22, 20, 18, 0.66), var(--tint) 5%);
+  --surface-strong: color-mix(in oklab, rgba(22, 20, 18, 0.84), var(--tint) 4%);
+  --surface-solid: #1b1916;
+  --tip: rgba(16, 15, 13, 0.92);
+  --tip-fg: #f1ece3;
+  --accent: color-mix(in oklab, var(--tint) 58%, #f1ece3);
+  --lift: 0 14px 40px -26px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
+:root[data-theme='light'] {
+  --fg: #1c1a17;
+  --fg-1: rgba(28, 26, 23, 0.74);
+  --fg-2: rgba(28, 26, 23, 0.52);
+  --line: rgba(28, 26, 23, 0.12);
+  --line-strong: rgba(28, 26, 23, 0.24);
+  --wash: rgba(28, 26, 23, 0.055);
+  --wash-strong: rgba(28, 26, 23, 0.1);
+  --surface: color-mix(in oklab, rgba(247, 243, 235, 0.66), var(--tint) 4%);
+  --surface-strong: color-mix(in oklab, rgba(247, 243, 235, 0.86), var(--tint) 3%);
+  --surface-solid: #f3eee5;
+  --tip: rgba(28, 26, 23, 0.92);
+  --tip-fg: #f3eee5;
+  --accent: color-mix(in oklab, var(--tint) 82%, #1c1a17);
+  --lift: 0 14px 40px -28px rgba(40, 30, 20, 0.35);
+  color-scheme: light;
+}
 @media (min-resolution: 2dppx) { :root { --hair: 0.5px; } }
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme='light'] { --surface: var(--surface-solid); --surface-strong: var(--surface-solid); --blur: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, :root[data-theme='light'] { --surface: var(--surface-solid); --surface-strong: var(--surface-solid); }
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--ink-1); overflow: hidden; }
 body {
   font: 400 12.5px/1.35 var(--font-ui);
-  color: var(--paper-0);
+  color: var(--fg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   font-variant-numeric: tabular-nums;
   overscroll-behavior: none;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--t-base) var(--ease-out);
 }
 #app { position: fixed; inset: 0; }
 canvas.stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-button { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus { outline: none; }
+:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; border-radius: var(--r-control); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.idle, body.idle * { cursor: none !important; }
