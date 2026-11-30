@@ -86,6 +86,7 @@ ${SCENE}
 out vec2 vLocal;
 out vec3 vCol;
 out float vSeed;
+flat out float vFam;
 float hh(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
   int k = gl_VertexID % 6;
@@ -100,10 +101,14 @@ void main() {
   }
   float s = uSize * mix(0.6, 1.4, hh(vec2(id * 0.7, uSeed * 1.3)));
   float ang = flowAngle(p) + (hh(vec2(id, 3.1 + uSeed)) - 0.5) * 0.35;
-  float len = s * mix(2.2, 4.2, hh(vec2(uSeed * 0.3, id)));
+  // four families of mark: 0 dab, 1 comma, 2 sweep, 3 dry drag
+  float fam = floor(hh(vec2(id * 1.7, uSeed + 11.0)) * 4.0);
+  float r1 = hh(vec2(uSeed * 0.3, id));
+  float len = s * (fam == 0.0 ? mix(1.1, 1.9, r1) : fam == 1.0 ? mix(2.2, 3.6, r1) : fam == 2.0 ? mix(3.8, 6.5, r1) : mix(2.6, 4.6, r1));
+  s *= fam == 0.0 ? 1.15 : fam == 2.0 ? 0.62 : fam == 3.0 ? 0.9 : 1.0;
   vec2 dir = vec2(cos(ang), sin(ang));
   vec2 nrm = vec2(-dir.y, dir.x);
-  float bend = (hh(vec2(id, 7.7 + uSeed)) - 0.5) * 1.2;
+  float bend = (hh(vec2(id, 7.7 + uSeed)) - 0.5) * (fam == 1.0 ? 2.4 : fam == 2.0 ? 1.8 : 0.9);
   vec2 pos = p + dir * c.x * len * 0.5 + nrm * (c.y * s * 0.5 + (c.x * c.x - 0.4) * bend * s * 0.5);
   vLocal = c;
   vec3 col = scene(p);
@@ -112,23 +117,33 @@ void main() {
   vec3 jh = (vec3(hh(vec2(id, 1.0 + uSeed)), hh(vec2(id, 2.0 + uSeed)), hh(vec2(id, 4.0 + uSeed))) - 0.5) * 0.06;
   vCol = max(col * (1.0 + jv) + jh * col, 0.0);
   vSeed = hh(vec2(id, uSeed * 2.0)) * 50.0;
+  vFam = fam;
   gl_Position = vec4(pos.x / uAspect * 2.0 - 1.0, pos.y * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const FRAG = PRELUDE.replace('in vec2 vUv;', 'in vec2 vLocal;\nin vec3 vCol;\nin float vSeed;') + `
+const FRAG = PRELUDE.replace('in vec2 vUv;', 'in vec2 vLocal;\nin vec3 vCol;\nin float vSeed;\nflat in float vFam;') + `
 uniform float uAlpha;
 void main() {
   vec2 l = vLocal;
   // stroke body: blunt start, feathered end, bristle streaks along its length
   // rounded, loaded start; tapering, dragged-out end
-  float taper = 1.0 - 0.45 * smoothstep(-0.2, 1.0, l.x);
-  float ex = max(abs(l.x) - 0.55, 0.0) / 0.45;
-  float d = length(vec2(ex, l.y / taper));
-  float rag = 0.12 * vnoise(vec2(l.x * 5.0, l.y * 3.0) + vSeed);
-  float end = smoothstep(1.0, 0.78, d + rag);
-  float side = 1.0;
+  float fam = vFam;
+  // each family has its own body: dabs swell in the middle, commas are loaded
+  // at the start and trail off, sweeps taper at both ends, drags break up
+  float taper = fam == 0.0 ? 1.0 - 0.25 * l.x * l.x
+              : fam == 1.0 ? 1.0 - 0.78 * smoothstep(-0.4, 1.0, l.x)
+              : fam == 2.0 ? 0.3 + 0.7 * (1.0 - l.x * l.x)
+              : 1.0 - 0.35 * smoothstep(-0.2, 1.0, l.x);
+  float rnd = fam == 0.0 ? 0.35 : 0.55;
+  float ex = max(abs(l.x) - rnd, 0.0) / (1.0 - rnd);
+  float d = length(vec2(ex, l.y / max(taper, 0.05)));
+  float ragA = fam == 3.0 ? 0.22 : fam == 0.0 ? 0.16 : 0.1;
+  float rag = ragA * (vnoise(vec2(l.x * 5.0, l.y * 3.0) + vSeed) - 0.3) + 0.05 * vnoise(vec2(l.x * 17.0, l.y * 9.0) - vSeed);
+  float end = smoothstep(1.0, 0.8, d + rag);
   float br = vnoise(vec2(l.y * 9.0 + vSeed, l.x * 0.6)) * 0.7 + vnoise(vec2(l.y * 23.0 - vSeed, l.x)) * 0.3;
-  float a = end * side * (0.6 + 0.4 * smoothstep(0.25, 0.65, br));
+  // paint runs out along the stroke: drags break into bristle streaks toward the end
+  float dry = fam == 3.0 ? smoothstep(-0.6, 1.0, l.x) * 0.75 : fam == 2.0 ? smoothstep(0.2, 1.0, l.x) * 0.4 : 0.0;
+  float a = end * (0.62 + 0.38 * smoothstep(0.25, 0.65, br)) * smoothstep(dry - 0.05, dry + 0.12, br + 0.25);
   // impasto: bristle ridges catch the light from the upper left
   float ridge = vnoise(vec2(l.y * 9.0 + vSeed + 0.15, l.x * 0.6)) - vnoise(vec2(l.y * 9.0 + vSeed - 0.15, l.x * 0.6));
   vec3 col = vCol * (1.0 + ridge * 0.18 + (1.0 - abs(l.y)) * 0.04);
