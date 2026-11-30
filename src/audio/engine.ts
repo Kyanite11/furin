@@ -159,6 +159,7 @@ export class AudioEngine {
     this.trackTitle = `${d.composer} · ${d.title}`;
     if (!this.media.src.endsWith(d.url.split('/').pop()!)) {
       this.revokeUrl();
+      this.extractor.reset();
       this.media.src = d.url;
       this.media.loop = true;
     }
