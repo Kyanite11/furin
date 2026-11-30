@@ -727,7 +727,7 @@ export class App {
   }
 
   private onKey(e: KeyboardEvent) {
-    const t = e.target as HTMLElement;
+    const t = (e.target instanceof Element ? e.target : document.body) as HTMLElement;
     if (t.closest('input, textarea, select, [contenteditable]')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const inMenu = !!this.menuEl;
