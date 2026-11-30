@@ -82,6 +82,17 @@ void main() {
     land = smoothstep(ridge + 0.0015, ridge - 0.0015, yy);
   }
   c = mix(c, uLand, land * (uv.y >= hz ? 1.0 : 0.85));
+  // pines on the near shore frame the lake, darker than anything else
+  float edge = max(smoothstep(0.3, 0.0, uv.x), smoothstep(uAspect - 0.3, uAspect, p.x) );
+  float cell = floor(p.x * 14.0);
+  float cx = (cell + 0.3 + 0.4 * hash12(vec2(cell, 3.0))) / 14.0;
+  float th = (0.08 + 0.2 * hash12(vec2(cell, 9.0))) * edge;
+  float ty = uv.y / max(th, 1e-3);                          // 0 at the foot .. 1 at the tip
+  float tiers = 0.75 + 0.25 * fract(ty * 6.0);
+  float halfW = (1.0 - ty) * th * 0.32 * tiers * (0.7 + 0.5 * hash12(vec2(cell, 5.0)));
+  float tree = step(ty, 1.0) * step(abs(p.x - cx), halfW) * step(0.0, th - 0.01);
+  float ground = smoothstep(0.035 + 0.02 * fbm(vec2(p.x * 4.0, 7.0), 2), 0.0, uv.y) * edge;
+  c = mix(c, uLand * 0.6, max(tree, ground));
   // highlights roll off softly
   c = c / (1.0 + max(c - 0.7, 0.0) * 0.9);
   fragColor = vec4(c, 1.0);
@@ -98,6 +109,9 @@ const palettes: Palette[] = [
 class Aurora extends FlowArt {
   private pCurtain: Program;
   private sm = new Float32Array(SPEC_N);
+  private meteor: { x: number; y: number; vx: number; vy: number; life: number } | null = null;
+  private snapPrev = 0;
+  private meteorCool = 0;
   constructor(ctx: ArtContext) {
     super(ctx, 'aurora', palettes[0], 64, SHOW);
     this.pCurtain = ctx.program('aurora.curtain', CURTAIN);
@@ -117,6 +131,24 @@ class Aurora extends FlowArt {
       .fv('uSpec', this.sm).f('uGain', (0.45 + 0.35 * lively) * (1 - Math.pow(this.keep(f), Math.max(f.dt, 1e-4))))
       .f('uLow', lo[0], lo[1], lo[2]).f('uHigh', hi[0], hi[1], hi[2]);
     blit(this.ctx.gl, this.fb.read);
+    // now and then a bright hit sends a shooting star across the sky
+    const snapHit = a.snap > 0.45 && a.snap > this.snapPrev + 0.15;
+    this.snapPrev = a.snap;
+    this.meteorCool -= f.realDt;
+    if (snapHit && !this.meteor && this.meteorCool <= 0 && Math.random() < 0.35) {
+      const left = Math.random() < 0.5;
+      this.meteor = { x: this.aspect * (left ? 0.15 + 0.3 * Math.random() : 0.55 + 0.3 * Math.random()), y: 0.85 + 0.1 * Math.random(), vx: (left ? 1 : -1) * (0.5 + 0.3 * Math.random()), vy: -0.25 - 0.15 * Math.random(), life: 1 };
+      this.meteorCool = 6;
+    }
+    const m = this.meteor;
+    if (m) {
+      const x0 = m.x, y0 = m.y;
+      m.x += m.vx * f.realDt; m.y += m.vy * f.realDt; m.life -= f.realDt / 0.9;
+      const hi = this.col(2);
+      const fade = Math.sin(Math.PI * Math.max(0, m.life));
+      this.line([x0, y0, this.px * 0.9, fade * 0.9, m.x, m.y, this.px * 1.2, fade], [1, 1, 1], hi, 0.9, 4, 0);
+      if (m.life <= 0) this.meteor = null;
+    }
   }
   protected bg(): [number, number, number] { return this.col(0); }
   // the show pass needs the sky and land colours too
