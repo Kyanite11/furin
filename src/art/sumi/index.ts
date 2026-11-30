@@ -395,8 +395,10 @@ class Sumi implements ArtworkInstance {
     const a = f.audio;
     const lively = f.shared.lively;
     // splatter on bright onsets
-    if (a.onset && (a.bands[5] > 0.55 || a.bands[4] > 0.7) && this.rng.chance(0.25 + (f.params.splatter ?? 0.4) * 0.6)) {
-      const amt = a.onsetStrength * (f.params.splatter ?? 0.4) * (0.5 + lively);
+    this.splatCool -= f.realDt;
+    if (this.splatCool <= 0 && ((a.onset && (a.bands[5] > 0.55 || a.bands[4] > 0.7)) || a.snap > 0.6) && this.rng.chance(0.2 + (f.params.splatter ?? 0.4) * 0.5)) {
+      const amt = Math.max(a.onsetStrength, a.snap * 0.8) * (f.params.splatter ?? 0.4) * (0.5 + lively);
+      this.splatCool = 2.5;
       if (amt > 0.08) for (const s of M.splatter(this.rng, this.lastPos.x + this.rng.gauss() * 0.05, this.lastPos.y + this.rng.gauss() * 0.05, amt, f.params.brush ?? 1, f.params.ink ?? 1)) this.live.push(new LiveStroke(s));
     }
     // one brush: next stroke starts when the previous ends, on an onset (or after a breath)
@@ -414,7 +416,7 @@ class Sumi implements ArtworkInstance {
         const cap = 3.2 - 0.8 * a.energySlow;
         if (this.coverage() > cap) return;
         this.waitForOnset += f.realDt;
-        const breathe = 1.2 + (1 - a.energySlow) * 2.5;
+        const breathe = 0.5 + (1 - a.energySlow) * 2.2;
         if (this.waitForOnset < breathe && !a.bigMoment) return;
         if (!a.onset && !a.bigMoment && this.waitForOnset < breathe + 3) return;
         this.waitForOnset = 0;
@@ -423,15 +425,15 @@ class Sumi implements ArtworkInstance {
     }
     // the next stroke of the motif waits for the music
     this.waitForOnset += f.realDt;
-    const patience = 0.35 + (1 - a.energyFast) * 1.6;
-    if (!(a.onset || a.beat || this.waitForOnset > patience * 2.4 || this.queue[0]?.duration < 0.1 && this.waitForOnset > 0.06)) return;
+    const patience = 0.15 + (1 - a.energyFast) * 1.4;
+    if (!(a.onset || a.beat || a.kick > 0.5 || this.waitForOnset > patience * 2.4 || this.queue[0]?.duration < 0.1 && this.waitForOnset > 0.06)) return;
     this.waitForOnset = 0;
     // play small strokes (dots, petals) in quick bursts
     let n = 0;
     while (this.queue.length && n < 6) {
       const spec = this.queue.shift()!;
       // the music sets the pace and the wetness of each stroke
-      const k = 1.25 - 0.55 * a.energyFast - 0.25 * lively;
+      const k = 1.4 - 0.85 * a.energyFast - 0.25 * lively;
       spec.duration *= clamp(k, 0.55, 1.4) / Math.max(0.3, f.shared.speed);
       spec.water *= (f.params.bleed ?? 1) * (0.75 + 0.5 * a.energySlow);
       spec.ink = clamp(spec.ink * (0.85 + 0.3 * a.onsetStrength), 0, 1.2);
@@ -441,6 +443,7 @@ class Sumi implements ArtworkInstance {
     }
   }
 
+  private splatCool = 0;
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
     this.time += f.dt;
@@ -449,7 +452,7 @@ class Sumi implements ArtworkInstance {
 
     // decay composition weights in step with the shader fade
     const a = f.audio;
-    const half = (a.silence > 0.5 ? 28 : 75) / (this.coverage() > 3 ? 1.8 : 1);
+    const half = (a.silence > 0.5 ? 28 : 50) / (this.coverage() > 3 ? 1.8 : 1);
     const fade = 1 - Math.pow(0.5, f.dt / half);
     for (const p of this.placed) p.w *= 1 - fade;
     this.placed = this.placed.filter((p) => p.w > 0.08);
@@ -457,7 +460,8 @@ class Sumi implements ArtworkInstance {
     const steps = this.ctx.preview ? 3 : [4, 5, 5, 6][this.ctx.tier] ?? 5;
     const bleed = f.params.bleed ?? 1;
     // pressure follows the music live: the dancer, not the meter
-    for (const l of this.live) l.pressureMod = (0.88 + 0.32 * a.energyFast * (0.4 + f.shared.lively)) * f.motion + (1 - f.motion);
+    // every beat presses the brush harder: strokes swell on the kick
+    for (const l of this.live) l.pressureMod = (0.8 + (0.4 * a.energyFast + 0.75 * a.kick) * (0.4 + f.shared.lively)) * f.motion + (1 - f.motion);
     const stepDt = f.dt / steps;
     for (let s = 0; s < steps; s++) {
       this.segs.length = 0;
