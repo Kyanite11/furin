@@ -339,6 +339,7 @@ export class Stage {
     this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), cur.def.finish, inc ? inc.def.finish : null, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
 
     if (probe) this.gpuEnd(probe);
+    if (import.meta.env.DEV && this.devCapture) this.devCapture(this.canvas);
     if (this.next && this.mixT >= 1) {
       this.disposeSlot(this.cur);
       this.cur = this.next;
@@ -382,6 +383,8 @@ export class Stage {
 
   get qualityScale() { return SCALES[this.scaleIdx]; }
 
+  /** dev: called right after each drawn frame, while the drawing buffer is still valid. */
+  devCapture: ((c: HTMLCanvasElement) => void) | null = null;
   /** dev: run `frames` frames synchronously (Ambient score), then save a PNG to .snaps/name.png */
   async snap(name: string, frames = 0, fps = 30) {
     if (!import.meta.env.DEV) return;

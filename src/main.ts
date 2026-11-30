@@ -16,12 +16,32 @@ if (import.meta.env.DEV) {
     return app.stage.snap(name ?? id, frames);
   };
   w.art = (id: string) => app.setArtwork(byId(id)!, true);
-  // dev: play the synthetic electronic test loop (public/test-loop.wav, untracked)
-  w.loop = async () => {
+  // dev: play a test track from public/ (test-loop.wav, test-funk.wav are untracked)
+  w.loop = async (name = 'test-loop.wav') => {
     app.stage.ambient = false;
-    const b = await (await fetch('test-loop.wav')).blob();
-    return app.playFile(new File([b], 'test-loop.wav', { type: 'audio/wav' }));
+    const b = await (await fetch(name)).blob();
+    return app.playFile(new File([b], name, { type: name.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav' }));
   };
+  // dev: a contact sheet of n frames, one every `ms`, saved to .snaps/<name>.png.
+  // Motion can only be judged over time: read the sheet left to right, top to bottom.
+  w.strip = (name: string, n = 12, ms = 250, cols = 4) => new Promise<void>((done) => {
+    const src = app.stage.canvas;
+    const tw = 480, th = Math.round(tw * src.height / src.width);
+    const sheet = document.createElement('canvas');
+    sheet.width = tw * cols; sheet.height = th * Math.ceil(n / cols);
+    const g = sheet.getContext('2d')!;
+    let i = 0, next = performance.now();
+    app.stage.devCapture = (c) => {
+      const now = performance.now();
+      if (now < next) return;
+      next = now + ms;
+      g.drawImage(c, (i % cols) * tw, Math.floor(i / cols) * th, tw, th);
+      if (++i >= n) {
+        app.stage.devCapture = null;
+        fetch(`/__snap?name=${encodeURIComponent(name)}`, { method: 'POST', body: sheet.toDataURL('image/png') }).then(() => done());
+      }
+    };
+  });
 }
 
 // installable and offline after the first visit (not in dev, not from a folder)

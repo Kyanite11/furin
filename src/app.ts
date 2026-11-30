@@ -1,7 +1,7 @@
 // The interface: bar, gallery, Tune, input sheet, menus, notices, shortcuts,
 // idle fade and every state. Quiet by default; the artwork is the product.
 
-import { AudioEngine, DEMO, type InputKind } from './audio/engine';
+import { AudioEngine, DEMO, DEMOS, type InputKind } from './audio/engine';
 import { Stage, type ArtSettings } from './core/stage';
 import { Settings, prefs } from './core/settings';
 import { ARTWORKS, COLLECTIONS, byId } from './art/registry';
@@ -181,7 +181,7 @@ export class App {
     p.hidden = !mediaKind;
     const labels: Record<string, string> = { tab: 'Browser tab', system: 'Computer audio', mic: 'Microphone', wallpaper: 'Computer audio' };
     let line = this.stage.ambient ? 'Ambient' : a.kind ? (labels[a.kind] ?? a.trackTitle) : 'Nothing playing';
-    if (a.kind === 'demo') line = `${DEMO.composer} · ${DEMO.title}`;
+    if (a.kind === 'demo') line = `${a.demo.composer} · ${a.demo.title}`;
     if (a.kind === 'file') line = a.trackTitle;
     if (a.state === 'starting') line = 'Connecting…';
     this.els.src.textContent = line;
@@ -248,12 +248,12 @@ export class App {
     this.notice(on ? 'Ambient. The artwork drifts on its own.' : 'Listening again.', false, undefined, 2600);
   }
 
-  async useInput(kind: InputKind) {
+  async useInput(kind: InputKind, demoIndex?: number) {
     this.started = true;
     this.syncStartHint();
     if (this.stage.ambient) { this.stage.ambient = false; prefs.set('ambient', false); this.syncToggles(); }
     let ok = false;
-    if (kind === 'demo') ok = await this.audio.playDemo();
+    if (kind === 'demo') ok = await this.audio.playDemo(demoIndex);
     else if (kind === 'tab' || kind === 'system') ok = await this.audio.captureDisplay(kind);
     else if (kind === 'mic') ok = await this.audio.captureMic();
     if (ok) {
@@ -555,7 +555,7 @@ export class App {
       { kind: 'system', icon: 'screen', name: 'Your whole computer', desc: s.system ? 'Any app. Share the entire screen with “Share system audio” on.' : s.systemMaybe ? 'Any app. Share your entire screen with system audio on (macOS 14.2 or later).' : mac ? 'Needs Chrome on macOS 14.2 or later.' : 'Needs Chrome or Edge on Windows or ChromeOS.', ok: s.system || s.systemMaybe, run: () => this.useInput('system') },
       { kind: 'mic', icon: 'mic', name: 'The room', desc: s.mic ? 'The microphone. For speakers, a TV or a record player.' : 'No microphone is available here.', ok: s.mic, run: () => this.useInput('mic') },
       { kind: 'file', icon: 'file', name: 'A file', desc: 'Pick an audio file, or drop one anywhere.', ok: true, run: () => this.pickFile() },
-      { kind: 'demo', icon: 'note', name: `${DEMO.composer}, ${DEMO.title}`, desc: `The demo. Performed by ${DEMO.performer}.`, ok: true, run: () => this.useInput('demo') },
+      ...DEMOS.map((d, i): Opt => ({ kind: 'demo', icon: 'note', name: `${d.composer}, ${d.title}`, desc: `Demo music, performed by ${d.performer}.`, ok: true, run: () => this.useInput('demo', i) })),
     ];
     // best first for this browser: supported options keep their order, unsupported sink
     const sorted = [...opts.filter((o) => o.ok), ...opts.filter((o) => !o.ok)];
@@ -605,7 +605,7 @@ export class App {
       h('div', { class: 'prose', html: `
         <p>A fūrin is a Japanese wind chime. It makes the invisible wind audible. This does the reverse: it makes music visible, as living paintings that move the way a dancer would.</p>
         <p>Made by Stefan Tilke. It runs entirely in your browser. No account, no tracking, nothing uploaded.</p>
-        <p><strong>Demo music.</strong> ${DEMO.composer}, <em>${DEMO.title}</em>, performed by ${DEMO.performer}. ${DEMO.source}</p>
+        <p><strong>Demo music.</strong> ${DEMOS.map((d) => `${d.composer}, <em>${d.title}</em>, performed by ${d.performer}. ${d.source}`).join(' ')}</p>
         <p><strong>Type.</strong> Spectral by Production Type and Hanken Grotesk by Alfredo Marco Pradil, both under the SIL Open Font License.</p>` }),
       h('p', { class: 'sheet-note' }, h('a', { class: 'text-link', tabindex: 0, role: 'button', onclick: () => this.toggle('help') }, 'Keyboard shortcuts')));
     return el;

@@ -21,14 +21,14 @@ uniform float uSun;       // sun size
 uniform float uHaze;
 uniform float uLift;      // big-moment glow
 uniform vec3 uSkyHi, uSkyLo, uSunCol, uLand, uLines;
-uniform float uSpec[24];  // spectrum, bass at the centre of the skyline
+uniform float uSpec[64];  // spectrum, bass at the centre of the skyline
 uniform float uKick;      // low hit envelope
 uniform float uSnap;      // bright hit envelope
 uniform float uEnergy;
 
 // smooth spectrum lookup: x 0..1 → bar value (Catmull-free, cosine blend)
 float spec(float x) {
-  float fx = clamp(x, 0.0, 1.0) * 22.999;
+  float fx = clamp(x, 0.0, 1.0) * 62.999;
   int i = int(fx);
   float a = uSpec[i], b = uSpec[i + 1];
   float t = fx - float(i);

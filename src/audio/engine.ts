@@ -1,7 +1,7 @@
 // One audio engine for every input path. Only audio is ever used: video tracks
 // from screen/tab capture are stopped immediately and never rendered.
 
-import { FeatureExtractor, type AudioFeatures } from './features';
+import { FeatureExtractor, WAVE_N, type AudioFeatures } from './features';
 
 export type InputKind = 'demo' | 'file' | 'tab' | 'system' | 'mic' | 'wallpaper';
 export type EngineState = 'idle' | 'starting' | 'playing' | 'paused' | 'error';
@@ -16,13 +16,25 @@ export interface InputSupport {
   demo: true;
 }
 
-export const DEMO = {
-  url: 'audio/gymnopedie-1.mp3',
-  title: 'Gymnopédie No. 1',
-  composer: 'Erik Satie',
-  performer: 'Robin Alciatore',
-  source: 'Musopen, via Wikimedia Commons. Public domain.',
-};
+export interface DemoTrack { url: string; title: string; composer: string; performer: string; source: string }
+export const DEMOS: DemoTrack[] = [
+  {
+    url: 'audio/goldberg-var1.mp3',
+    title: 'Goldberg Variations, Variation 1',
+    composer: 'J. S. Bach',
+    performer: 'Kimiko Ishizaka',
+    source: 'The Open Goldberg Variations. Released into the public domain (CC0).',
+  },
+  {
+    url: 'audio/gymnopedie-1.mp3',
+    title: 'Gymnopédie No. 1',
+    composer: 'Erik Satie',
+    performer: 'Robin Alciatore',
+    source: 'Musopen, via Wikimedia Commons. Public domain.',
+  },
+];
+/** The default demo. */
+export const DEMO = DEMOS[0];
 
 export function detectSupport(): InputSupport {
   const ua = navigator.userAgent;
@@ -129,14 +141,18 @@ export class AudioEngine {
   }
 
   /** Must be called from a user gesture for autoplay. Resolves false if blocked. */
-  async playDemo(): Promise<boolean> {
+  demoIndex = 0;
+  get demo() { return DEMOS[this.demoIndex] ?? DEMO; }
+  async playDemo(index = this.demoIndex): Promise<boolean> {
     this.stopCapture();
     this.kind = 'demo';
+    this.demoIndex = index;
+    const d = this.demo;
     this.extractor.opts.kind = 'line';
-    this.trackTitle = `${DEMO.composer} · ${DEMO.title}`;
-    if (!this.media.src.endsWith(DEMO.url.split('/').pop()!)) {
+    this.trackTitle = `${d.composer} · ${d.title}`;
+    if (!this.media.src.endsWith(d.url.split('/').pop()!)) {
       this.revokeUrl();
-      this.media.src = DEMO.url;
+      this.media.src = d.url;
       this.media.loop = true;
     }
     this.connectMedia();
@@ -314,7 +330,21 @@ export class AudioEngine {
     a.getFloatFrequencyData(fr);
     for (let i = 0; i < fr.length; i++) m[i] = fr[i] === -Infinity ? 0 : Math.pow(10, fr[i] / 20);
     ex.process(m, this.ctx!.sampleRate / a.fftSize, dt);
+    // waveform for scopes: the newest 1024 samples, auto-gained so quiet and
+    // loud programmes both fill the frame
+    const td = this.td ?? (this.td = new Float32Array(a.fftSize));
+    a.getFloatTimeDomainData(td);
+    let ss = 0;
+    const off = td.length - WAVE_N;
+    for (let i = 0; i < WAVE_N; i++) ss += td[off + i] * td[off + i];
+    const rms = Math.sqrt(ss / WAVE_N);
+    const want = rms > 1e-4 ? 0.22 / rms : this.waveGain;
+    this.waveGain += (Math.min(want, 60) - this.waveGain) * (want < this.waveGain ? 0.3 : 0.02);
+    const w = ex.f.wave;
+    for (let i = 0; i < WAVE_N; i++) w[i] = Math.max(-1, Math.min(1, td[off + i] * this.waveGain));
   }
+  private td: Float32Array<ArrayBuffer> | null = null;
+  private waveGain = 4;
 
   get currentTime() { return this.media.currentTime; }
 }

@@ -2,8 +2,8 @@
 // App shell and hashed assets are cached as they are fetched (cache-first);
 // the page itself is network-first so updates arrive. Audio range requests
 // are answered from the cached full file.
-const VERSION = 'furin-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './audio/gymnopedie-1.mp3', './icons/icon.svg', './icons/icon-192.png'];
+const VERSION = 'furin-v2';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './audio/goldberg-var1.mp3', './audio/gymnopedie-1.mp3', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

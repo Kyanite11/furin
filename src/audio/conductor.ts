@@ -2,7 +2,7 @@
 // plays; a slow generative score in Ambient mode or when nothing is playing,
 // cross-blended so the artwork never snaps between the two.
 
-import { emptyFeatures, env, SPEC_N, type AudioFeatures } from './features';
+import { emptyFeatures, env, SPEC_N, WAVE_N, type AudioFeatures } from './features';
 import { noise1, Rng } from '../lib/rng';
 
 export class AmbientScore {
@@ -25,6 +25,13 @@ export class AmbientScore {
     for (let k = 0; k < SPEC_N; k++) {
       const shape = Math.exp(-Math.pow((k - 6 - 8 * noise1(t / 11, 7)) / 7, 2));
       f.spectrum[k] = env(f.spectrum[k], f.energyFast * (0.25 + 0.75 * shape) * (0.6 + 0.4 * noise1(t / 0.9 + k * 0.37, 20)), dt, 0.15, 0.4);
+    }
+    // a soft chord for the scopes: three partials drifting in and out
+    const amp = 0.15 + 0.35 * f.energyFast;
+    const ph = t * 3.1;
+    for (let i = 0; i < WAVE_N; i++) {
+      const x = i / WAVE_N * 6.2832;
+      f.wave[i] = amp * (Math.sin(x * 2 + ph) * 0.6 + Math.sin(x * 3 + ph * 1.5 + noise1(t / 9, 30) * 6) * 0.3 * f.bands[2] * 2 + Math.sin(x * 5 - ph * 0.7) * 0.15);
     }
     f.kick *= Math.exp(-dt / 0.3);
     f.snap *= Math.exp(-dt / 0.2);
@@ -86,6 +93,7 @@ export class Conductor {
     o.centroid = live.centroid + (a.centroid - live.centroid) * w;
     o.onsetEnv = mixv(live.onsetEnv, a.onsetEnv);
     o.kick = mixv(live.kick, a.kick);
+    for (let i = 0; i < WAVE_N; i++) o.wave[i] = mixv(live.wave[i], a.wave[i]);
     o.snap = mixv(live.snap, a.snap);
     o.silence = live.silence + (resting ? 1 - live.silence : -live.silence) * w;
     const fromAmb = w >= 0.5;

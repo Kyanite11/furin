@@ -33,24 +33,32 @@ export interface AudioFeatures {
   silence: number;
   /** Is any input feeding us data at all? */
   active: boolean;
-  /** 24 log-spaced spectrum bars, 0..1, auto-gained against the programme. */
+  /** 64 log-spaced spectrum bars (40 Hz – 14 kHz), 0..1, auto-gained against the programme. */
   spectrum: Float32Array;
   /** Low-end hit envelope: jumps on a kick/bass note, decays in ~0.25 s. */
   kick: number;
   /** Bright-end hit envelope (snare, hats, piano attacks), decays in ~0.15 s. */
   snap: number;
+  /** Time-domain waveform, 1024 samples, auto-gained to roughly ±0.5. */
+  wave: Float32Array;
 }
 
-export const SPEC_N = 24;
+export const SPEC_N = 64;
+export const WAVE_N = 1024;
+/** Spectrum bar whose lower edge is at `hz`. */
+export const barAt = (hz: number) => Math.round((Math.log(hz / 40) / Math.log(350)) * SPEC_N);
 
 export function emptyFeatures(): AudioFeatures {
   return {
     bands: new Float32Array(6), level: 0, energyFast: 0, energySlow: 0, onset: false,
     onsetStrength: 0, onsetEnv: 0, bigMoment: false, centroid: 0.5, tempo: 0,
     tempoConfidence: 0, beatPhase: 0, beat: false, silence: 1, active: false,
-    spectrum: new Float32Array(SPEC_N), kick: 0, snap: 0,
+    spectrum: new Float32Array(SPEC_N), kick: 0, snap: 0, wave: new Float32Array(WAVE_N),
   };
 }
+
+const LOW_N = barAt(105);
+const HI_K = barAt(2000);
 
 const BAND_EDGES = [20, 60, 250, 500, 2000, 6000, 16000];
 
@@ -184,7 +192,7 @@ export class FeatureExtractor {
       let p = 0;
       for (let i = lo; i < hi; i++) p = Math.max(p, mags[i] * mags[i]);
       // tilt: +3 dB/oct so treble bars read as tall as bass
-      const db = 10 * Math.log10(p + 1e-12) + k * 1.5;
+      const db = 10 * Math.log10(p + 1e-12) + k * (1.5 * 24 / SPEC_N);
       this.specDb[k] = db;
       if (db > specMax) specMax = db;
     }
@@ -197,8 +205,8 @@ export class FeatureExtractor {
       br.update(Math.max(this.specDb[k], floorDb), dt, 8, 8);
       // half the programme's spectral shape, half each bar against its own range
       const v = Math.pow(this.specRange.norm(this.specDb[k]) * 0.55 + br.norm(this.specDb[k]) * 0.45, 1.3);
-      if (k < 4) lowRaw += v * 0.25;
-      if (k >= 16) hiRaw += v * 0.125;
+      if (k < LOW_N) lowRaw += v / LOW_N;
+      if (k >= HI_K) hiRaw += v / (SPEC_N - HI_K);
       f.spectrum[k] = env(f.spectrum[k], v, dt, 0.03, 0.18);
     }
     {
