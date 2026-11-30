@@ -176,7 +176,7 @@ class Watercolor implements ArtworkInstance {
   private painting = false; private load = 0; private along = 0; private strokeAge = 0;
   private pig: number[] = [0, 0, 0]; private pigIdx = 0; private press = 0; private fat = 1;
   private kickPrev = 0;
-  private charge = 0; private pig2: number[] = [0, 0, 0];
+  private charge = 0; private chargeTo = 0; private pig2: number[] = [0, 0, 0];
   private trail: { x: number; y: number }[] = [];
   constructor(private ctx: ArtContext) {
     this.pPaper = ctx.program('watercolor.paper', PAPER);
@@ -260,7 +260,9 @@ class Watercolor implements ArtworkInstance {
     this.press = env(this.press, 0.25 + 0.6 * a.energySlow * lively, f.realDt, 0.3, 0.6);
     const swell = this.press;
     // bright hits charge the wet stroke with a second pigment, which bleeds in along it
-    this.charge = Math.max(this.charge * Math.exp(-f.realDt / 0.6), (a.snap > 0.45 ? a.snap : 0) * lively * 0.9);
+    // eased both ways: the second colour bleeds in and out, it never pops
+    this.chargeTo = Math.max(this.chargeTo * Math.exp(-f.realDt / 1.2), (a.snap > 0.45 ? a.snap : 0) * lively * 0.8);
+    this.charge += (this.chargeTo - this.charge) * (1 - Math.exp(-f.realDt / 0.5));
     const pigNow = this.pig.map((v, i) => v * (1 - Math.min(0.85, this.charge)) + this.pig2[i] * Math.min(0.85, this.charge));
     const taperIn = Math.min(1, this.strokeAge / 0.35);
     const size = f.params.size ?? 1;
