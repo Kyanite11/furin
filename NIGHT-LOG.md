@@ -1,5 +1,21 @@
 # Fūrin — Night log
 
+## Round 3 (2026-11-29): stop, and rethink
+
+Feedback on round 2: the whole frame pulsing is not music visualization; the
+artworks themselves must answer the music. Impression had a strange
+travelling cluster, Calligraphy became a tapeworm, Watercolor looked like
+worms, Murmuration showed odd flashes. Fundamentals before features.
+
+Done:
+- Removed the finish-pass music layer entirely and every beat-driven size or
+  light swell (commit b3831ab). Nothing global reacts any more.
+- Research and a written rethink: RETHINK.md (what went wrong, what good
+  music visuals do, the new rules, a redesign for each piece, a review
+  process based on recorded clips, the order of work).
+
+Nothing else gets built until the plan in RETHINK.md is agreed.
+
 ## Round 2 (2026-11-29): make it a music visualizer
 
 Feedback after v1: the art looked the same playing or paused, no artwork
