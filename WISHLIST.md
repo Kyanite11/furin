@@ -6,6 +6,15 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 
 ## What has worked (keep doing this)
 
+- **Round 5 verdict:** Orb is "the perfect balance": motion and visible
+  reaction, yet calm and hypnotic. Strings fantastic. Tunnel still the best.
+  Aim every piece at that balance. Avoid anything that flashes, even small
+  sparkle (Cymatics' grains read as flashing).
+- **Posters as a source:** the user loves retro-futurist / deco / Swiss
+  poster art (flat fields, circles and orbits, curve stitching, warped line
+  stacks, line corridors, grainy paper). Orbits, Wave and Corridor are the
+  first pieces in that vein.
+
 - **Round 4 verdict (2026-11-30): big progress.** Tunnel is "amazing, the
   quintessential music visualizer"; Aurora beautiful (the lake reflection
   especially); Rings (Saturn) really cool; Night Drive and Ridges cool
@@ -40,6 +49,18 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 - Judging motion from screenshots.
 
 ## Open problems in the current pieces
+
+- **Next round priorities (from round 6):**
+  - Impression as the flagship artistic piece: more scenes (poplars, sea at
+    sunset, garden), stroke paths that follow form, test Drift colours with it.
+  - Watercolor still not right (wants a painted-landscape rebuild).
+  - More pieces from the posters: tubes of offset circles (slinky), warped
+    grid (the "Global" poster), concentric halftone suns, a starburst.
+  - More Tunnel-like variations and 3D: a synthwave terrain flyover, silk
+    ribbons, a lattice sphere (spirograph shell, poster 3).
+  - Warp "could be slightly more interesting"; Mandala and Contours could
+    evolve; Scope still busy.
+  - Bloom, Sumi, Drift parked for now.
 
 - **Round 5:** Impression could still go further; Watercolor still wants the
   painted-landscape rebuild; Drift is better but needs the user's verdict.

@@ -1,5 +1,50 @@
 # Fūrin — Night log
 
+## Round 6 (2026-11-30): poster pieces, Impression as the flagship, Randomize
+
+Feedback on round 5: more progress. Orb is "the perfect balance" (motion and
+reaction, yet calm and hypnotic), Strings fantastic, Tunnel still the best.
+Problems: Cymatics flashed (bright sand), Ridges ended abruptly at the back,
+Rings still showed the far ring through the planet. Impression should become
+"the Tunnel of the artistic ones": it looks best with small strokes and a slow
+pace, the scene never changes, and mixing palettes (seen while hovering) looks
+great. Wanted: true randomization with locks, organic colour drift, more
+variations in Tunnel's spirit, more line work and 3D. The user shared eleven
+retro-futurist / deco / Swiss / brutalist posters as inspiration.
+
+**Poster study** (what the references share): flat colour fields split on a
+diagonal; a few large circles with thin orbit rings and small dots; curve
+stitching (fans of straight lines whose envelope is a curve); concentric
+offset circles forming tubes; stacks of warped parallel lines; receding
+rectilinear line corridors; limited warm palettes (vermilion, cream, navy,
+ochre, charcoal) on grainy paper.
+
+**New**
+| Piece | Collection | What you see |
+|---|---|---|
+| Wave | Signal | The music as a line through the middle; each moment drifts outward up and down (the user's idea, in the style of the "Outer" poster). |
+| Orbits | Poster | A moving deco poster: fields on a diagonal, a vermilion disc, planets riding rings at their bands' pace, two curve-stitched fans reshaped by the spectrum. |
+| Corridor | Poster | Rectangular frames streaming toward you, floor bent by the bass, ceiling by the treble; beats switch the ink. |
+
+**Fixed**
+- Rings: removed the ring-shaped shadow on the planet (it read as the far
+  ring seen through the planet).
+- Cymatics: grains move smoothly (no 24 fps re-randomising sparkle); shaken
+  sand spreads thinner rather than brighter.
+- Ridges: far ridges dissolve gradually.
+- Colour drift no longer leaks into the next artwork.
+- Watercolor: the charged second colour eases in and out (no pop).
+
+**Impression:** the scene now wanders through its landscape over minutes
+(Wander control), so the motif changes as it is repainted; defaults are small
+strokes (0.6) and a slower pace (0.8).
+
+**Randomize** (Tune panel): Shuffle (with Colours / Artwork / Motion
+toggles; colours are invented in any hue while keeping each artwork's light
+and dark structure), Evolve settings, Drift colours (glides to a new invented
+scheme every 15–30 s; in Impression the brush repaints into it gradually),
+Cycle palettes. Clearer hints on Sensitivity, Calm ↔ Lively, Speed, Detail.
+
 ## Round 5 (2026-11-30): more pieces like Tunnel, fixes, Evolve
 
 Feedback on round 4: big progress. Tunnel is the benchmark ("the
