@@ -45,7 +45,7 @@ uniform float uSheen;
 uniform float uKind;   // 0 feathers, 1 leaves, 2 petals
 
 // A leaf: pointed at both ends, a midrib and paired veins, a short stalk.
-vec4 leaf(float x, float y, float blur, float seed, float shade) {
+vec4 leaf(float x, float y, float blur, float seed, float shade, float roll) {
   float s = clamp((x + 0.9) / 1.85, 0.0, 1.0);
   float soft = 0.02 + blur * 0.3;
   float w = 0.44 * pow(max(sin(3.14159 * pow(s, 0.85)), 0.0), 0.75);
@@ -60,23 +60,30 @@ vec4 leaf(float x, float y, float blur, float seed, float shade) {
   vec3 col = mix(uBase, uTip, smoothstep(0.0, 1.0, s + (vnoise(vec2(x * 3.0, y * 3.0) + seed) - 0.5) * 0.6));
   col *= shade * (0.92 + 0.08 * vnoise(vec2(x * 30.0, y * 30.0) + seed));
   col = mix(col, uShaft, (rib * 0.6 + vein * 0.25) * body);
+  // the two halves fold slightly along the midrib: one catches the light, one is in shade
+  col *= 1.0 + 0.16 * sign(y) * roll - 0.08 * smoothstep(0.0, w, ay);
   float a = max(body, stalk);
   col = mix(col, uShaft * 0.8, stalk * (1.0 - body));
   return vec4(col, a);
 }
 // A cherry petal: narrow at the base, broad and notched at the tip.
-vec4 petal(float x, float y, float blur, float seed, float shade) {
+vec4 petal(float x, float y, float blur, float seed, float shade, float roll) {
   float s = clamp((x + 1.0) * 0.5, 0.0, 1.0);
   float soft = 0.02 + blur * 0.3;
-  float w = 0.5 * pow(s, 0.55) * (1.0 - pow(s, 6.0) * 0.35);
+  // obovate: narrow claw at the base, broad rounded blade, a small notch at the tip
+  float w = 0.55 * pow(s, 0.45) * sqrt(max(1.0 - pow(s, 3.0) * 0.55, 0.0));
   float ay = abs(y);
-  float notch = smoothstep(0.9, 1.0, s) * smoothstep(0.08, 0.0, ay) * 0.22;
+  float notch = smoothstep(0.92, 1.0, s) * smoothstep(0.06, 0.0, ay) * 0.12;
   float body = smoothstep(w + soft, w - soft * 0.5, ay) * smoothstep(1.0 + soft, 0.96, s + notch) * step(0.0, s);
   vec3 col = mix(uShaft, mix(uBase, uTip, smoothstep(0.2, 1.0, s)), smoothstep(0.0, 0.3, s));
   // fine veins radiating from the base
   float vein = 0.5 + 0.5 * sin(atan(y, s + 0.15) * 40.0 + seed);
   col *= shade * (0.95 + 0.05 * vein);
-  return vec4(col, body);
+  // a cupped petal: light falls across it as it turns; thin and a little translucent at the rim
+  float cup = clamp(y / max(w, 1e-3), -1.0, 1.0);
+  col *= 0.86 + 0.24 * clamp(0.5 + 0.5 * cup * roll, 0.0, 1.0);
+  col = mix(col, uTip * 1.05, smoothstep(0.6, 1.0, abs(cup)) * 0.25);
+  return vec4(col, body * (0.88 + 0.12 * (1.0 - abs(cup))));
 }
 // A contour feather, base (x = -1) to tip (x = 1): a bare quill, a rachis that
 // tapers to the tip, closed vanes of fine barbs angled toward the tip, a few
@@ -85,7 +92,7 @@ void main() {
   float x = vL.x, y = vL.y;
   float blur = vB.x;
   if (uKind > 0.5) {
-    vec4 r = uKind < 1.5 ? leaf(x, y * 1.15, blur, vB.w, vB.z) : petal(x * 1.15, y * 0.62, blur, vB.w, vB.z);
+    vec4 r = uKind < 1.5 ? leaf(x, y * 1.15, blur, vB.w, vB.z, vC.x) : petal(x * 1.1, y * 0.7, blur, vB.w, vB.z, vC.x);
     r.a *= smoothstep(1.0, 0.85, max(abs(vQ.x), abs(vQ.y)));
     fragColor = vec4(r.rgb, r.a * vC.y);
     return;
