@@ -21,6 +21,8 @@ uniform float uSun;       // sun size
 uniform float uHaze;
 uniform float uLift;      // big-moment glow
 uniform vec3 uSkyHi, uSkyLo, uSunCol, uLand, uLines;
+uniform float uSunY, uClouds;
+uniform vec4 uMeteor;   // x, y, progress (0..1), on
 uniform float uSpec[64];  // spectrum, bass at the centre of the skyline
 uniform float uKick;      // low hit envelope
 uniform float uSnap;      // bright hit envelope
@@ -62,7 +64,7 @@ void main() {
   col += star * 0.35 * smoothstep(0.35, 0.0, length(uSkyHi));
 
   // --- sun: flat disc, horizontal cuts growing toward the horizon
-  vec2 sc = vec2(uAspect * 0.5, hz + 0.16);
+  vec2 sc = vec2(uAspect * 0.5, hz + 0.16 + uSunY);
   float R = (0.2 + 0.05 * uSun) * (1.0 + 0.012 * uSunPulse);
   float d = length(p - sc);
   float disc = smoothstep(R + 0.0015, R - 0.0015, d);
@@ -80,6 +82,28 @@ void main() {
   col += mix(uSunCol, uSkyLo, 0.4) * glow * step(hz, p.y);
   col = mix(col, sunCol, disc * step(hz, p.y));
 
+  // --- clouds: long flat airbrushed bands drifting across the sun, poster style
+  if (uClouds > 0.0 && p.y > hz) {
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float cy = hz + 0.12 + 0.1 * fi + 0.02 * sin(uTime * 0.03 + fi * 2.0);
+      float x = p.x + uTime * (0.006 + 0.004 * fi) + fi * 3.7;
+      float thick = (0.006 + 0.008 * fi) * (0.5 + 0.8 * vnoise(vec2(x * 1.3, fi * 7.0)));
+      float band = smoothstep(thick, thick * 0.4, abs(p.y - cy + 0.01 * sin(x * 2.0)));
+      float gaps = smoothstep(0.35, 0.55, vnoise(vec2(x * 0.9, fi * 3.1)));
+      vec3 cc = mix(uSkyLo, uSunCol, 0.25 - 0.08 * fi);
+      col = mix(col, cc, band * gaps * uClouds * (0.75 - 0.15 * fi));
+    }
+  }
+  // --- a shooting star now and then
+  if (uMeteor.w > 0.5) {
+    vec2 a0 = uMeteor.xy, dir = normalize(vec2(-1.0, -0.42));
+    vec2 head = a0 + dir * uMeteor.z * 0.45;
+    vec2 d = p - head;
+    float along = dot(d, -dir), across = abs(d.x * dir.y - d.y * dir.x);
+    float tail = step(0.0, along) * exp(-along * 18.0) * smoothstep(0.0025, 0.0, across);
+    col += mix(uSunCol, vec3(1.0), 0.6) * tail * sin(3.14159 * uMeteor.z) * 0.9;
+  }
   // --- ridges: two flat layers, the far one lost in haze
   // the far range is the music: a mirrored spectrum, bass under the sun,
   // treble out to the edges, carved into the ridge so it stays a landscape
@@ -137,6 +161,8 @@ class Horizon implements ArtworkInstance {
   private waveAmp = 0;
   private pulse = 0;
   private lift = 0;
+  private clock = 0;
+  private meteor = -1; private meteorNext = 12; private mx = 0; private my = 0;
   private pal = palettes[0];
   private w = 1; private h = 1;
   constructor(private ctx: ArtContext) { this.p = ctx.program('horizon', FRAG); }
@@ -154,7 +180,15 @@ class Horizon implements ArtworkInstance {
     if (a.onset && a.onsetStrength > 0.15 && (this.wave < 0 || this.wave > 0.45)) { this.wave = 0; this.waveAmp = 0.35 + 0.6 * a.onsetStrength * f.shared.lively; }
     if (this.wave >= 0) { this.wave += f.realDt * 0.7; if (this.wave > 1) this.wave = -1; }
     this.lift = env(this.lift, a.bigMoment ? 1 : 0, f.realDt, 0.15, 3);
+    // the sun sinks and rises again over a few minutes
+    this.clock += f.dt;
+    const sunY = (f.params.sunset ?? 0.5) * (-0.06 + 0.06 * Math.cos(this.clock * 0.02));
+    // a shooting star every so often, a little sooner on a big moment
+    this.meteorNext -= f.dt;
+    if (this.meteor < 0 && (this.meteorNext <= 0 || (a.bigMoment && this.meteorNext < 15))) { this.meteor = 0; this.mx = f.aspect * (0.55 + 0.4 * Math.random()); this.my = 0.75 + 0.2 * Math.random(); this.meteorNext = 25 + Math.random() * 35; }
+    if (this.meteor >= 0) { this.meteor += f.realDt / 1.1; if (this.meteor > 1) this.meteor = -1; }
     const c = this.pal.colors;
+    this.p.use().f('uSunY', sunY).f('uClouds', f.params.clouds ?? 0.6).f('uMeteor', this.mx, this.my, Math.max(0, this.meteor), this.meteor >= 0 ? 1 : 0);
     this.p.use()
       .f('uRes', this.w, this.h).f('uAspect', f.aspect).f('uTime', f.time)
       .f('uScroll', this.scroll).f('uSunPulse', this.pulse * lively).f('uStripe', this.stripe)
@@ -178,6 +212,8 @@ export const horizon: ArtworkDef = {
   controls: [
     { id: 'grid', label: 'Grid', hint: 'How strongly the grid lines show', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'sun', label: 'Sun', hint: 'Size of the sun', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'clouds', label: 'Clouds', hint: 'Long flat clouds drifting across the sun', min: 0, max: 1, step: 0.01, default: 0.6 },
+    { id: 'sunset', label: 'Sunset', hint: 'How far the sun sinks and rises over the minutes', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
     { id: 'haze', label: 'Haze', hint: 'Warm haze along the horizon', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.012, 0.008, 0.014], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.9 },
