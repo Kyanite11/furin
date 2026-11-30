@@ -4,6 +4,70 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Round 7 brief (2026-11-30) — the full list, tick off as done
+
+The user's notes plus a long voice memo. Nothing here may be dropped.
+
+**Verdict on round 6:** "really interesting, getting a lot better."
+
+**Fixes and polish**
+- [ ] Ridges: the far end still "blinks out"; fade more gradually. The moon
+      should move naturally (rise/set), and more should happen in the
+      background, interesting but not distracting.
+- [ ] Rings (Saturn): more motion; the camera should slowly orbit the planet in
+      different directions.
+- [ ] Corona: a more interesting star background.
+- [ ] Aurora: the foreground trees look rough; draw them better.
+- [ ] Cymatics: still feels rough and a bit "pulsing"; smoother, more polished
+      rendering of the Chladni figures.
+- [ ] Wave (reads like the Joy Division cover, which is good): add options for
+      glow, haze and glow trails like Tunnel; find what it's missing.
+- [ ] Warp: occasional events, e.g. a galaxy drifting by, a spaceship that comes
+      from behind and overtakes at warp; each toggleable.
+- [ ] Night Drive: more happening (road, background); cars are optional.
+- [ ] Horizon: a bit more animation without losing its soul.
+- [ ] Orbits: unclear what reacts to the music; re-study the posters and make
+      the mapping obvious; make many more pieces in that poster style.
+- [ ] Watercolor: still not right (rework promised).
+- [ ] Impression: keep improving (scene evolution is liked).
+
+**UI**
+- [ ] Make Evolve / Drift colours / Cycle palettes prominent; nobody should
+      miss them.
+- [ ] Camera options per artwork where they fit (tilt, height, orbit, drift),
+      also prominent.
+- [ ] Variants: like VIZZ, each visualizer has numbered variants that look
+      genuinely different (presets of shape, palette and motion).
+- [ ] Later: an advanced mode with many fine controls (VIZZ-style: filterable
+      controls, audio processing, background, camera motion, post effects).
+- [ ] Later: general UI clean-up.
+
+**New pieces requested**
+- [ ] Fluid simulation pieces.
+- [ ] Binary stars orbiting each other, each sending music waves out.
+- [ ] Bouncing balls like Orb but wireframe of horizontal lines only; 1-3 balls
+      bouncing off the screen edges, emanating the music.
+- [ ] Wisp: a single glowing line flying freely, dancing to the music; several
+      lines; the camera follows behind.
+- [ ] Kaleidoscope.
+- [ ] More Tunnel/Mandala-like pieces in other shapes and scenes.
+- [ ] Much more line art, thinking outside the box.
+
+**VIZZ.fm (https://vizz.fm/app) study** — a free, single-author visualizer
+with ~13 visualizers × 4-16 variants each, wireframe/mesh/dot style, great
+performance, draggable 3D cameras. Its visualizers: Mesh Grid (16 variants),
+Equalizer Rings (9), Wavy Form (13), Textured Sphere (11), Dot Grid (7),
+Particle Dance (6), Audio Tunnel (8; wire tunnel of polygon rings with spokes,
+controls: sides, radius, ring spacing, speed, twist, spin, sway, jaggedness,
+bass pulse, line width, spokes, streaks, hue cycle), Frequency Hallway (6;
+mirrored spectrum columns with reflection), Polar Curves (4), Light Fall (6;
+lines streaming down and fanning out), Classic Spectrum (12; LED bars with
+peak caps, 3D bars with phosphor/CRT trails, circular 3D bars), Nostalgia (12),
+Studio Tools (9; spectrum analyser with peak hold, spectrogram, oscilloscope,
+goniometer, loudness meters, hover values). Also: transition between
+visualizers, shuffle, favourites, share. We keep our warm, grainy style but
+should have this breadth.
+
 ## What has worked (keep doing this)
 
 - **Round 5 verdict:** Orb is "the perfect balance": motion and visible
