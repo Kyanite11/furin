@@ -31,8 +31,9 @@ loop and Bach):
 | Embers | Cosmos | Sparks from a keyboard of coals (bass left, treble right), each band as loud as it plays; beats are updrafts. |
 | Night Drive | Landscape | A road toward a city whose skyline is the spectrum; louder bands light more windows; a lamp passes on each beat. |
 | Rain | Landscape | A night pond in perspective: low hits drop near, bright hits far, loudness drizzles; ripples break the moon glade. |
+| Rings | Cosmos | A ringed planet whose rings are the spectrum (bass inner, treble outer); beats send density waves outward. |
 
-**Changed:** Feathers is now **Drift** (feathers, autumn leaves or cherry
+**Changed:** Watercolor strokes are broader with a wandering hand pressure and gentler edge darkening (no more ridges between stamps; still tube-like, the landscape rebuild is pending). Feathers is now **Drift** (feathers, autumn leaves or cherry
 petals). Impression has four stroke families (dab, comma, sweep, dry drag).
 Gallery is now Signal, Cosmos, Landscape, Painterly. Retired (code kept):
 Calligraphy, Codex, Murmuration. Tunnel is the first piece for new visitors.

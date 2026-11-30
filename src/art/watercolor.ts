@@ -264,7 +264,9 @@ class Watercolor implements ArtworkInstance {
     const pigNow = this.pig.map((v, i) => v * (1 - Math.min(0.85, this.charge)) + this.pig2[i] * Math.min(0.85, this.charge));
     const taperIn = Math.min(1, this.strokeAge / 0.35);
     const size = f.params.size ?? 1;
-    const r = size * this.fat * (0.005 + 0.024 * swell) * (0.35 + 0.65 * taperIn) * (0.55 + 0.45 * this.load);
+    // a broad, loaded brush whose pressure wanders along the stroke like a real hand
+    const hand = 0.65 + 0.7 * noise1(this.along * 0.08 + this.strokeAge * 0.3, 21);
+    const r = size * this.fat * (0.012 + 0.032 * swell) * hand * (0.35 + 0.65 * taperIn) * (0.5 + 0.5 * this.load);
     this.along += speed * dt * 40;
     const water = (f.params.water ?? 1) * (0.55 + 0.7 * this.load);
     const conc = 0.3 + 0.5 * this.load;
@@ -312,7 +314,7 @@ class Watercolor implements ArtworkInstance {
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.paper.tex); gl.uniform1i(p.loc('uPaper'), 2);
       p.f('uRes', this.a.w, this.a.h).f('uAspect', f.aspect)
         .f('uDiff', Math.min(0.155, 80 * water * stepDt)).f('uCarry', 0.85)
-        .f('uDep', 0.5 * stepDt).f('uEvap', 0.28 * stepDt / Math.max(0.5, water)).f('uEdge', 40 * stepDt)
+        .f('uDep', 0.5 * stepDt).f('uEvap', 0.28 * stepDt / Math.max(0.5, water)).f('uEdge', 14 * stepDt)
         .f('uGran', f.params.granulation ?? 0.5).f('uFade', fade / steps).f('uTime', this.t).i('uN', n);
       if (n) p.v4('uBA', this.ba).v4('uBB', this.bb).v4('uBC', this.bc);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
