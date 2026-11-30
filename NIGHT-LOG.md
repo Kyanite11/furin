@@ -1,6 +1,89 @@
 # Fūrin — Night log
 
-## Summary (read this first)
+## Round 2 (2026-11-29): make it a music visualizer
+
+Feedback after v1: the art looked the same playing or paused, no artwork
+visibly answered the music, Bloom was broken (flowers flashing), Watercolor was
+blotches, Feathers didn't look like feathers, and the glass didn't read as glass.
+
+**Root causes**
+- When the music paused, the conductor swapped in the generated ambient score,
+  which was designed to look like music. So play and pause looked identical.
+- Every mapping was tuned to a slow phrase envelope (energySlow, multi-second
+  attack). Real musical events (beats, hits) barely registered.
+- Bloom re-rolled its layout on every resize, and adaptive quality resizes the
+  target every few seconds, so the flowers jumped sides.
+
+**Foundation**
+- Listen mode with nothing playing now comes to rest: a faint breath, no hits.
+  Pressing play visibly wakes the work. Ambient mode keeps the full score.
+- New signals in `features.ts`: `kick` (sudden rise in the low bars, ~0.22 s
+  decay), `snap` (sudden rise in the top bars, ~0.14 s), and `spectrum`
+  (24 log bars, half programme shape and half per-bar auto-gain, tilted so
+  treble reads). Onsets also feed kick or snap by brightness, so solo piano
+  still pulses (Satie's left-hand bass notes read as the beat).
+- Shared beat response in the finish pass, scaled by Calm ↔ Lively and a
+  per-artwork `pulse`: the frame leans in ~1.4 % on a kick, and dark work
+  brightens and blooms on hits with a slight light split on bright hits.
+  Paper work deepens its ink instead of brightening.
+- Dev: `public/test-loop.wav` (untracked; regenerate with a 124 BPM
+  kick/clap/hat/bass/pad script) and `window.loop()` / `window.art(id)` to
+  test with punchy electronic music, not just Satie.
+
+**What each artwork does with the music now**
+| Artwork | Loudness | Beat (kick) | Bright hits (snap) | Pitch / brightness |
+|---|---|---|---|---|
+| Horizon | grid speed, sun glow | sun swells, grid flashes, wave rolls in | stars flare | — |
+| Horizon skyline | the far mountain range is the spectrum, bass under the sun | | | |
+| Watercolor | brush speed and pressure | the stroke swells (beads on the beat) | charges the stroke with a second pigment | picks the pigment |
+| Impression | painter's pace | a ripple dropped and painted in | dabs of light glitter in the sun's column | warmth of the light |
+| Calligraphy | carries the brush across | presses the brush down (thick accents) | rare ink flecks | lifts the line |
+| Sumi | stroke pace, shorter pauses | strokes swell | splatter (rate-limited) | — |
+| Bloom | buds open (closed at rest) | flowers breathe, petals let go | flowers tremble | — |
+| Feathers | flutter rate and fall | an updraft lifts the air | light catches the vanes | — |
+| Murmuration | flock tightness, speed, swoop | a wave of agitation rolls through the flock | — | — |
+| Codex | pen speed (silence lifts the pen) | nib pressed down | — | — |
+| Harmonograph | pen speed | the swing is pushed out (figure breathes) | the pen chatters | picks the ratio |
+
+**Fixes**
+- Bloom: layout only rerolls on a real aspect change; petals smaller, fewer,
+  fade out; buds open with the music.
+- Watercolor: rebuilt as a live brush (capsule segments with ragged edges and
+  dry-brush bristles in the wet sim) instead of stamped pools.
+- Feathers: rebuilt from feather anatomy (quill, tapering rachis, barbs at
+  ~35° toward the tip, splits, down at the base); 3× smaller and more
+  numerous. Fixed a NaN that drew black discs, and gusts that stacked into a
+  gale on dense music.
+- Glass: surfaces at ~46–50 % with blur 26 px and saturation 1.45, plus a lit
+  top edge, so they read as glass over the work.
+- Gallery previews use the full ambient score when nothing plays.
+
+**Performance** (GPU timer, incl. finish, RTX 4090): Horizon 1.9 ms,
+Watercolor 1.9, Feathers 1.7, Murmuration 1.5, Impression 1.4 (medians).
+
+**Still to do (next round)**
+- A louder collection: the brief's gentle register suits Ink & Paint, but
+  electronic music wants work built for it. Ideas below.
+- Calligraphy and Sumi still read as contemplative; they react, but subtly by
+  design. Watch them with real songs.
+- Feathers want a closer visual pass at full resolution.
+- Kick and snap detection was tuned on a synthetic loop and Satie. Check it
+  with real electronic, rock and vocal tracks.
+
+**Ideas for a high-energy collection** (not built yet)
+- *Tunnel*: a wormhole of light rings flying toward the viewer, one ring per
+  beat, ring colour from the spectrum, speed from loudness (the 2001
+  star-gate feeling, but restrained).
+- *Aurora*: curtains of light whose folds are the spectrum, rippling on hats.
+- *Ferrofluid*: a black liquid disc that spikes outward with each band.
+- *Feedback*: MilkDrop-style video feedback (zoom/rotate the last frame and
+  add new shapes on beats) in this project's restrained palettes.
+- *Particles in a field*: tens of thousands of GPU particles in a curl-noise
+  field, the field's strength driven by bass and its colour by brightness.
+
+---
+
+## Round 1 summary
 
 All seven phases of the build order are done, committed and pushed to the
 private repo `Kyanite11/furin`.
