@@ -1,12 +1,18 @@
-// Watercolor — pigment dropped into wet cold-press paper. Pigment is carried
-// as optical density per channel, so overlapping washes mix subtractively like
-// real glazes. It granulates in the paper's hollows, darkens at drying edges,
-// and blooms when new water lands in a damp wash.
+// Watercolor — a botanical study painted wet-in-wet while you listen. The
+// composition (a blossoming branch, a wisteria vine, or a meadow) is laid out
+// first and drawn at the pace of the music; every flower belongs to one of
+// eight bands and blooms when its band swells: petals dropped wet, a second
+// colour bled into the heart, a few dry stamens. Racemes and stems grow while
+// their band plays. Old paint slowly breathes back into the paper.
+//
+// Pigment is carried as optical density per channel, so overlapping washes mix
+// subtractively like real glazes. It granulates in the paper's hollows,
+// darkens at drying edges, and blooms when new water lands in a damp wash.
 
 import { PRELUDE, Target, blit, type GL, type Program } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
 import { paperGlsl } from './lib/gfx';
-import { Rng, clamp, noise1 } from '../lib/rng';
+import { Rng, noise1 } from '../lib/rng';
 import { env } from '../audio/features';
 
 const MAXB = 16;
@@ -129,14 +135,19 @@ class MRT {
   constructor(private gl: GL, public w: number, public h: number, float: boolean) {
     this.fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    // 32-bit float where possible: GPUs round half-float render-target writes toward
+    // zero, and five sim steps a frame would then bleach the paint in seconds
+    const f32 = float && !!gl.getExtension('EXT_color_buffer_float');
+    const filt = f32 && !gl.getExtension('OES_texture_float_linear') ? gl.NEAREST : gl.LINEAR;
     for (let i = 0; i < 2; i++) {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      if (f32) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+      else if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
       else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
       this.tex.push(t);
@@ -151,12 +162,42 @@ class MRT {
 }
 
 const palettes: Palette[] = [
-  // paper, pigments…
-  { id: 'garden', name: 'Garden', colors: ['#f3ede1', '#c45a72', '#6e8a3e', '#4f86b0', '#d2a24a'] },
-  { id: 'sea', name: 'Sea', colors: ['#f1ece2', '#1f4e79', '#2d3a5e', '#c99b4b', '#3e8a8a'] },
-  { id: 'dusk', name: 'Dusk', colors: ['#f2ebe0', '#7a4a7e', '#a85a35', '#4a5560', '#d38a8a'] },
-  { id: 'ochre', name: 'Ochre', colors: ['#f1e9da', '#b9824a', '#d6aa55', '#6b4f3a', '#8a8a4e'] },
+  // paper, blossom, leaf, sky & shadow, heart
+  { id: 'garden', name: 'Camellia', colors: ['#f3ede1', '#c4506e', '#5f7f38', '#86a8c4', '#d9a23f'] },
+  { id: 'plum', name: 'Plum', colors: ['#f2ece0', '#a8304f', '#6b7a3a', '#bdb6a8', '#e2bf55'] },
+  { id: 'dusk', name: 'Wisteria', colors: ['#f2ebe0', '#7d55a8', '#6e8a4a', '#d6a6a0', '#e0b050'] },
+  { id: 'ochre', name: 'Poppy', colors: ['#f1e9da', '#c8452c', '#7b8a3e', '#d8c49a', '#3a2c2a'] },
+  { id: 'sea', name: 'Iris', colors: ['#f1ece2', '#3d5ea6', '#4f7a52', '#9bb8c9', '#d8a838'] },
 ];
+
+/** One brush movement: a path of [x, y, radius, concentration] that is laid down at `rate` points per second. */
+interface Job {
+  pts: number[][];
+  i: number;
+  acc: number;
+  rate: number;
+  delay: number;
+  pig: number[];
+  water: number;
+  dry: number;
+  along: number;
+}
+/** A place in the composition that one band of the music paints. */
+interface Site {
+  x: number; y: number;
+  band: number;            // 0..7, low to high
+  kind: 'blossom' | 'raceme' | 'stem';
+  gate: number;            // structure path index that must be painted first (−1 = none)
+  painted: number;         // time it was last painted (−1e9 = never)
+  angle: number;           // growth direction (racemes, stems)
+  grown: number;           // racemes / stems: how far grown 0..1
+  len: number;             // full length (frame units)
+  scale: number;
+  lastFloret: number;
+  pend?: number;
+}
+
+const BANDS = 8;
 
 class Watercolor implements ArtworkInstance {
   private a!: MRT; private b!: MRT;
@@ -166,18 +207,19 @@ class Watercolor implements ArtworkInstance {
   private pal = palettes[0];
   private rng = new Rng();
   private seed = Math.random() * 40;
-  private ba = new Float32Array(MAXB * 4); private bb = new Float32Array(MAXB * 4);
+  private ba = new Float32Array(MAXB * 4); private bb = new Float32Array(MAXB * 4); private bc = new Float32Array(MAXB * 4);
   private pending: { x0: number; y0: number; x1: number; y1: number; r: number; water: number; pig: number[]; dry: number; along: number }[] = [];
-  private bc = new Float32Array(MAXB * 4);
-  private t = 0; private wait = 0;
+  private t = 0;
   private dirty = true;
-  // the brush
-  private bx = 0; private by = 0; private heading = 0; private turn = 0;
-  private painting = false; private load = 0; private along = 0; private strokeAge = 0;
-  private pig: number[] = [0, 0, 0]; private pigIdx = 0; private press = 0; private fat = 1;
-  private kickPrev = 0;
-  private charge = 0; private chargeTo = 0; private pig2: number[] = [0, 0, 0];
-  private trail: { x: number; y: number }[] = [];
+  private jobs: Job[] = [];
+  private sites: Site[] = [];
+  private structure: Job | null = null;
+  private form = -1;
+  private composedAt = -1e9;
+  private side = 1;
+  private lv = new Float32Array(BANDS);
+  private slow = new Float32Array(BANDS);
+  private cool = new Float32Array(BANDS);
   constructor(private ctx: ArtContext) {
     this.pPaper = ctx.program('watercolor.paper', PAPER);
     this.pSim = ctx.program('watercolor.sim', SIM);
@@ -204,100 +246,289 @@ class Watercolor implements ArtworkInstance {
     const c = lin(hex);
     return c.map((x) => -Math.log(Math.max(x, 0.02)) * conc);
   }
-  /** Set the brush down somewhere with room, heading across the sheet. */
-  private begin(f: Frame, big: boolean) {
-    const r = this.rng, A = f.aspect;
-    const pigs = this.pal.colors.slice(1);
-    // brightness of the music picks between the pigments; consecutive strokes tend to change colour
-    let idx = clamp(Math.floor((f.audio.centroid * 0.75 + r.next() * 0.35) * pigs.length), 0, pigs.length - 1);
-    if (idx === this.pigIdx && r.chance(0.6)) idx = (idx + 1 + r.int(0, pigs.length - 2)) % pigs.length;
-    this.pigIdx = idx;
-    this.pig = this.density(pigs[idx], r.range(0.75, 1.15));
-    this.pig2 = this.density(pigs[(idx + 1 + r.int(0, pigs.length - 2)) % pigs.length], r.range(0.8, 1.2));
-    const left = r.chance(0.5);
-    this.bx = left ? r.range(A * 0.08, A * 0.3) : r.range(A * 0.7, A * 0.92);
-    this.by = r.range(0.2, 0.8);
-    this.heading = (left ? 0 : Math.PI) + r.range(-0.6, 0.6) + (this.by > 0.5 ? -0.25 : 0.25) * (left ? 1 : -1);
-    this.turn = r.range(-0.9, 0.9);
-    this.painting = true;
-    this.load = 1;
-    this.along = r.next() * 10;
-    this.strokeAge = 0;
-    this.fat = big ? 2.2 : r.range(0.8, 1.25);
-    this.trail = [];
+  private pigment(role: number, conc: number) { return this.density(this.pal.colors[role] ?? this.pal.colors[1], conc); }
+  /** A warm dark for wood and stems: the leaf and heart pigments glazed together. */
+  private wood(conc: number) {
+    const l = this.pigment(2, 1), hh = this.pigment(4, 1), s = this.pigment(3, 1);
+    return l.map((v, i) => (0.55 * v + 0.6 * hh[i] + 0.35 * s[i]) * conc);
   }
-  /** A drop of another pigment into the wet stroke: wet-in-wet. */
-  private drop(f: Frame) {
-    if (this.trail.length < 4) return;
-    const r = this.rng;
-    const p = this.trail[Math.floor(r.next() * this.trail.length)];
-    const pigs = this.pal.colors.slice(1);
-    const rr = r.range(0.018, 0.04) * (f.params.size ?? 1);
-    this.pending.push({ x0: p.x, y0: p.y, x1: p.x + 0.002, y1: p.y + 0.001, r: rr, water: 1.5, pig: this.density(pigs[(this.pigIdx + 1 + r.int(0, 2)) % pigs.length], r.range(0.45, 0.75)), dry: 0, along: 0 });
+  private job(pts: number[][], pig: number[], water: number, rate: number, delay = 0, dry = 0): Job {
+    const j = { pts, i: 0, acc: 0, rate, delay, pig, water, dry, along: this.rng.next() * 10 };
+    this.jobs.push(j);
+    return j;
   }
-  private stroke(f: Frame) {
-    const a = f.audio, A = f.aspect;
-    const lively = 0.4 + f.shared.lively * 1.2;
-    const dt = f.dt;
-    this.strokeAge += dt;
-    // the brush travels faster with louder music and turns in long, calm arcs
-    this.turn += (noise1(this.t * 0.3, 3) - 0.5) * 1.3 * dt - this.turn * 0.5 * dt;
-    const speed = (0.07 + 0.32 * a.energyFast * lively) * f.motion;
-    let h = this.heading + this.turn * dt;
-    // stay on the sheet: lean back toward the middle near the edges
-    const cx = A / 2 - this.bx, cy = 0.5 - this.by;
-    const edge = Math.max(0, Math.abs(cx) / (A * 0.5) - 0.65) + Math.max(0, Math.abs(cy) / 0.5 - 0.6);
-    if (edge > 0) {
-      const want = Math.atan2(cy, cx);
-      let dh = want - h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      h += dh * Math.min(1, edge * 6 * dt);
+  /** A tapered stroke along a smooth path: radius rises and falls with sin(πt)^p. */
+  private tapered(x0: number, y0: number, ang: number, len: number, r: number, bend: number, n = 6, fat = 0.7) {
+    const pts: number[][] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const a = ang + bend * (t - 0.5);
+      const d = len * t;
+      pts.push([x0 + Math.cos(a) * d, y0 + Math.sin(a) * d, r * (0.25 + 0.75 * Math.pow(Math.sin(Math.PI * Math.min(0.98, 0.08 + t * 0.92)), fat)), 1 - 0.35 * t]);
     }
-    this.heading = h;
-    const x0 = this.bx, y0 = this.by;
-    this.bx += Math.cos(h) * speed * dt;
-    this.by += Math.sin(h) * speed * dt;
-    // pressure: loudness presses the brush down, each beat swells it
-    this.press = env(this.press, 0.25 + 0.6 * a.energySlow * lively, f.realDt, 0.3, 0.6);
-    const swell = this.press;
-    // bright hits charge the wet stroke with a second pigment, which bleeds in along it
-    // eased both ways: the second colour bleeds in and out, it never pops
-    this.chargeTo = Math.max(this.chargeTo * Math.exp(-f.realDt / 1.2), (a.snap > 0.45 ? a.snap : 0) * lively * 0.8);
-    this.charge += (this.chargeTo - this.charge) * (1 - Math.exp(-f.realDt / 0.5));
-    const pigNow = this.pig.map((v, i) => v * (1 - Math.min(0.85, this.charge)) + this.pig2[i] * Math.min(0.85, this.charge));
-    const taperIn = Math.min(1, this.strokeAge / 0.35);
-    const size = f.params.size ?? 1;
-    // a broad, loaded brush whose pressure wanders along the stroke like a real hand
-    const hand = 0.65 + 0.7 * noise1(this.along * 0.08 + this.strokeAge * 0.3, 21);
-    const r = size * this.fat * (0.012 + 0.032 * swell) * hand * (0.35 + 0.65 * taperIn) * (0.5 + 0.5 * this.load);
-    this.along += speed * dt * 40;
-    const water = (f.params.water ?? 1) * (0.55 + 0.7 * this.load);
-    const conc = 0.3 + 0.5 * this.load;
-    this.pending.push({ x0, y0, x1: this.bx, y1: this.by, r, water, pig: pigNow.map((v) => v * conc), dry: clamp(1 - this.load * 1.6, 0, 0.85), along: this.along });
-    this.trail.push({ x: this.bx, y: this.by });
-    if (this.trail.length > 60) this.trail.shift();
-    // the brush runs out of paint; louder music spends it faster
-    this.load -= dt * (0.09 + 0.12 * a.energyFast) / this.fat;
-    if (this.load < 0.08 || a.silence > 0.6) this.painting = false;
+    return pts;
   }
+
+  /** A new composition: the structure (branch, vine, ground) and the sites the music will paint. */
+  private clearAt = -1;
+  private holdUntil = 0;
+  private compose(f: Frame) {
+    const r = this.rng, A = f.aspect;
+    const changed = this.form !== Math.round(f.params.form ?? 0);
+    this.form = Math.round(f.params.form ?? 0);
+    this.composedAt = this.t;
+    this.jobs = [];
+    // a new subject starts on a fresh sheet; a new composition of the same subject lets the old one breathe out first
+    if (changed) this.clearAt = this.t;
+    this.holdUntil = changed || !this.sites.length ? this.t : this.t + 10;
+    this.sites = [];
+    this.side = r.sign();
+    const L = (x: number) => (this.side > 0 ? x : A - x);   // mirror the composition
+    const sky = this.pigment(3, 0.2);
+    // a pale wet sky wash first, laid in a few broad horizontal sweeps (most of the sheet stays paper)
+    const yTop = this.form === 2 ? 0.55 : 0.6;
+    // two loose sweeps, each fading out as the brush runs dry; very wet, so they bloom and soften
+    for (let k = 0; k < 2; k++) {
+      const y = yTop + 0.16 * k + r.range(-0.03, 0.03);
+      const x0 = A * r.range(-0.05, 0.25), span = A * r.range(0.45, 0.75);
+      const pts: number[][] = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        pts.push([L(x0 + span * t), y + 0.035 * Math.sin(t * 4 + k * 2 + this.seed) , 0.05 + 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.3)), Math.pow(1 - t, 1.5)]);
+      }
+      this.job(pts, sky.map((v) => v * (1 - 0.3 * k)), 1.6, 16, k * 0.8);
+    }
+    if (this.form === 0) {
+      // a branch reaching in from one edge, with twigs; blossoms along it, bass near the trunk, treble at the tips
+      const pts: number[][] = [];
+      let x = L(-0.02), y = r.range(0.12, 0.35), ang = (this.side > 0 ? 0 : Math.PI) + this.side * r.range(0.25, 0.5);
+      const N = 120;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        pts.push([x, y, 0.0105 * (1 - 0.75 * t) + 0.002, 1 - 0.25 * t]);
+        ang += this.side * (noise1(i * 0.07 + this.seed, 5) - 0.5) * 0.11;
+        x += Math.cos(ang) * A * 0.85 / N; y += Math.sin(ang) * 0.85 / N;
+      }
+      this.structure = this.job(pts, this.wood(1.7), 0.55, 50, 1.5, 0.2);
+      // twigs and sites
+      let band = 0;
+      const twigAt = [30, 52, 72, 94];
+      for (const ti of twigAt) {
+        const [bx, by] = pts[ti];
+        const up = r.chance(0.6) ? 1 : -1;
+        const tang = (this.side > 0 ? 0 : Math.PI) + this.side * up * r.range(0.6, 1.1);
+        const tl = r.range(0.1, 0.2);
+        const tw: number[][] = [];
+        for (let i = 0; i <= 20; i++) { const t = i / 20; tw.push([bx + Math.cos(tang + this.side * 0.3 * t) * tl * t, by + Math.sin(tang + this.side * 0.3 * t) * tl * t, 0.005 * (1 - 0.7 * t) + 0.0015, 1]); }
+        this.job(tw, this.wood(1.5), 0.5, 45, 1.5 + ti / 45 + 1.5, 0.25);
+        // leaves along the twig
+        for (let k = 0; k < 2; k++) {
+          const lp = tw[7 + k * 6];
+          this.siteLeaf(lp[0], lp[1], tang + (k ? 0.9 : -0.9) * this.side, ti / 45 + 3 + k);
+        }
+        // a blossom at the twig's tip and one beside it
+        const tip = tw[20];
+        this.sites.push(this.site(tip[0], tip[1], Math.min(BANDS - 1, band++), 'blossom', ti));
+        const mid = tw[12];
+        this.sites.push(this.site(mid[0] + r.range(-0.02, 0.02), mid[1] + r.range(0.01, 0.03), Math.min(BANDS - 1, band++), 'blossom', ti));
+      }
+      // the bass blossom sits at the heart of the branch
+      const h0 = pts[16];
+      this.sites.unshift(this.site(h0[0], h0[1] + 0.025, 0, 'blossom', 16));
+      this.sites.forEach((s, i) => { s.band = Math.min(BANDS - 1, Math.floor(i * BANDS / this.sites.length)); });
+      // the tip of the branch holds the highest band
+      const end = pts[N - 4];
+      this.sites.push(this.site(end[0], end[1], BANDS - 1, 'blossom', N - 4));
+    } else if (this.form === 1) {
+      // a vine along the top; racemes hang from it, one band each
+      const pts: number[][] = [];
+      const N = 60;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        pts.push([L(-0.02 + t * A * 0.78), 0.95 - 0.07 * Math.sin(t * 3.4 + this.seed) - 0.05 * t, 0.0065 * (1 - 0.6 * t) + 0.0015, 1]);
+      }
+      this.structure = this.job(pts, this.wood(1.6), 0.55, 40, 1.2, 0.2);
+      for (let k = 0; k < BANDS; k++) {
+        const pi = 6 + Math.round(k * (N - 12) / (BANDS - 1));
+        const [x, y] = pts[pi];
+        const s = this.site(x + r.range(-0.01, 0.01), y - 0.01, k, 'raceme', pi);
+        s.angle = -Math.PI / 2 + r.range(-0.12, 0.12);
+        s.len = r.range(0.28, 0.5) * (1 - 0.25 * Math.abs(k / (BANDS - 1) - 0.4));
+        this.sites.push(s);
+        if (k % 2 === 0) this.siteLeaf(x, y - 0.005, -Math.PI / 2 + this.side * r.range(0.5, 1.0), 2 + k * 0.4);
+      }
+    } else {
+      // a meadow: a ground wash, and stems that grow with their band and flower at the top
+      const g = this.pigment(2, 0.32);
+      for (let k = 0; k < 2; k++) {
+        const pts: number[][] = [];
+        for (let i = 0; i <= 12; i++) pts.push([A * (-0.02 + 1.04 * i / 12), 0.06 + 0.06 * k + 0.02 * Math.sin(i * 0.8 + k * 2), 0.06, 1]);
+        this.job(pts, g.map((v) => v * (1 - 0.3 * k)), 1.3, 12, 0.3 + k * 0.5);
+      }
+      this.structure = null;
+      const n = BANDS + 3;
+      for (let k = 0; k < n; k++) {
+        const u = (k + 0.5) / n;
+        const x = A * (0.06 + 0.88 * u) + r.range(-0.03, 0.03);
+        const s = this.site(x, r.range(0.05, 0.12), Math.min(BANDS - 1, Math.floor(r.next() * BANDS)), 'stem', -1);
+        s.angle = Math.PI / 2 + r.range(-0.2, 0.2);
+        s.len = r.range(0.3, 0.62);
+        this.sites.push(s);
+      }
+      // grasses
+      for (let k = 0; k < 14; k++) {
+        const x = r.range(0, A);
+        this.job(this.tapered(x, 0.04, Math.PI / 2 + r.range(-0.35, 0.35), r.range(0.08, 0.2), 0.004, r.range(-0.4, 0.4), 6, 0.5), this.pigment(2, r.range(0.5, 0.9)), 0.5, 10, 1 + r.range(0, 6), 0.3);
+      }
+    }
+  }
+  private site(x: number, y: number, band: number, kind: Site['kind'], gate: number): Site {
+    return { x, y, band, kind, gate, painted: -1e9, angle: 0, grown: 0, len: 0, scale: this.rng.range(0.85, 1.15), lastFloret: 0 };
+  }
+  private siteLeaf(x: number, y: number, ang: number, delay: number) {
+    const r = this.rng;
+    const len = r.range(0.045, 0.075);
+    this.job(this.tapered(x, y, ang, len, 0.013, r.range(-0.5, 0.5), 7, 0.6), this.pigment(2, r.range(0.55, 0.85)), 1.0, 22, delay);
+    // a second, darker glaze down one half of the leaf: wet-in-wet modelling
+    this.job(this.tapered(x, y, ang + 0.08, len * 0.85, 0.006, 0.2, 6, 0.8), this.pigment(2, 0.7).map((v, i) => v + this.pigment(3, 0.25)[i]), 1.1, 22, delay + 0.5);
+  }
+
+  /** Paint a blossom at a site, sized by how strongly its band arrived. */
+  private blossom(s: Site, strength: number) {
+    const r = this.rng;
+    const petals = this.form === 0 && this.pal.id === 'plum' ? 5 : r.pick([5, 5, 6]);
+    const R = (0.028 + 0.03 * strength) * s.scale * (this.sizeK);
+    const a0 = r.range(0, Math.PI * 2);
+    for (let k = 0; k < petals; k++) {
+      const a = a0 + (k / petals) * Math.PI * 2 + r.range(-0.15, 0.15);
+      const len = R * r.range(0.85, 1.1);
+      const pts: number[][] = [];
+      for (let i = 0; i <= 5; i++) {
+        const t = i / 5;
+        // a petal: narrow at the heart, broad and rounded toward its edge, paler at the rim
+        pts.push([s.x + Math.cos(a) * len * (0.15 + 0.7 * t), s.y + Math.sin(a) * len * (0.15 + 0.7 * t), len * (0.18 + 0.3 * Math.sin(Math.PI * (0.15 + 0.7 * t))), 1 - 0.45 * t]);
+      }
+      this.job(pts, this.pigment(1, r.range(0.6, 0.95)), 1.25, 40, k * 0.07);
+    }
+    // the heart: a second colour dropped into the wet petals, then a few dry stamens
+    this.job([[s.x, s.y, R * 0.22, 1], [s.x + 0.001, s.y + 0.001, R * 0.22, 1]], this.pigment(4, 0.9), 1.4, 40, 0.55);
+    const st = r.int(5, 9);
+    for (let k = 0; k < st; k++) {
+      const a = r.range(0, Math.PI * 2), d = R * r.range(0.25, 0.5);
+      const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+      this.job([[x, y, 0.0022, 1], [x + 0.0005, y, 0.0022, 1]], this.wood(1.2), 0.15, 40, 1.3 + k * 0.05, 0.5);
+    }
+  }
+  private sizeK = 1;
+
+  private florets(s: Site, f: Frame, amt: number) {
+    // a raceme grows downward one pair of florets at a time while its band plays
+    const r = this.rng;
+    const step = 0.022;
+    const before = s.grown;
+    s.grown = Math.min(1, s.grown + amt);
+    const n0 = Math.floor(before * s.len / step), n1 = Math.floor(s.grown * s.len / step);
+    for (let n = n0; n < n1; n++) {
+      const t = (n * step) / s.len;
+      const sway = 0.02 * Math.sin(t * 3 + s.band);
+      const x = s.x + Math.cos(s.angle) * n * step + sway, y = s.y + Math.sin(s.angle) * n * step;
+      const rad = (0.016 * (1 - 0.65 * t) + 0.004) * this.sizeK;
+      for (const side of [-1, 1]) {
+        const ox = x + side * rad * r.range(0.5, 0.9), oy = y + r.range(-0.004, 0.004);
+        // paler toward the tip of the raceme, as wisteria opens from the top down
+        this.job([[ox, oy, rad, 1], [ox + side * rad * 0.4, oy - rad * 0.3, rad * 0.8, 0.8]], this.pigment(1, (0.85 - 0.45 * t) * r.range(0.8, 1.1)), 1.15, 30, r.range(0, 0.15));
+      }
+      if (n % 3 === 0) this.job([[x, y, rad * 0.35, 1], [x, y - 0.001, rad * 0.3, 1]], this.pigment(4, 0.5), 1.2, 30, 0.4);
+    }
+    void f;
+  }
+  private stem(s: Site, amt: number) {
+    // grow invisibly, and lay the stem down in longer pieces so it dries as one stroke
+    s.pend = (s.pend ?? 0) + amt;
+    if (s.pend < 0.08 && s.grown + s.pend < 1) return;
+    const before = s.grown;
+    s.grown = Math.min(1, s.grown + s.pend);
+    s.pend = 0;
+    if (s.grown <= before) return;
+    const seg = (t: number) => [s.x + Math.cos(s.angle) * s.len * t + 0.02 * Math.sin(t * 2.5 + s.band) * t, s.y + Math.sin(s.angle) * s.len * t];
+    const p0 = seg(before), p1 = seg(s.grown);
+    this.job([[p0[0], p0[1], 0.0028, 1], [p1[0], p1[1], 0.0026, 1]], this.pigment(2, 0.85), 0.6, 60, 0, 0.15);
+    // a leaf now and then on the way up
+    if (Math.floor(before * 3) !== Math.floor(s.grown * 3) && s.grown < 0.8) this.siteLeaf(p1[0], p1[1], s.angle + this.rng.sign() * this.rng.range(0.5, 0.9), 0);
+    if (s.grown >= 1 && before < 1) { s.x = p1[0]; s.y = p1[1]; this.blossom(s, 0.6); s.painted = this.t; }
+  }
+
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
     const a = f.audio;
     this.t += f.dt;
-    if (this.dirty) { this.pPaper.use().f('uPx', this.px).f('uSeed', Math.random() * 10); blit(gl, this.paper); this.dirty = false; }
-    // the music holds the brush: onsets set it down, loudness drives it, beats swell it,
-    // bright hits drop a second colour into the wet stroke, silence lifts it
-    this.wait += f.dt;
     const lively = 0.4 + f.shared.lively * 1.2;
-    const kickHit = a.kick > 0.4 && a.kick > this.kickPrev + 0.12;
-    this.kickPrev = a.kick;
-    if (!this.painting && a.silence < 0.7 && (a.onset || kickHit || a.bigMoment || this.wait > 0.35) && this.wait > 0.25 / lively) this.begin(f, a.bigMoment);
-    if (this.painting) { this.stroke(f); this.wait = 0; }
-    if ((a.bigMoment || kickHit) && this.painting) { this.drop(f); if (a.bigMoment) this.drop(f); }
+    this.sizeK = f.params.size ?? 1;
+    if (this.dirty) { this.pPaper.use().f('uPx', this.px).f('uSeed', Math.random() * 10); blit(gl, this.paper); this.dirty = false; }
+    // a new composition when the form changes, or once the old one has bloomed and is fading
+    const form = Math.round(f.params.form ?? 0);
+    const allDone = this.sites.length > 0 && this.sites.every((s) => s.painted > -1e8 || (s.kind !== 'blossom' && s.grown >= 1));
+    if (form !== this.form || (allDone && this.t - this.composedAt > 150) || this.t - this.composedAt > 240) this.compose(f);
+
+    // the music: eight bands, each with a fast level and a slow mean; a band "arrives" when it rises above its mean
+    for (let k = 0; k < BANDS; k++) {
+      const k0 = Math.floor((k / BANDS) * 64), k1 = Math.floor(((k + 1) / BANDS) * 64);
+      let v = 0;
+      for (let i = k0; i < k1; i++) v += a.spectrum[i];
+      v /= (k1 - k0);
+      this.lv[k] = env(this.lv[k], v, f.realDt, 0.05, 0.3);
+      this.slow[k] = env(this.slow[k], v, f.realDt, 2.5, 4);
+      this.cool[k] = Math.max(0, this.cool[k] - f.dt);
+    }
+    const gateOk = (s: Site) => s.gate < 0 || !this.structure || this.structure.i >= s.gate;
+    const silent = a.silence > 0.6 || this.t < this.holdUntil;
+    for (const s of this.sites) {
+      if (!gateOk(s) || silent) continue;
+      const lv = this.lv[s.band], rise = lv - this.slow[s.band] * 1.05;
+      if (s.kind === 'blossom') {
+        const fresh = s.painted < -1e8 || this.t - s.painted > 55;
+        if (fresh && this.cool[s.band] <= 0 && lv > 0.22 && (rise > 0.06 || a.onset && a.onsetStrength > 0.3)) {
+          this.blossom(s, Math.min(1, lv * lively));
+          s.painted = this.t;
+          this.cool[s.band] = 2.5;
+        }
+      } else if (s.kind === 'raceme') {
+        if (s.grown < 1 && lv > 0.15) this.florets(s, f, f.dt * lv * lively * 0.12 * (0.6 + 0.8 * (f.params.water ?? 1)));
+        if (s.grown >= 1 && this.t - s.lastFloret > 70) { s.grown = 0; s.lastFloret = this.t; }
+        if (s.grown >= 1 && s.lastFloret === 0) s.lastFloret = this.t;
+      } else if (s.kind === 'stem') {
+        if (s.grown < 1 && lv > 0.15) this.stem(s, f.dt * lv * lively * 0.1);
+        if (s.grown >= 1 && this.t - s.painted > 70) { s.grown = 0; s.x += this.rng.range(-0.03, 0.03); s.y = this.rng.range(0.05, 0.12); }
+      }
+    }
+    // a big moment: every band that is playing blooms at once
+    if (a.bigMoment) for (const s of this.sites) if (s.kind === 'blossom' && gateOk(s) && this.t - s.painted > 20 && this.lv[s.band] > 0.15) { this.blossom(s, 0.8); s.painted = this.t; }
+
+    // advance the brushes: the structure is drawn at a pace the music sets
+    const pace = (0.4 + 1.4 * a.energySlow * lively) * f.motion;
+    for (const j of this.jobs) {
+      if (this.t < this.holdUntil) break;
+      if (j.delay > 0) { j.delay -= f.dt; continue; }
+      j.acc += f.dt * j.rate * (j === this.structure ? pace : 1);
+      while (j.acc >= 1 && j.i < j.pts.length - 1) {
+        j.acc -= 1;
+        const p = j.pts[j.i], q = j.pts[j.i + 1];
+        const conc = q[3];
+        this.pending.push({ x0: p[0], y0: p[1], x1: q[0], y1: q[1], r: q[2], water: j.water * (f.params.water ?? 1), pig: j.pig.map((v) => v * conc), dry: j.dry, along: j.along + j.i });
+        j.i++;
+      }
+    }
+    this.jobs = this.jobs.filter((j) => j.i < j.pts.length - 1 || j === this.structure);
 
     const steps = this.ctx.preview ? 3 : 5;
     const stepDt = f.dt / steps;
     const water = f.params.water ?? 1;
-    const half = a.silence > 0.5 ? 30 : 40;
+    // just after a new composition the old paint fades quickly, then settles to a slow breath
+    const half = this.t < this.holdUntil ? 2.5 : a.silence > 0.5 ? 30 : 45;
+    if (this.clearAt >= 0) {
+      this.clearAt = -1;
+      for (const m of [this.a, this.b]) { m.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    }
     const fade = 1 - Math.pow(0.5, f.dt / half);
     for (let s = 0; s < steps; s++) {
       const n = s === 0 ? Math.min(MAXB, this.pending.length) : 0;
@@ -308,7 +539,7 @@ class Watercolor implements ArtworkInstance {
         this.bc.set([b.water, this.seed, b.dry, b.along], i * 4);
       }
       if (s === 0) this.pending.splice(0, n);
-      if (this.pending.length > MAXB * 2) this.pending.splice(0, this.pending.length - MAXB);
+      if (this.pending.length > MAXB * 12) this.pending.splice(0, this.pending.length - MAXB * 12);
       this.b.bind();
       const p = this.pSim.use();
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.a.tex[0]); gl.uniform1i(p.loc('uWet'), 0);
@@ -338,22 +569,24 @@ export const watercolor: ArtworkDef = {
   id: 'watercolor',
   name: 'Watercolor',
   collection: 'Painterly',
-  blurb: 'A loaded brush the music moves: louder runs faster, beats swell the stroke, color bleeds into the wet.',
+  blurb: 'A botanical study painted wet-in-wet as you listen: each flower belongs to a band and blooms when its band swells.',
   palettes,
-  roles: ['Paper', 'Pigment 1', 'Pigment 2', 'Pigment 3', 'Pigment 4'],
+  roles: ['Paper', 'Blossom', 'Leaf', 'Sky & shadow', 'Heart'],
   tint: 1,
   controls: [
+    { id: 'form', label: 'Subject', hint: 'What the music paints', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Branch', 'Wisteria', 'Meadow'][Math.round(v)] ?? '' },
     { id: 'water', label: 'Water', hint: 'How wet the paper is and how far color runs', min: 0.4, max: 1.6, step: 0.01, default: 1 },
     { id: 'granulation', label: 'Granulation', hint: 'How much pigment settles into the paper grain', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'size', label: 'Brush size', hint: 'How broad the brush is', min: 1, max: 2.8, step: 0.01, default: 1.9 },
+    { id: 'size', label: 'Flower size', hint: 'How large the blossoms open', min: 0.6, max: 1.6, step: 0.01, default: 1 },
   ],
   finish: { grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
   ambientFps: 30,
   create: (ctx) => new Watercolor(ctx),
   variants: [
-    { name: 'Garden Wet', params: { water: 1.15, granulation: 0.5, size: 1.9 }, palette: 'garden' },
-    { name: 'Sea Bleed', params: { water: 1.5, granulation: 0.35, size: 2.4 }, palette: 'sea' },
-    { name: 'Dusk Dry', params: { water: 0.55, granulation: 0.85, size: 1.5 }, palette: 'dusk' },
-    { name: 'Ochre Wash', params: { water: 1.25, granulation: 0.65, size: 2.1 }, palette: 'ochre' },
+    { name: 'Camellia', params: { form: 0, water: 1.1, granulation: 0.5, size: 1 }, palette: 'garden' },
+    { name: 'Wisteria', params: { form: 1, water: 1.2, granulation: 0.4, size: 1 }, palette: 'dusk' },
+    { name: 'Poppy meadow', params: { form: 2, water: 1.0, granulation: 0.6, size: 1.15 }, palette: 'ochre' },
+    { name: 'Plum blossom', params: { form: 0, water: 0.75, granulation: 0.8, size: 0.8 }, palette: 'plum' },
+    { name: 'Iris', params: { form: 2, water: 1.3, granulation: 0.45, size: 1.25 }, palette: 'sea' },
   ],
 };

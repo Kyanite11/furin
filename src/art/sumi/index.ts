@@ -305,7 +305,7 @@ class Sumi implements ArtworkInstance {
     sw = Math.max(64, Math.round(sw * k)); sh = Math.max(64, Math.round(sh * k));
     if (!this.state || sw !== this.simW || sh !== this.simH) {
       const old = this.state;
-      this.state = new PingPong(gl, sw, sh, this.ctx.caps.floatRT, true);
+      this.state = new PingPong(gl, sw, sh, this.ctx.caps.floatRT, true, true);
       this.state.clear();
       if (old) {
         // keep the painting through quality changes: resample the old sheet

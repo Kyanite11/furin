@@ -179,15 +179,23 @@ function compile(gl: GL, type: number, src: string) {
 export class Target {
   tex: WebGLTexture;
   fbo: WebGLFramebuffer;
-  constructor(public gl: GL, public w: number, public h: number, float: boolean, linear = true, wrap: number = gl.CLAMP_TO_EDGE) {
+  /**
+   * `f32`: full 32-bit float where supported. Use it for simulations that multiply
+   * their state every step: GPUs round half-float writes toward zero, so a slow fade
+   * on RGBA16F runs many times faster than intended.
+   */
+  constructor(public gl: GL, public w: number, public h: number, float: boolean, linear = true, wrap: number = gl.CLAMP_TO_EDGE, f32 = false) {
     this.tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    const full = f32 && float && !!gl.getExtension('EXT_color_buffer_float');
+    if (full && linear && !gl.getExtension('OES_texture_float_linear')) linear = false;
     const f = linear ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-    if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    if (full) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+    else if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -214,9 +222,9 @@ export class Target {
 export class PingPong {
   a: Target;
   b: Target;
-  constructor(gl: GL, w: number, h: number, float: boolean, linear = true) {
-    this.a = new Target(gl, w, h, float, linear);
-    this.b = new Target(gl, w, h, float, linear);
+  constructor(gl: GL, w: number, h: number, float: boolean, linear = true, f32 = false) {
+    this.a = new Target(gl, w, h, float, linear, gl.CLAMP_TO_EDGE, f32);
+    this.b = new Target(gl, w, h, float, linear, gl.CLAMP_TO_EDGE, f32);
   }
   get read() { return this.a; }
   get write() { return this.b; }
