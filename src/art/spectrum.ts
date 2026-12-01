@@ -1,9 +1,10 @@
-// Spectrum — the classic analyser, made with care. Bars of the spectrum, bass
-// on the left, each with a peak cap that falls slowly after a loud moment.
-// Layouts: LED segments (like the hi-fi meters of the eighties), smooth bars,
-// a mirrored hall with a reflection in a dark floor, a circle of petals with
-// the waveform inside, a risograph print, and Skyline: the last seconds of the
-// spectrum as rows of extruded 3D bars running back into the distance.
+// Spectrum — the classic analyser, made with care. Bars of the spectrum, each
+// with a peak that floats and falls slowly after a loud moment; the scale
+// follows the music's own running peak, so quiet and loud tracks both fill it.
+// Styles: Glass (rounded luminous bars on a glossy floor), Dots (a fine dot
+// matrix), Mirror (bass in the middle, reaching up and down from a horizon),
+// Radial (petals round a ring with the waveform inside), and Skyline: the last
+// seconds as rows of extruded 3D bars running back into the distance.
 
 import { PRELUDE, blit, type Program, type Target } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
@@ -11,7 +12,7 @@ import { env, SPEC_N, WAVE_N } from '../audio/features';
 import { Instances, QUAD_VERT_HEAD } from './lib/gfx';
 
 const FRAG = PRELUDE + `
-uniform float uAspect, uMode, uBars, uSeg, uTime, uRiso, uTurn;
+uniform float uAspect, uMode, uBars, uTime, uTurn;
 uniform float uV[${SPEC_N}];
 uniform float uW[64];      // the waveform, for the circle's inner ring
 uniform float uPk[${SPEC_N}];
@@ -29,10 +30,27 @@ float peak(float x) {
   float k = (floor(fx) + 0.5) / uBars * ${SPEC_N.toFixed(1)};
   return uPk[int(min(k, ${(SPEC_N - 1).toFixed(1)}))];
 }
-vec3 ramp(float h) { return h < 0.5 ? mix(uLo, uMid, h * 2.0) : mix(uMid, uHi, h * 2.0 - 1.0); }
+vec3 ramp(float h) { h = clamp(h, 0.0, 1.0); return h < 0.5 ? mix(uLo, uMid, h * 2.0) : mix(uMid, uHi, h * 2.0 - 1.0); }
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+// one rounded bar of the field: (distance, height fraction along the bar, level)
+vec3 barAt(vec2 p, float x0, float x1, float base, float H, bool mirrorX) {
+  float u = (p.x - x0) / (x1 - x0);
+  if (u < 0.0 || u > 1.0) return vec3(1e3, 0.0, 0.0);
+  float cellW = (x1 - x0) / uBars;
+  float ci = floor(u * uBars);
+  float cx = x0 + (ci + 0.5) * cellW;
+  float m = mirrorX ? abs((ci + 0.5) / uBars - 0.5) * 2.0 : (ci + 0.5) / uBars;
+  float v = bar(m);
+  float hw = cellW * 0.32;
+  float h = max(v * H, hw * 2.0);
+  float d = sdBox(p - vec2(cx, base + h * 0.5), vec2(hw, h * 0.5), hw);
+  return vec3(d, clamp((p.y - base) / max(h, 1e-4), 0.0, 1.0), v);
+}
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
-  vec3 col = uBg;
+  float A = uAspect;
+  // a soft studio backdrop: a little light behind the middle of the field
+  vec3 col = uBg * (0.9 + 0.2 * smoothstep(0.9, 0.0, length((p - vec2(A * 0.5, 0.45)) * vec2(0.7, 1.0))));
   float mode = uMode;
   if (mode > 8.5) {
     // the skyline's backdrop: dark, with a low glow where the bars meet the horizon
@@ -40,87 +58,96 @@ void main() {
     fragColor = vec4(col, 1.0);
     return;
   }
-  if (mode < 2.5) {
-    // the bar field: a centred panel
-    float x0 = uAspect * 0.08, x1 = uAspect * 0.92;
-    float u = (p.x - x0) / (x1 - x0);
-    float base = mode > 1.5 ? 0.5 : 0.18, H = mode > 1.5 ? 0.36 : 0.66;
-    float y = mode > 1.5 ? abs(p.y - base) / H : (p.y - base) / H;
-    bool refl = mode > 1.5 && p.y < base;
-    if (u > 0.0 && u < 1.0 && y >= 0.0 && y < 1.08) {
-      float fx = u * uBars;
-      float cell = fract(fx);
-      float gap = smoothstep(0.08, 0.14, cell) * smoothstep(0.92, 0.86, cell);
-      float v = bar(u), pk = peak(u);
-      float lit;
-      if (mode < 0.5) {
-        // LED segments: lit up to the level, dim ghosts above
-        float sy = y * uSeg;
-        float sc = fract(sy);
-        float seg = smoothstep(0.1, 0.18, sc) * smoothstep(0.9, 0.82, sc);
-        float on = step(floor(sy) + 0.5, v * uSeg);
-        lit = seg * gap * (on + 0.07);
-        col = mix(col, ramp(floor(sy) / uSeg), lit);
-        // lit segments glow softly into the dark above them, and the glass has a faint sheen
-        col += ramp(min(v, 1.0)) * 0.1 * gap * exp(-max(y - v, 0.0) * 9.0) * step(0.02, v);
-        float capRow = floor(pk * uSeg);
-        col = mix(col, uCap, seg * gap * step(capRow, floor(sy)) * step(floor(sy), capRow) * step(0.03, pk));
-      } else {
-        // smooth bars with a soft top, and a thin cap line
-        float aa = fwidth(y) * 1.5;
-        lit = gap * smoothstep(v + aa, v - aa, y);
-        vec3 c = ramp(y) * (0.55 + 0.45 * y);
-        if (refl) c *= 0.35 * (1.0 - y);
-        if (uRiso > 0.5) {
-          // risograph: halftone dots of ink on paper, a second ink printed slightly off register
-          float cellPx = max(5.0, 1.0 / max(fwidth(p.y), 1e-5) / 95.0);
-          vec2 g = mat2(0.966, -0.259, 0.259, 0.966) * gl_FragCoord.xy / cellPx;
-          float dotR = length(fract(g) - 0.5);
-          float tone = 0.62 + 0.38 * y;
-          float ink1 = lit * smoothstep(tone * 0.5 + 0.04, tone * 0.5 - 0.04, dotR);
-          vec2 g2 = mat2(0.866, -0.5, 0.5, 0.866) * (gl_FragCoord.xy + vec2(0.8, -0.6) * cellPx) / cellPx;
-          float lit2 = gap * smoothstep(v + aa, v - aa, y + 0.012);
-          float ink2 = lit2 * smoothstep(0.3, 0.24, length(fract(g2) - 0.5)) * 0.85;
-          col *= mix(vec3(1.0), uLo, ink1);
-          col *= mix(vec3(1.0), uHi, ink2 * 0.8);
-          lit = 0.0;
-        }
-        col = mix(col, c, lit);
-        col = mix(col, uCap * (refl ? 0.3 : 1.0), gap * smoothstep(aa * 2.0, 0.0, abs(y - pk - 0.012)) * step(0.03, pk));
-      }
+  float x0 = A * 0.1, x1 = A * 0.9;
+  if (mode < 0.5) {
+    // GLASS: rounded luminous bars on a glossy floor, colour running bass to treble
+    float base = 0.24, H = 0.62;
+    vec3 b = barAt(p, x0, x1, base, H, false);
+    float u = clamp((p.x - x0) / (x1 - x0), 0.0, 1.0);
+    vec3 c = ramp(u);
+    float aa = fwidth(p.y) * 1.2 + 1e-5;   // (not fwidth of the distance: it jumps at the field's edges)
+    col += c * 0.16 * exp(-max(b.x, 0.0) * 55.0) * step(0.02, b.z) * step(base, p.y);
+    float lit = (1.0 - smoothstep(-aa, aa, b.x)) * step(base, p.y);
+    float cellW = (x1 - x0) / uBars;
+    float inX = fract(u * uBars);
+    vec3 body = c * (0.45 + 0.75 * b.y) + vec3(0.12) * smoothstep(0.32, 0.4, inX) * smoothstep(0.5, 0.42, inX) * b.y;
+    col = mix(col, body, lit);
+    // the peak: a small floating capsule above each bar
+    float ci = floor(u * uBars);
+    float pk = peak((ci + 0.5) / uBars);
+    float pd = sdBox(p - vec2(x0 + (ci + 0.5) * cellW, base + pk * H + 0.018), vec2(cellW * 0.32, 0.004), 0.004);
+    col = mix(col, uCap, (1.0 - smoothstep(-aa, aa, pd)) * step(0.03, pk) * step(0.0, u) * step(u, 1.0));
+    // the floor: a dark glossy reflection fading away from the bars
+    if (p.y < base) {
+      vec2 q = vec2(p.x, base + (base - p.y) * 1.15);
+      vec3 rb = barAt(q, x0, x1, base, H, false);
+      float rl = (1.0 - smoothstep(-aa, aa, rb.x)) * exp(-(base - p.y) * 9.0);
+      col = mix(col, c * (0.4 + 0.5 * rb.y), rl * 0.32);
+      col += uMid * 0.02 * exp(-(base - p.y) * 20.0);
     }
-    // the floor of the hall: a faint grid receding
-    if (mode > 1.5 && p.y < base) col += uMid * 0.04 * smoothstep(0.0, base, p.y);
+    col = mix(col, uMid * 0.35, smoothstep(0.0015, 0.0, abs(p.y - base)) * 0.6 * step(x0 - 0.02, p.x) * step(p.x, x1 + 0.02));
+  } else if (mode < 1.5) {
+    // DOTS: a fine dot matrix; lit dots glow in the palette, unlit ones are barely there
+    float base = 0.18, H = 0.66;
+    float u = (p.x - x0) / (x1 - x0);
+    float rows = floor(uBars * H / (x1 - x0) * A + 0.5);
+    rows = clamp(rows, 10.0, 40.0);
+    if (u > 0.0 && u < 1.0 && p.y > base && p.y < base + H) {
+      float ci = floor(u * uBars);
+      float ry = (p.y - base) / H * rows;
+      float ri = floor(ry);
+      vec2 cell = vec2(fract(u * uBars), fract(ry)) - 0.5;
+      cell.y *= (H / rows) / ((x1 - x0) / uBars);
+      float r = length(cell);
+      float aa = fwidth(r) * 1.2 + 1e-5;
+      float dotm = 1.0 - smoothstep(0.34 - aa, 0.34 + aa, r);
+      float v = bar((ci + 0.5) / uBars), pk = peak((ci + 0.5) / uBars);
+      float on = step(ri + 0.5, v * rows);
+      vec3 c = ramp(ri / rows);
+      col = mix(col, c, dotm * (on + 0.05));
+      col += c * 0.1 * on * exp(-r * 6.0);
+      col = mix(col, uCap, dotm * step(abs(ri - floor(pk * rows)), 0.5) * step(0.03, pk));
+    }
+  } else if (mode < 2.5) {
+    // MIRROR: bass in the middle, treble to both sides, each bar reaching up and down from a horizon
+    float base = 0.5, H = 0.34;
+    float u = (p.x - x0) / (x1 - x0);
+    float y = abs(p.y - base);
+    vec3 b = barAt(vec2(p.x, base + y - 0.004), x0, x1, base, H, true);
+    float aa = fwidth(p.y) * 1.2 + 1e-5;   // (not fwidth of the distance: it jumps at the field's edges)
+    float m = abs(clamp(u, 0.0, 1.0) - 0.5) * 2.0;
+    vec3 c = ramp(m);
+    col += c * 0.14 * exp(-max(b.x, 0.0) * 50.0) * step(0.02, b.z);
+    float lit = 1.0 - smoothstep(-aa, aa, b.x);
+    col = mix(col, c * (0.5 + 0.7 * b.y) * (p.y < base ? 0.7 : 1.0), lit);
+    col = mix(col, uCap, smoothstep(0.0012, 0.0, abs(p.y - base)) * 0.35 * step(x0, p.x) * step(p.x, x1));
   } else {
-    // the circle: rounded petals radiating from a ring, bass at the bottom, mirrored; it turns
+    // RADIAL: rounded petals radiating from a ring, bass at the bottom, mirrored; it turns
     // slowly, and the waveform runs round the inside
     vec2 c = vec2(uAspect * 0.5, 0.5);
     vec2 d = p - c;
     float r = length(d);
     float a = atan(d.x, -d.y) + uTurn;
     a = mod(a + 3.14159, 6.28318) - 3.14159;
-    float m = abs(a) / 3.14159;                       // 0 bottom .. 1 top
+    float m = abs(a) / 3.14159;
     float R0 = 0.17;
     float fx = m * uBars;
     float ci = floor(fx);
     float v = bar(m), pk = peak(m);
-    // a petal: a capsule along the radius, in this bar's angular slot
     float ac = (ci + 0.5) / uBars * 3.14159 * sign(a);
-    vec2 dir = vec2(sin(ac - uTurn), -cos(ac - uTurn));   // back into the unturned frame
+    vec2 dir = vec2(sin(ac - uTurn), -cos(ac - uTurn));
     vec2 nrm = vec2(-dir.y, dir.x);
     float along = dot(d, dir), across = abs(dot(d, nrm));
     float len = 0.28 * v;
     float halfW = 3.14159 / uBars * (R0 + 0.5 * len) * 0.36;
     float t = clamp((along - R0) / max(len, 1e-4), 0.0, 1.0);
     float cap = length(vec2(across, along - (R0 + clamp(along - R0, 0.0, len)))) - halfW;
-    float aa = fwidth(cap) * 1.2 + 1e-5;
+    float aa = fwidth(r) * 1.3 + 1e-5;
     float lit = (1.0 - smoothstep(-aa, aa, cap)) * step(R0 - halfW, along);
-    col += ramp(t * v) * 0.18 * exp(-max(cap, 0.0) * 40.0) * step(0.02, v);           // glow
-    col = mix(col, ramp(t * v) * (0.6 + 0.4 * t), lit);
-    // peak caps: small dots
+    col += ramp(m) * 0.16 * exp(-max(cap, 0.0) * 40.0) * step(0.02, v);
+    col = mix(col, ramp(m) * (0.5 + 0.6 * t), lit);
     float pd = length(d - dir * (R0 + 0.28 * pk + 0.02)) - halfW * 0.7;
     col = mix(col, uCap, (1.0 - smoothstep(-aa, aa, pd)) * step(0.03, pk));
-    // the waveform as a ring inside
     float wa = (atan(d.y, d.x) + 3.14159) / 6.28318 * 63.0;
     int wi = int(wa);
     float wv = mix(uW[wi], uW[min(wi + 1, 63)], fract(wa));
@@ -129,16 +156,17 @@ void main() {
     col += uMid * 0.05 * exp(-abs(r - R0 * 0.72) * 30.0);
   }
   fragColor = vec4(col, 1.0);
-}`;
+}
+`;
 
 const palettes: Palette[] = [
-  // background, low, mid, high, peak cap
-  { id: 'hifi', name: 'Hi-fi', colors: ['#0d0c0a', '#7fd36a', '#f2c14e', '#ff5b3a', '#f4efe6'], dark: true },
-  { id: 'amber', name: 'Amber', colors: ['#0d0906', '#7a3a12', '#e08a2e', '#ffd28a', '#fff4dc'], dark: true },
+  // background, low, mid, high, peak
   { id: 'dusk', name: 'Dusk', colors: ['#0b0910', '#5a4fd6', '#d46ad8', '#ffb38a', '#f4ecff'], dark: true },
-  { id: 'paper', name: 'Riso', colors: ['#f1ebde', '#2b4c8c', '#d9614a', '#ef5b7a', '#1c1b1a'] },
+  { id: 'amber', name: 'Amber', colors: ['#0d0906', '#9a4a18', '#e89a3e', '#ffe0a8', '#fff4dc'], dark: true },
   { id: 'ice', name: 'Ice', colors: ['#05080c', '#2a6fd6', '#6fd3ff', '#eaffff', '#ffffff'], dark: true },
-];
+  { id: 'jade', name: 'Jade', colors: ['#04090a', '#1f8f7a', '#5fe0b8', '#f2e6b8', '#f6fff8'], dark: true },
+  { id: 'paper', name: 'Paper', colors: ['#f1ebde', '#2b4c8c', '#7a5fa8', '#d9614a', '#1c1b1a'] },
+]
 
 // Skyline: rows of history, each a row of extruded bars
 const ROWS = 22, COLS = 26;
@@ -167,6 +195,9 @@ class Spectrum implements ArtworkInstance {
   private v = new Float32Array(SPEC_N);
   private pk = new Float32Array(SPEC_N);
   private hold = new Float32Array(SPEC_N);
+  private norm = 0.5;
+  private vs = new Float32Array(SPEC_N);
+  private pks = new Float32Array(SPEC_N);
   private pal = palettes[0];
   constructor(private ctx: ArtContext) {
     this.p = ctx.program('spectrum', FRAG);
@@ -187,14 +218,20 @@ class Spectrum implements ArtworkInstance {
       if (this.v[k] >= this.pk[k]) { this.pk[k] = this.v[k]; this.hold[k] = 0.35; }
       else if ((this.hold[k] -= f.realDt) <= 0) this.pk[k] = Math.max(this.v[k], this.pk[k] - f.realDt * fall);
     }
+    // the scale follows the music's running peak (slow to fall), so the bars always use the height
+    let mx = 0;
+    for (let k = 0; k < SPEC_N; k++) mx = Math.max(mx, this.v[k]);
+    this.norm = Math.max(mx, this.norm * Math.exp(-f.realDt / 6), 0.25);
+    const g = 0.88 / this.norm;
+    for (let k = 0; k < SPEC_N; k++) { this.vs[k] = Math.min(1, this.v[k] * g); this.pks[k] = Math.min(1, this.pk[k] * g); }
     const c = this.pal.colors.map(lin);
-    const mode = Math.round(f.params.mode ?? 0);
+    const mode = Math.min(4, Math.round(f.params.mode ?? 0));
     this.turn += f.dt * 0.04 * f.motion;
     for (let i = 0; i < 64; i++) this.w64[i] = a.wave[Math.floor((i / 64) * (WAVE_N - 1))];
-    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uMode', mode === 4 ? 9 : mode === 5 ? 1 : mode)
-      .f('uRiso', mode === 5 ? 1 : 0).f('uTurn', this.turn).fv('uW', this.w64)
-      .f('uBars', Math.round(f.params.bars ?? 32)).f('uSeg', 18)
-      .fv('uV', this.v).fv('uPk', this.pk)
+    this.p.use().f('uAspect', f.aspect).f('uTime', f.time).f('uMode', mode === 4 ? 9 : mode)
+      .f('uTurn', this.turn).fv('uW', this.w64)
+      .f('uBars', Math.round(f.params.bars ?? 40))
+      .fv('uV', this.vs).fv('uPk', this.pks)
       .v3('uBg', c[0]).v3('uLo', c[1]).v3('uMid', c[2]).v3('uHi', c[3]).v3('uCap', c[4]);
     blit(this.ctx.gl, out);
     if (mode === 4) this.skyline(f, out, c);
@@ -211,7 +248,7 @@ class Spectrum implements ArtworkInstance {
       for (let j = 0; j < COLS; j++) {
         const k0 = Math.floor((j / COLS) * SPEC_N), k1 = Math.max(k0 + 1, Math.floor(((j + 1) / COLS) * SPEC_N));
         let v = 0;
-        for (let k = k0; k < k1; k++) v = Math.max(v, this.v[k]);
+        for (let k = k0; k < k1; k++) v = Math.max(v, this.vs[k]);
         row[j] = v;
       }
       this.hist.unshift(row);
@@ -281,13 +318,13 @@ export const spectrum: ArtworkDef = {
   id: 'spectrum',
   name: 'Spectrum',
   collection: 'Meters',
-  blurb: 'The classic analyzer, made with care: LED meters, smooth bars, a mirrored hall, a circle of petals, a risograph print, or a 3D skyline of the last seconds.',
+  blurb: 'The classic analyzer, made with care: luminous glass bars, a fine dot matrix, a mirrored horizon, a circle of petals, or a 3D skyline of the last seconds.',
   palettes,
   roles: ['Background', 'Low', 'Mid', 'High', 'Peak cap'],
   tint: 2,
   controls: [
-    { id: 'mode', label: 'Style', hint: 'How the bars are drawn', min: 0, max: 5, step: 1, default: 0, format: (v) => ['LED', 'Bars', 'Hall', 'Circle', 'Skyline', 'Riso'][Math.round(v)] ?? '' },
-    { id: 'bars', label: 'Bars', hint: 'How many bars', min: 12, max: 64, step: 1, default: 32, format: (v) => String(Math.round(v)) },
+    { id: 'mode', label: 'Style', hint: 'How the bars are drawn', min: 0, max: 4, step: 1, default: 0, hidden: true, format: (v) => ['Glass', 'Dots', 'Mirror', 'Radial', 'Skyline'][Math.round(v)] ?? '' },
+    { id: 'bars', label: 'Bars', hint: 'How many bars', min: 12, max: 64, step: 1, default: 40, format: (v) => String(Math.round(v)) },
     { id: 'smooth', label: 'Smoothing', hint: 'How smoothly the bars fall back', min: 0, max: 1, step: 0.01, default: 0.4 },
     { id: 'fall', label: 'Peak fall', hint: 'How quickly the peak caps drop', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
@@ -297,13 +334,13 @@ export const spectrum: ArtworkDef = {
   drift: 0.5,
   draggable: true,
   variants: [
-    { name: 'LED meter', params: { mode: 0, bars: 32 }, palette: 'hifi' },
+    { name: 'Glass', params: { mode: 0, bars: 40 }, palette: 'dusk' },
     { name: 'Skyline', params: { mode: 4, smooth: 0.5 }, palette: 'dusk' },
-    { name: 'Amber LED', params: { mode: 0, bars: 24 }, palette: 'amber' },
+    { name: 'Dot matrix', params: { mode: 1, bars: 48 }, palette: 'amber' },
+    { name: 'Mirror', params: { mode: 2, bars: 56, smooth: 0.5 }, palette: 'ice' },
+    { name: 'Radial', params: { mode: 3, bars: 40 }, palette: 'jade' },
     { name: 'Ice skyline', params: { mode: 4, smooth: 0.6 }, palette: 'ice' },
-    { name: 'Hall', params: { mode: 2, bars: 40 }, palette: 'dusk' },
-    { name: 'Petals', params: { mode: 3, bars: 40 }, palette: 'ice' },
-    { name: 'Bars', params: { mode: 1, bars: 48, smooth: 0.6 }, palette: 'dusk' },
-    { name: 'Riso print', params: { mode: 5, bars: 28 }, palette: 'paper' },
+    { name: 'Amber glass', params: { mode: 0, bars: 28 }, palette: 'amber' },
+    { name: 'Ink dots', params: { mode: 1, bars: 40 }, palette: 'paper' },
   ],
 };

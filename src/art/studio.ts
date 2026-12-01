@@ -1,21 +1,29 @@
-// Studio — the tools a mixing engineer watches, laid out as one calm screen:
-// an analyser with peak hold on a frequency and level grid, a spectrogram
-// scrolling through the last seconds, an oscilloscope, a vectorscope and a
-// loudness history. Everything you see is literally the sound.
+// Studio — the instruments of a mixing room, made beautiful: an analyser with
+// peak hold over a hairline log grid, a rounded spectrogram window, analog VU
+// meters with backlit faces and real needle ballistics, and a circular
+// phosphor oscilloscope ringed by the spectrum. Everything you see is
+// literally the sound.
+//
+// Layouts (structure, not colour):
+//   Console      — analyser, spectrogram, two VU meters and the scope
+//   Meter bridge — four large VU meters, one per register, over the analyser
+//   Scope        — one large phosphor ring
+//   Waterfall    — the spectrogram fills the frame under the analyser
 
 import { PRELUDE, blit, type Program, type Target } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
 import { env, SPEC_N, WAVE_N } from '../audio/features';
 
 const HIST = 256;   // spectrogram columns
-const LOUD = 512;   // loudness history samples
 
 const FRAG = PRELUDE + `
-uniform sampler2D uHist, uWave, uLoud, uLabels;
-uniform float uAspect, uHead, uLHead;
+uniform sampler2D uHist, uWave, uLabels;
+uniform float uAspect, uHead, uLayout, uDark;
 uniform float uSpec[${SPEC_N}];
 uniform float uPeak[${SPEC_N}];
+uniform float uNeedle[4];
 uniform vec3 uBg, uLine, uFill, uHot, uGrid;
+const float PI = 3.14159265;
 float specAt(float u, int which) {
   float fx = clamp(u, 0.0, 1.0) * ${(SPEC_N - 1).toFixed(1)} - 0.001;
   int i = int(fx);
@@ -25,110 +33,166 @@ float specAt(float u, int which) {
   return mix(a, b, t * t * (3.0 - 2.0 * t));
 }
 vec3 heat(float v) {
-  // the spectrogram's colour ramp: background → fill → line → hot
   v = clamp(v, 0.0, 1.0);
-  vec3 c = mix(uBg, uFill, smoothstep(0.0, 0.35, v));
-  c = mix(c, uLine, smoothstep(0.3, 0.7, v));
-  return mix(c, uHot, smoothstep(0.7, 1.0, v));
+  vec3 c = mix(uBg, uFill, smoothstep(0.0, 0.4, v));
+  c = mix(c, uLine, smoothstep(0.35, 0.75, v));
+  return mix(c, uHot, smoothstep(0.75, 1.0, v));
 }
-float panelLine(float d, float w) { return smoothstep(w, 0.0, abs(d)); }
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+float cover(float d, float px) { return 1.0 - smoothstep(-px, px, d); }
+
+// an analog VU meter: a backlit face, a scale with a red zone, a needle with its shadow
+vec3 vu(vec3 col, vec2 p, vec2 c, float size, float needle, float px) {
+  vec2 hb = vec2(size * 0.5, size * 0.34);
+  float d = sdBox(p - c, hb, size * 0.03);
+  if (d > size * 0.06) return col;
+  // the bezel's soft shadow, then the face
+  col = mix(col, uBg * 0.6, cover(d - size * 0.02, size * 0.03) * 0.6);
+  vec3 face = uDark > 0.5 ? mix(uHot, vec3(1.0, 0.97, 0.9), 0.45) : mix(uBg, vec3(1.0), 0.55);
+  float glow = 1.0 - 0.35 * length((p - c - vec2(0.0, -hb.y * 0.3)) / hb);
+  face *= 0.72 + 0.3 * glow;
+  float inFace = cover(d, px);
+  col = mix(col, face, inFace);
+  col = mix(col, uBg * 0.5, cover(abs(d) - px * 0.8, px) * 0.9);
+  if (inFace < 0.01) return col;
+  vec3 ink = vec3(0.09, 0.08, 0.07);
+  vec3 red = vec3(0.72, 0.16, 0.1);
+  vec2 piv = c + vec2(0.0, -hb.y * 1.05);
+  vec2 q = p - piv;
+  float r = length(q);
+  float ang = atan(q.x, q.y);            // 0 straight up
+  float Rs = hb.y * 1.62;
+  float range = 0.82;
+  // the scale arc, red past the zero mark
+  float arc = abs(r - Rs) - px * 0.7;
+  float onArc = step(abs(ang), range);
+  col = mix(col, ink, cover(arc, px) * onArc * step(ang, range * 0.42) * inFace);
+  col = mix(col, red, cover(abs(r - Rs - size * 0.012) - size * 0.009, px) * onArc * step(range * 0.42, ang) * inFace);
+  // ticks
+  for (int k = 0; k < 13 + uZero_; k++) {
+    float a = -range + 2.0 * range * float(k) / 12.0;
+    vec2 dir = vec2(sin(a), cos(a));
+    float len = (k % 2 == 0) ? size * 0.05 : size * 0.028;
+    float t = seg(q, dir * Rs, dir * (Rs + len)) - px * (k % 2 == 0 ? 1.0 : 0.7);
+    col = mix(col, a > range * 0.42 ? red : ink, cover(t, px) * inFace);
+  }
+  // the needle (and its faint shadow on the face)
+  float na = -range + 2.0 * range * clamp(needle, -0.02, 1.04);
+  vec2 nd = vec2(sin(na), cos(na));
+  float nl = seg(q, nd * hb.y * 0.35, nd * (Rs + size * 0.07));
+  col = mix(col, ink * 0.5 + face * 0.5, cover(seg(q - vec2(size * 0.012, -size * 0.01), nd * hb.y * 0.35, nd * (Rs + size * 0.07)) - px * 1.5, px * 3.0) * 0.25 * inFace);
+  col = mix(col, ink, cover(nl - px * 1.1, px) * inFace);
+  // the glass: a soft diagonal sheen
+  col += vec3(0.05) * smoothstep(0.2, 0.0, abs(dot(p - c, normalize(vec2(1.0, 1.6))) / size - 0.12)) * inFace;
+  return col;
+}
+
+// a circular oscilloscope: the waveform runs round a ring, with the spectrum as ticks outside
+vec3 scope(vec3 col, vec2 p, vec2 c, float R, float px) {
+  vec2 d = p - c;
+  float r = length(d);
+  if (r > R * 1.5) return col;
+  float th = atan(d.y, d.x);
+  float s = th / (2.0 * PI) + 0.5;
+  // graticule
+  col = mix(col, uGrid, cover(abs(r - R * 0.62) - px * 0.6, px) * 0.18);
+  col = mix(col, uGrid, cover(abs(r - R) - px * 0.6, px) * 0.12);
+  float w = texture(uWave, vec2(s, 0.5)).r * 2.0 - 1.0;
+  float tr = R * 0.62 + w * R * 0.3;
+  float dl = abs(r - tr);
+  float aa = px * 1.5 + abs(dFdx(tr)) + abs(dFdy(tr));
+  col += uLine * 0.25 * exp(-dl / (R * 0.03));
+  col = mix(col, mix(uLine, vec3(1.0), 0.25), cover(dl - px * 0.9, aa));
+  // the spectrum round the outside, mirrored, bass at the bottom
+  float m = abs(fract(s + 0.25) - 0.5) * 2.0;
+  float v = specAt(m, 0), pk = specAt(m, 1);
+  float tick = abs(fract(s * 96.0) - 0.5);
+  float inT = step(R * 1.04, r) * step(r, R * (1.06 + 0.4 * v));
+  col = mix(col, mix(uFill, uLine, v), inT * cover(tick - 0.28, 0.06) * 0.9);
+  col = mix(col, uHot, step(abs(r - R * (1.08 + 0.4 * pk)), px * 1.4) * cover(tick - 0.3, 0.06) * step(0.03, pk));
+  return col;
+}
+
+// the analyser: a filled curve over a hairline log grid, with a fine peak-hold line
+vec3 analyser(vec3 col, vec2 p, vec4 B, float px) {
+  if (p.x < B.x || p.x > B.z || p.y < B.y || p.y > B.w) return col;
+  vec2 q = vec2((p.x - B.x) / (B.z - B.x), (p.y - B.y) / (B.w - B.y));
+  for (int k = 0; k < 3; k++) {
+    float hz = k == 0 ? 100.0 : k == 1 ? 1000.0 : 10000.0;
+    float x = log(hz / 40.0) / log(350.0);
+    col = mix(col, uGrid, cover(abs(q.x - x) * (B.z - B.x) - px * 0.5, px) * 0.16);
+  }
+  for (int k = 1; k < 4; k++) col = mix(col, uGrid, cover(abs(q.y - float(k) * 0.25) * (B.w - B.y) - px * 0.5, px) * 0.08);
+  float v = specAt(q.x, 0) * 0.92, pk = specAt(q.x, 1) * 0.92;
+  float yv = q.y * (B.w - B.y), vy = v * (B.w - B.y), py = pk * (B.w - B.y);
+  float aa = px * 1.2 + abs(dFdx(vy));
+  col = mix(col, uFill, step(yv, vy) * (0.12 + 0.5 * q.y / max(v, 0.05)) * 0.8);
+  col += uLine * 0.12 * exp(-abs(yv - vy) / 0.01);
+  col = mix(col, uLine, cover(abs(yv - vy) - px * 0.9, aa));
+  col = mix(col, uHot, cover(abs(yv - py) - px * 0.5, px * 1.2 + abs(dFdx(py))) * 0.7);
+  return col;
+}
+
+// the spectrogram: time runs right to left, low frequencies at the bottom, in a rounded window
+vec3 spectrogram(vec3 col, vec2 p, vec4 B, float px) {
+  vec2 c = (B.xy + B.zw) * 0.5, hb = (B.zw - B.xy) * 0.5;
+  float d = sdBox(p - c, hb, 0.012);
+  if (d > px * 2.0) return col;
+  vec2 q = (p - B.xy) / (B.zw - B.xy);
+  float col01 = fract(uHead / ${HIST.toFixed(1)} - (1.0 - clamp(q.x, 0.0, 1.0)));
+  float v = texture(uHist, vec2(clamp(q.y, 0.0, 1.0), col01)).r;
+  // newest at the right edge fades in, oldest at the left fades out
+  vec3 h = heat(v * (0.35 + 0.65 * smoothstep(0.0, 0.25, q.x)));
+  return mix(col, h, cover(d, px));
+}
+
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
-  vec3 col = uBg;
-  float W = uAspect;
-  float m = 0.035;                       // outer margin
-  float split = W * 0.66;                // left column | right column
-  // ---------- left: analyser (top), spectrogram (middle), scope (bottom)
-  vec4 A = vec4(m, 0.64, split - m * 0.5, 0.965);
-  vec4 S = vec4(m, 0.27, split - m * 0.5, 0.61);
-  vec4 O = vec4(m, 0.035, split - m * 0.5, 0.24);
-  // ---------- right: vectorscope (top), loudness (bottom)
-  vec4 V = vec4(split + m * 0.5, 0.42, W - m, 0.965);
-  vec4 L = vec4(split + m * 0.5, 0.035, W - m, 0.39);
-  float px = 1.0 / 900.0;
-  // panel frames
-  for (int i = 0; i < 5; i++) {
-    vec4 R = i == 0 ? A : i == 1 ? S : i == 2 ? O : i == 3 ? V : L;
-    if (p.x > R.x && p.x < R.z && p.y > R.y && p.y < R.w) col = mix(uBg, uGrid, 0.06);
-    float edge = min(min(abs(p.x - R.x), abs(p.x - R.z)), min(abs(p.y - R.y), abs(p.y - R.w)));
-    bool inside = p.x > R.x - px && p.x < R.z + px && p.y > R.y - px && p.y < R.w + px;
-    if (inside) col = mix(col, uGrid, panelLine(edge, px * 1.2) * 0.6);
-  }
-  // analyser: log-frequency grid, level grid, filled spectrum, peak hold
-  if (p.x > A.x && p.x < A.z && p.y > A.y && p.y < A.w) {
-    vec2 q = vec2((p.x - A.x) / (A.z - A.x), (p.y - A.y) / (A.w - A.y));
-    // decade lines at 100 Hz, 1 kHz, 10 kHz on the 40 Hz–14 kHz log axis
-    for (int k = 0; k < 3; k++) {
-      float hz = k == 0 ? 100.0 : k == 1 ? 1000.0 : 10000.0;
-      float x = log(hz / 40.0) / log(350.0);
-      col = mix(col, uGrid, panelLine(q.x - x, 0.0015) * 0.35);
+  float A = uAspect;
+  float px = fwidth(p.y);
+  vec3 col = uBg * (0.92 + 0.14 * smoothstep(1.1, 0.0, length((p - vec2(A * 0.5, 0.55)) * vec2(0.6, 1.0))));
+  float m = 0.07;
+  if (uLayout < 0.5) {
+    // CONSOLE
+    float split = A * 0.62;
+    col = analyser(col, p, vec4(m, 0.5, split, 0.9), px);
+    col = spectrogram(col, p, vec4(m, 0.1, split, 0.4), px);
+    float rx = (split + A - m) * 0.5 + 0.02, rw = A - m - split - 0.06;
+    float sz = min(rw * 0.48, 0.24);
+    col = vu(col, p, vec2(rx - sz * 0.53, 0.73), sz, uNeedle[0], px);
+    col = vu(col, p, vec2(rx + sz * 0.53, 0.73), sz, uNeedle[3], px);
+    col = scope(col, p, vec2(rx, 0.29), 0.14, px);
+  } else if (uLayout < 1.5) {
+    // METER BRIDGE: four large VU meters, one per register
+    float sz = min(A * 0.21, 0.42);
+    for (int i = 0; i < 4; i++) {
+      float x = A * 0.5 + (float(i) - 1.5) * sz * 1.08;
+      col = vu(col, p, vec2(x, 0.56), sz, uNeedle[i], px);
     }
-    for (int k = 1; k < 5; k++) col = mix(col, uGrid, panelLine(q.y - float(k) * 0.2, 0.003) * 0.18);
-    float v = specAt(q.x, 0), pk = specAt(q.x, 1);
-    float aa = fwidth(q.y) * 1.5;
-    col = mix(col, uFill, smoothstep(v + aa, v - aa, q.y) * (0.25 + 0.55 * q.y / max(v, 0.05)));
-    col = mix(col, uLine, smoothstep(aa * 1.8, 0.0, abs(q.y - v)));
-    col = mix(col, uHot, smoothstep(aa * 1.2, 0.0, abs(q.y - pk)) * 0.7);
+    col = analyser(col, p, vec4(A * 0.5 - sz * 2.1, 0.12, A * 0.5 + sz * 2.1, 0.28), px);
+  } else if (uLayout < 2.5) {
+    // SCOPE: one large phosphor ring
+    col = scope(col, p, vec2(A * 0.5, 0.5), 0.3, px);
+  } else {
+    // WATERFALL: the spectrogram fills the frame, the analyser runs along its top
+    col = spectrogram(col, p, vec4(m, 0.08, A - m, 0.7), px);
+    col = analyser(col, p, vec4(m, 0.73, A - m, 0.94), px);
   }
-  // spectrogram: time runs right to left, low frequencies at the bottom
-  if (p.x > S.x && p.x < S.z && p.y > S.y && p.y < S.w) {
-    vec2 q = vec2((p.x - S.x) / (S.z - S.x), (p.y - S.y) / (S.w - S.y));
-    float col01 = fract(uHead / ${HIST.toFixed(1)} - (1.0 - q.x));
-    float v = texture(uHist, vec2(q.y, col01)).r;
-    col = heat(v);
-  }
-  // oscilloscope: the wave, centred and auto-gained
-  if (p.x > O.x && p.x < O.z && p.y > O.y && p.y < O.w) {
-    vec2 q = vec2((p.x - O.x) / (O.z - O.x), (p.y - O.y) / (O.w - O.y));
-    col = mix(col, uGrid, panelLine(q.y - 0.5, 0.008) * 0.25);
-    float w = texture(uWave, vec2(q.x, 0.5)).r * 2.0 - 1.0;
-    float y = 0.5 + w * 0.42;
-    float aa = fwidth(q.y) * 1.2 + abs(dFdx(y)) * 0.6;
-    col = mix(col, uLine, smoothstep(aa + 0.012, 0.0, abs(q.y - y)));
-  }
-  // vectorscope: the wave against itself a moment later, on a diamond
-  if (p.x > V.x && p.x < V.z && p.y > V.y && p.y < V.w) {
-    vec2 c = vec2((V.x + V.z) * 0.5, (V.y + V.w) * 0.5);
-    float R = min(V.z - V.x, V.w - V.y) * 0.42;
-    vec2 d = (p - c) / R;
-    float dia = abs(abs(d.x) + abs(d.y) - 1.0);
-    col = mix(col, uGrid, smoothstep(0.012, 0.0, dia) * 0.5);
-    col = mix(col, uGrid, (smoothstep(0.006, 0.0, abs(d.x)) + smoothstep(0.006, 0.0, abs(d.y))) * 0.2 * step(abs(d.x) + abs(d.y), 1.0));
-    // the trace is drawn from the wave texture: brute force over 128 points, cheap at this size
-    float best = 1e3;
-    for (int i = 0; i < 128 + uZero_; i++) {
-      float s = float(i) / 128.0;
-      float a = texture(uWave, vec2(s, 0.5)).r * 2.0 - 1.0;
-      float b = texture(uWave, vec2(s + 0.025, 0.5)).r * 2.0 - 1.0;
-      vec2 pt = vec2(a - b, a + b) * 1.6;
-      best = min(best, length(d - pt));
-    }
-    col = mix(col, uFill, smoothstep(0.05, 0.0, best) * 0.6);
-    col = mix(col, uLine, smoothstep(0.015, 0.0, best));
-  }
-  // loudness: the last seconds as a filled line, with a target band
-  if (p.x > L.x && p.x < L.z && p.y > L.y && p.y < L.w) {
-    vec2 q = vec2((p.x - L.x) / (L.z - L.x), (p.y - L.y) / (L.w - L.y));
-    float t = fract(uLHead / ${LOUD.toFixed(1)} - (1.0 - q.x));
-    float v = texture(uLoud, vec2(t, 0.5)).r * 0.88;
-    col = mix(col, uHot, smoothstep(0.004, 0.0, abs(q.y - 0.7)) * 0.6);
-    float aa = fwidth(q.y) * 1.5;
-    col = mix(col, uFill, smoothstep(v + aa, v - aa, q.y) * 0.45);
-    col = mix(col, uLine, smoothstep(aa * 2.0, 0.0, abs(q.y - v)));
-  }
-  // labels, prepared once on a canvas
   vec4 lab = texture(uLabels, vUv);
-  col = mix(col, uGrid * 1.6, lab.a * 0.85);
+  col = mix(col, mix(uGrid, uLine, 0.2) * 1.3, lab.a * 0.8);
   fragColor = vec4(col, 1.0);
-}`;
+}
+`;
 
 const palettes: Palette[] = [
-  // background, line, fill, hot, grid
-  { id: 'console', name: 'Console', colors: ['#0b0c0d', '#7fe0c8', '#2f6f8f', '#ffb15e', '#8c938f'], dark: true },
-  { id: 'magma', name: 'Magma', colors: ['#09060b', '#ff9a5a', '#7a2a8f', '#ffe2a0', '#9a8fa0'], dark: true },
-  { id: 'amber', name: 'Amber', colors: ['#0d0906', '#ffb15e', '#6a3512', '#fff0c8', '#9a8670'], dark: true },
+  // background, line, fill, hot (also the VU faces' backlight), grid
+  { id: 'console', name: 'Console', colors: ['#0b0c0d', '#7fe0c8', '#22566e', '#ffc27a', '#8c938f'], dark: true },
+  { id: 'walnut', name: 'Walnut', colors: ['#0e0a07', '#ffcf8a', '#6a3a18', '#ffd99a', '#a08a70'], dark: true },
+  { id: 'magma', name: 'Magma', colors: ['#09060b', '#ff9a5a', '#5a2070', '#ffe2a0', '#9a8fa0'], dark: true },
+  { id: 'ice', name: 'Ice', colors: ['#060a0e', '#9adcff', '#1f4f7a', '#e8f4ff', '#8aa0b0'], dark: true },
   { id: 'paper', name: 'Paper', colors: ['#efe8da', '#1d3557', '#9ab0c0', '#b5442b', '#6a6560'] },
-];
+]
 
 function makeTex(gl: WebGL2RenderingContext, w: number, h: number) {
   const t = gl.createTexture()!;
@@ -143,48 +207,68 @@ function makeTex(gl: WebGL2RenderingContext, w: number, h: number) {
 
 class Studio implements ArtworkInstance {
   private p: Program;
-  private hist: WebGLTexture; private wave: WebGLTexture; private loud: WebGLTexture; private labels: WebGLTexture;
-  private head = 0; private lhead = 0;
+  private hist: WebGLTexture; private wave: WebGLTexture; private labels: WebGLTexture;
+  private head = 0;
   private row = new Uint8Array(SPEC_N);
   private wrow = new Uint8Array(WAVE_N);
   private sm = new Float32Array(SPEC_N);
   private pk = new Float32Array(SPEC_N);
-  private loudV = 0;
-  private acc = 0; private lacc = 0;
+  private acc = 0;
   private pal = palettes[0];
   private labelsFor = '';
+  private size = [1, 1];
+  // VU needles: position and velocity, a damped spring like a real meter movement
+  private nPos = new Float32Array(4); private nVel = new Float32Array(4);
+  private needles = new Float32Array(4);
+  private wGain = 1;
   constructor(private ctx: ArtContext) {
     this.p = ctx.program('studio', FRAG);
     const gl = ctx.gl;
     this.hist = makeTex(gl, SPEC_N, HIST);
     this.wave = makeTex(gl, WAVE_N, 1);
-    this.loud = makeTex(gl, LOUD, 1);
     this.labels = gl.createTexture()!;
   }
-  resize(w: number, h: number) {
-    const key = `${w}x${h}`;
+  resize(w: number, h: number) { this.size = [w, h]; }
+  /** Small labels, drawn once per size and layout. */
+  private makeLabels(layout: number) {
+    const [w, h] = this.size;
+    const key = `${w}x${h}:${layout}`;
     if (key === this.labelsFor) return;
     this.labelsFor = key;
-    // frequency and panel labels, drawn once
     const cw = Math.min(2048, w), ch = Math.round(cw * h / w);
     const c = document.createElement('canvas');
     c.width = cw; c.height = ch;
     const g = c.getContext('2d')!;
     g.fillStyle = '#fff';
-    const fs = Math.max(9, Math.round(ch * 0.016));
-    g.font = `${fs}px "Hanken Grotesk", system-ui, sans-serif`;
-    const A = w / h, m = 0.035, split = A * 0.66;
+    const fs = Math.max(9, Math.round(ch * 0.015));
+    g.font = `500 ${fs}px "Hanken Grotesk", system-ui, sans-serif`;
+    (g as unknown as { letterSpacing: string }).letterSpacing = `${Math.round(fs * 0.18)}px`;
+    const A = w / h, m = 0.07;
     const X = (x: number) => (x / A) * cw, Y = (y: number) => (1 - y) * ch;
-    const ax0 = m, ax1 = split - m * 0.5;
-    for (const [hz, s] of [[100, '100 Hz'], [1000, '1 kHz'], [10000, '10 kHz']] as [number, string][]) {
-      const u = Math.log(hz / 40) / Math.log(350);
-      g.fillText(s, X(ax0 + (ax1 - ax0) * u) + 4, Y(0.64) - 6);
+    const freq = (x0: number, x1: number, y: number) => {
+      for (const [hz, t] of [[100, '100'], [1000, '1K'], [10000, '10K']] as [number, string][]) {
+        const u = Math.log(hz / 40) / Math.log(350);
+        g.fillText(t, X(x0 + (x1 - x0) * u) + 5, Y(y) - 6);
+      }
+    };
+    if (layout === 0) {
+      const split = A * 0.62;
+      g.fillText('SPECTRUM', X(m), Y(0.9) - 10);
+      freq(m, split, 0.5);
+      g.fillText('LAST SECONDS', X(m), Y(0.4) - 10);
+      const rx = (split + A - m) * 0.5 + 0.02, rw = A - m - split - 0.06, sz = Math.min(rw * 0.48, 0.24);
+      g.textAlign = 'center';
+      g.fillText('LOW', X(rx - sz * 0.53), Y(0.73 - sz * 0.34) + fs + 10);
+      g.fillText('HIGH', X(rx + sz * 0.53), Y(0.73 - sz * 0.34) + fs + 10);
+      g.fillText('WAVE', X(rx), Y(0.29 - 0.14 * 1.5) + fs + 6);
+    } else if (layout === 1) {
+      const sz = Math.min(A * 0.21, 0.42);
+      g.textAlign = 'center';
+      ['LOW', 'LOW MID', 'HIGH MID', 'HIGH'].forEach((t, i) => g.fillText(t, X(A * 0.5 + (i - 1.5) * sz * 1.08), Y(0.56 - sz * 0.34) + fs + 12));
+    } else if (layout === 3) {
+      g.fillText('SPECTRUM', X(m), Y(0.94) - 8);
+      freq(m, A - m, 0.73);
     }
-    g.fillText('SPECTRUM', X(ax0) + 6, Y(0.965) + fs + 4);
-    g.fillText('SPECTROGRAM', X(ax0) + 6, Y(0.61) + fs + 4);
-    g.fillText('WAVEFORM', X(ax0) + 6, Y(0.24) + fs + 4);
-    g.fillText('VECTORSCOPE', X(split + m * 0.5) + 6, Y(0.965) + fs + 4);
-    g.fillText('LOUDNESS', X(split + m * 0.5) + 6, Y(0.39) + fs + 4);
     const gl = this.ctx.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.labels);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -197,43 +281,53 @@ class Studio implements ArtworkInstance {
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
     const a = f.audio;
+    const lively = 0.5 + f.shared.lively;
+    const layout = Math.round(f.params.layout ?? 0);
+    this.makeLabels(layout);
     for (let k = 0; k < SPEC_N; k++) {
-      this.sm[k] = env(this.sm[k], a.spectrum[k], f.realDt, 0.02, 0.12);
+      this.sm[k] = env(this.sm[k], Math.min(1, a.spectrum[k] * lively * 0.85), f.realDt, 0.02, 0.12);
       this.pk[k] = Math.max(this.sm[k], this.pk[k] - f.realDt * 0.12);
+    }
+    // the needles: each register drives a meter; a spring with a little overshoot, like a VU movement
+    const ranges = [[0, 8], [8, 24], [24, 42], [42, 64]];
+    const dt = Math.min(f.realDt, 0.05);
+    for (let i = 0; i < 4; i++) {
+      let v = 0;
+      for (let k = ranges[i][0]; k < ranges[i][1]; k++) v += a.spectrum[k];
+      v = Math.min(1.05, (v / (ranges[i][1] - ranges[i][0])) * lively * 1.15);
+      this.nVel[i] += ((v - this.nPos[i]) * 60 - this.nVel[i] * 11) * dt;
+      this.nPos[i] += this.nVel[i] * dt;
+      this.needles[i] = this.nPos[i];
     }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     // spectrogram: one column every ~30 ms
     this.acc += f.realDt;
     while (this.acc > 0.03) {
       this.acc -= 0.03;
-      for (let k = 0; k < SPEC_N; k++) this.row[k] = Math.round(Math.min(1, a.spectrum[k]) * 255);
+      for (let k = 0; k < SPEC_N; k++) this.row[k] = Math.round(Math.min(1, a.spectrum[k] * lively * 0.85) * 255);
       gl.bindTexture(gl.TEXTURE_2D, this.hist);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.head % HIST, SPEC_N, 1, gl.RED, gl.UNSIGNED_BYTE, this.row);
       this.head++;
     }
-    // loudness history every ~20 ms
-    this.loudV = env(this.loudV, a.level, f.realDt, 0.2, 0.6);
-    this.lacc += f.realDt;
-    while (this.lacc > 0.02) {
-      this.lacc -= 0.02;
-      gl.bindTexture(gl.TEXTURE_2D, this.loud);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, this.lhead % LOUD, 0, 1, 1, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([Math.round(this.loudV * 255)]));
-      this.lhead++;
-    }
-    for (let i = 0; i < WAVE_N; i++) this.wrow[i] = Math.round((Math.max(-1, Math.min(1, a.wave[i] * 0.9)) * 0.5 + 0.5) * 255);
+    // the scope auto-gains (like a scope's trigger level), so quiet passages still draw a clear trace
+    let rms = 0;
+    for (let i = 0; i < WAVE_N; i++) rms += a.wave[i] * a.wave[i];
+    rms = Math.sqrt(rms / WAVE_N);
+    this.wGain = env(this.wGain, 0.45 / Math.max(rms * 1.6, 0.06), f.realDt, 0.3, 1.5);
+    for (let i = 0; i < WAVE_N; i++) this.wrow[i] = Math.round((Math.tanh(a.wave[i] * this.wGain) * 0.5 + 0.5) * 255);
     gl.bindTexture(gl.TEXTURE_2D, this.wave);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WAVE_N, 1, gl.RED, gl.UNSIGNED_BYTE, this.wrow);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     const c = this.pal.colors.map(lin);
-    this.p.use().tex('uHist', this.hist).tex('uWave', this.wave).tex('uLoud', this.loud).tex('uLabels', this.labels)
-      .f('uAspect', f.aspect).f('uHead', this.head % HIST).f('uLHead', this.lhead % LOUD)
-      .fv('uSpec', this.sm).fv('uPeak', this.pk)
+    this.p.use().tex('uHist', this.hist).tex('uWave', this.wave).tex('uLabels', this.labels)
+      .f('uAspect', f.aspect).f('uHead', this.head % HIST).f('uLayout', layout).f('uDark', this.pal.dark ? 1 : 0)
+      .fv('uSpec', this.sm).fv('uPeak', this.pk).fv('uNeedle', this.needles)
       .v3('uBg', c[0]).v3('uLine', c[1]).v3('uFill', c[2]).v3('uHot', c[3]).v3('uGrid', c[4]);
     blit(gl, out);
   }
   dispose() {
     const gl = this.ctx.gl;
-    for (const t of [this.hist, this.wave, this.loud, this.labels]) gl.deleteTexture(t);
+    for (const t of [this.hist, this.wave, this.labels]) gl.deleteTexture(t);
   }
 }
 
@@ -241,12 +335,22 @@ export const studio: ArtworkDef = {
   id: 'studio',
   name: 'Studio',
   collection: 'Meters',
-  blurb: 'The tools a mixing engineer watches: analyzer with peak hold, spectrogram, waveform, vectorscope and loudness. Everything here is literally the sound.',
+  blurb: 'The instruments of a mixing room, made beautiful: an analyzer, a spectrogram, analog VU meters with real needles, and a phosphor scope.',
   palettes,
   roles: ['Background', 'Line', 'Fill', 'Hot', 'Grid'],
   tint: 1,
-  controls: [],
+  controls: [
+    { id: 'layout', label: 'Layout', hint: 'Which instruments fill the screen', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Console', 'Meter bridge', 'Scope', 'Waterfall'][Math.round(v)] ?? '' },
+  ],
   finish: { grain: 0.03, bloom: 0.05, vignette: 0.1, lift: [0.002, 0.002, 0.002], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Studio(ctx),
+  variants: [
+    { name: 'Console', params: { layout: 0 }, palette: 'console' },
+    { name: 'Meter bridge', params: { layout: 1 }, palette: 'walnut' },
+    { name: 'Scope', params: { layout: 2 }, palette: 'console' },
+    { name: 'Waterfall', params: { layout: 3 }, palette: 'magma' },
+    { name: 'Ice console', params: { layout: 0 }, palette: 'ice' },
+    { name: 'Paper meters', params: { layout: 1 }, palette: 'paper' },
+  ],
 };
