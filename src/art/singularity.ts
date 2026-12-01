@@ -71,8 +71,9 @@ void main() {
   vec3 up = cross(fwd, right);
   vec3 rd = normalize(fwd * 1.45 + right * uv.x + up * uv.y);
 
-  // Subtle companion star position being tidally stripped (upper-right orbit)
-  float starAng = uTime * 0.14 + 0.85;
+  // The companion star, being tidally stripped: it hangs behind and to the right of the
+  // hole, drifting slowly, so it is seen past the lensed disk instead of sweeping past the lens
+  float starAng = 5.25 + 0.4 * sin(uTime * 0.035);
   vec3 starPos = vec3(cos(starAng) * 5.8, 0.35 + sin(starAng * 1.3) * 0.25, sin(starAng) * 5.8);
 
   // Relativistic null-geodesic raymarch with gravitational lensing (1/r^3 deflection)
@@ -118,10 +119,13 @@ void main() {
 
     // 3. Companion star & luminous tidal plasma stream being pulled into the black hole
     if (uFeast > 0.05 && r > 1.3 && r < 7.2) {
-      // Spiral Roche-lobe bridge from companion star curving down into the accretion disk
-      float ds = length(p - starPos);
-      if (ds < 1.2) {
-        acc += uStarCol * exp(-ds * 4.5) * h * 1.15 * uFeast;
+      // the star itself: closest approach of this step's segment, so the core is crisp at any step size
+      vec3 sp = starPos - p;
+      float ts = clamp(dot(sp, v), 0.0, h);
+      float ds = length(sp - v * ts);
+      if (ds < 1.0) {
+        acc += mix(uStarCol, vec3(1.0, 0.98, 0.94), 0.55) * smoothstep(0.2, 0.15, ds) * 1.6 * uFeast;   // the photosphere
+        acc += uStarCol * exp(-ds * 9.0) * h * 1.4 * uFeast;                                           // its corona
       }
       // Parametric tidal stream spiraling inward from starAng toward the inner disk
       float pAng = atan(p.z, p.x);
@@ -132,7 +136,8 @@ void main() {
         float expectedY = mix(starPos.y, 0.0, smoothstep(0.0, 0.85, tS));
         float dr = r - expectedR;
         float dy = p.y - expectedY;
-        float tube = exp(-(dr * dr * 11.0 + dy * dy * 28.0));
+        // fade in from the star and out where the stream dissolves into the disk: no hard cut
+        float tube = exp(-(dr * dr * 11.0 + dy * dy * 28.0)) * smoothstep(0.0, 0.06, tS) * smoothstep(1.0, 0.72, tS);
         float streamPulse = 0.65 + 0.65 * sin(tS * 14.0 - uTime * 3.5) * (0.4 + 0.6 * uEnergy);
         float sv = spec(1.0 - tS * 0.85);
         acc += mix(uStarCol, uHot, tS) * tube * streamPulse * (0.22 + 0.95 * sv * uLively) * h * 1.35 * uFeast;

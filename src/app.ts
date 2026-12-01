@@ -220,7 +220,8 @@ export class App {
     const rnd = Math.random;
     if (ev.on) {
       for (const c of a.controls) {
-        if (ev.off.includes(c.id)) continue;
+        // hidden controls are the piece's structure, owned by its variants: evolving them swapped whole forms
+        if (c.hidden || c.group === 'camera' || ev.off.includes(c.id)) continue;
         if ((E.held[c.id] ?? 0) > E.clock) continue;
         const span = c.max - c.min;
         const discrete = c.step === 1 && !!c.format && span <= 4;
@@ -265,6 +266,11 @@ export class App {
       }
     }
     if (E.clock - E.saved > 3) { E.saved = E.clock; this.settings.set(a.id, st); }
+  }
+
+  /** The artwork's Zoom control, if it has one (camera group). */
+  zoomControl() {
+    return this.art.controls.find((c) => c.group === 'camera' && (c.id === 'zoom' || c.label === 'Zoom'));
   }
 
   private tourAt = 0;
@@ -838,8 +844,10 @@ export class App {
     const others = a.palettes.filter((p) => p.id !== st.palette);
     st.palette = rng.pick(others.length ? others : a.palettes).id;
     for (const c of a.controls) {
+      if (c.hidden) continue;
       const span = c.max - c.min;
-      st.params[c.id] = clamp(c.default + rng.gauss() * span * 0.16, c.min + span * 0.1, c.max - span * 0.1);
+      const discrete = c.step === 1 && !!c.format && span <= 4;
+      st.params[c.id] = discrete ? st.params[c.id] ?? c.default : clamp(c.default + rng.gauss() * span * 0.16, c.min + span * 0.1, c.max - span * 0.1);
     }
     st.shared.lively = clamp(0.5 + rng.gauss() * 0.15, 0.2, 0.85);
     st.shared.speed = clamp(1 + rng.gauss() * 0.15, 0.7, 1.4);
@@ -1058,6 +1066,21 @@ export class App {
       this.stage.canvas.classList.remove('dragging');
       if (!moved && e.type === 'pointerup') canvasClick(e);
     };
+    // the wheel zooms any artwork that has a Zoom camera control
+    this.root.addEventListener('wheel', (e) => {
+      if (e.target !== this.stage.canvas) return;
+      const c = this.zoomControl();
+      if (!c) return;
+      e.preventDefault();
+      const st = this.settings.get(this.art.id);
+      const span = c.max - c.min;
+      const cur = st.params[c.id] ?? c.default;
+      const v = clamp(cur - Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / 100) * span * 0.05, c.min, c.max);
+      st.params[c.id] = v;
+      this.settings.set(this.art.id, st);
+      this.evoHold(c.id);
+      this.tuneSliders[c.id]?.set(v);
+    }, { passive: false });
     this.root.addEventListener('pointerup', endDrag);
     this.root.addEventListener('pointercancel', endDrag);
     this.root.addEventListener('contextmenu', (e) => { if (e.target === this.stage.canvas) { e.preventDefault(); this.canvasMenu(e); } });
