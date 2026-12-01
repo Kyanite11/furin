@@ -4,6 +4,8 @@ import { strings } from './strings';
 import { wave } from './wave';
 import { wisp } from './wisp';
 import { harmonics } from './harmonics';
+import { loom } from './loom';
+import { currents } from './currents';
 import { ferrofluid } from './ferrofluid';
 import { slipstream } from './slipstream';
 import { bounce } from './bounce';
@@ -49,7 +51,7 @@ export const ARTWORKS: ArtworkDef[] = [
   // Flow
   fluid, lightfall, kaleido, mandala, cymatics, embers,
   // Line
-  harmonics, wisp, strings, slipstream, wave, ridges, contours, mesh, scope,
+  harmonics, loom, currents, wisp, strings, slipstream, wave, ridges, contours, mesh, scope,
   // Cosmos
   tunnel, rings, singularity, binary, corona, warp,
   // Form
