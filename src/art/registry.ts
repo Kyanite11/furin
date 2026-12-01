@@ -16,6 +16,7 @@ import { orbits } from './orbits';
 import { slinky } from './slinky';
 import { lattice } from './lattice';
 import { solstice } from './solstice';
+import { deco } from './deco';
 import { wash } from './wash';
 import { orb } from './orb';
 import { cymatics } from './cymatics';
@@ -50,7 +51,7 @@ export const ARTWORKS: ArtworkDef[] = [
   // Signal
   slipstream, wisp, harmonics, ferrofluid, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
   // Poster
-  solstice, slinky, orbits, lattice,
+  slinky, deco, solstice, orbits, lattice,
   // Landscape
   horizon, nightdrive, caustics, rain,
   // Painterly

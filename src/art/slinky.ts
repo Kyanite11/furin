@@ -42,9 +42,9 @@ void main() { fragColor = vec4(uCol, ribbonCoverage(uPx) * vData.z); }`;
 
 const palettes: Palette[] = [
   // fields 1-4, near rings, far rings
+  { id: 'cream', name: 'Cream', colors: ['#f1e6cf', '#e3cfa8', '#d4482d', '#2c3e50', '#1c1b1a', '#d4482d'] },
   { id: 'poster', name: 'Poster', colors: ['#16161a', '#474552', '#e8221b', '#e3c98d', '#d9d6cf', '#e8c98a'] },
   { id: 'night', name: 'Night', colors: ['#0d0f14', '#1d2330', '#2f3b52', '#121418', '#f2e6cc', '#ff7a4a'], dark: true },
-  { id: 'cream', name: 'Cream', colors: ['#f1e6cf', '#e3cfa8', '#d4482d', '#2c3e50', '#1c1b1a', '#d4482d'] },
   { id: 'mint', name: 'Mint', colors: ['#0b1412', '#1d3a34', '#e8f4ee', '#2a5c52', '#e8f4ee', '#7fe0c0'], dark: true },
 ];
 
@@ -175,18 +175,18 @@ export const slinky: ArtworkDef = {
   roles: ['Field 1', 'Field 2', 'Field 3', 'Field 4', 'Near rings', 'Far rings'],
   tint: 2,
   controls: [
-    { id: 'path', label: 'Form', hint: 'How the stack travels across the poster', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Diagonal', 'Twin braid', 'Helix', 'Concentric'][Math.round(v)] ?? '' },
-    { id: 'shape', label: 'Ring', hint: 'Shape of each stacked ring', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Circle', 'Square', 'Hexagon'][Math.round(v)] ?? '' },
-    { id: 'size', label: 'Size', hint: 'How large the rings are', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'path', label: 'Form', hint: 'How the stack travels across the poster', min: 0, max: 3, step: 1, default: 2, hidden: true, format: (v) => ['Diagonal', 'Twin braid', 'Helix', 'Concentric'][Math.round(v)] ?? '' },
+    { id: 'shape', label: 'Ring', hint: 'Shape of each stacked ring', min: 0, max: 2, step: 1, default: 2, format: (v) => ['Circle', 'Square', 'Hexagon'][Math.round(v)] ?? '' },
+    { id: 'size', label: 'Size', hint: 'How large the rings are', min: 0, max: 1, step: 0.01, default: 0.6 },
     { id: 'speed', label: 'Pace', hint: 'How quickly new rings join the stack', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.07, bloom: 0, vignette: 0.14, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Slinky(ctx),
   variants: [
-    { name: 'Poster tube', params: { path: 0, shape: 0, size: 0.5, speed: 0.5 }, palette: 'poster' },
-    { name: 'Twin braid', params: { path: 1, shape: 0, size: 0.55, speed: 0.65 }, palette: 'night' },
     { name: 'Helix coil', params: { path: 2, shape: 2, size: 0.6, speed: 0.55 }, palette: 'cream' },
+    { name: 'Twin braid', params: { path: 1, shape: 0, size: 0.55, speed: 0.65 }, palette: 'night' },
+    { name: 'Poster tube', params: { path: 0, shape: 0, size: 0.5, speed: 0.5 }, palette: 'poster' },
     { name: 'Square stack', params: { path: 3, shape: 1, size: 0.5, speed: 0.45 }, palette: 'mint' },
     { name: 'Deco column', params: { path: 0, shape: 1, size: 0.62, speed: 0.4 }, palette: 'cream' },
   ],

@@ -20,6 +20,12 @@ export class Settings {
       }
       prefs.set('migrated.fluidDark', true);
     }
+    // One-time (round 13): Slinky's default became the Helix coil; move saved Slinky settings there once
+    if (!prefs.get('migrated.slinkyHelix', false)) {
+      const s = this.all.slinky;
+      if (s) { s.params = { ...s.params, path: 2, shape: 2, size: 0.6, speed: 0.55 }; s.palette = 'cream'; s.variant = 0; this.save(); }
+      prefs.set('migrated.slinkyHelix', true);
+    }
   }
   defaults(id: string): ArtSettings {
     const d = this.defs.get(id);
