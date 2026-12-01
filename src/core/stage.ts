@@ -6,7 +6,7 @@ import { createContext, Program, Target, type GL, type GLCaps } from '../gl/core
 import { Finisher } from './finish';
 import { Conductor } from '../audio/conductor';
 import type { AudioEngine } from '../audio/engine';
-import type { ArtworkDef, ArtworkInstance, Frame, Palette, Shared } from '../art/types';
+import type { ArtworkDef, ArtworkInstance, FinishParams, Frame, Palette, Shared } from '../art/types';
 import { hex } from '../art/types';
 import { clamp } from '../lib/rng';
 
@@ -19,6 +19,14 @@ export interface ArtSettings {
   /** Index of the variant last applied (for highlighting). */
   variant?: number;
   evolve?: { on: boolean; off: string[]; palettes: boolean; drift?: boolean; lock?: { colors?: boolean; colours?: boolean; artwork?: boolean; motion?: boolean } };
+  /** Advanced: the viewer's adjustments to the finishing pass (multipliers on the artwork's own; crt 0..1). */
+  look?: { grain?: number; bloom?: number; vignette?: number; crt?: number };
+}
+
+/** An artwork's finish with the viewer's Look adjustments applied. */
+export function withLook(f: FinishParams, look?: ArtSettings['look']): FinishParams {
+  if (!look) return f;
+  return { ...f, grain: f.grain * (look.grain ?? 1), bloom: Math.min(0.3, f.bloom * (look.bloom ?? 1) + Math.max(0, (look.bloom ?? 1) - 1) * 0.04), vignette: Math.min(0.5, f.vignette * (look.vignette ?? 1)), crt: look.crt ?? 0 };
 }
 
 export const DEFAULT_SHARED: Shared = { sensitivity: 0.5, lively: 0.5, speed: 1, detail: 0.5 };
@@ -158,6 +166,8 @@ export class Stage {
 
   /** Switch artwork with a crossfade (or a cut). */
   setArtwork(def: ArtworkDef, cut = false) {
+    // every artwork starts from its own composed view
+    if (this.cur?.def.id !== def.id) { this.orbit = { yaw: 0, pitch: 0 }; this.orbitVel = { yaw: 0, pitch: 0 }; }
     if (this.hover && this.hover.def.id === def.id) {
       // committing a hover preview: it is already running
       this.disposeSlot(this.next);
@@ -281,7 +291,40 @@ export class Stage {
       time: s.time, dt, realDt, audio: this.conductor.out, listening: !this.ambient,
       shared: st.shared, params, palette: shown, motion: this.reducedMotion ? 0.5 : 1,
       width: w, height: h, aspect: w / h,
+      orbit: s === this.hover ? { yaw: 0, pitch: 0 } : this.orbit,
     };
+  }
+
+  // ---------------------------------------------------------------- dragged camera
+  /** The viewer's camera offset for draggable artworks; it glides on after release. */
+  orbit = { yaw: 0, pitch: 0 };
+  private orbitVel = { yaw: 0, pitch: 0 };
+  private dragging = false;
+  /** Pointer moved by (dx, dy) CSS px while dragging; dt in seconds since the last move. */
+  dragBy(dx: number, dy: number, dt: number) {
+    const k = Math.PI / Math.max(400, this.canvas.clientWidth);
+    const dyaw = dx * k * 1.4, dpitch = dy * k;
+    this.dragging = true;
+    this.orbit.yaw += dyaw;
+    this.orbit.pitch = Math.max(-0.9, Math.min(0.9, this.orbit.pitch + dpitch));
+    const inv = 1 / Math.max(dt, 1 / 60);
+    const cap = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    this.orbitVel.yaw = cap(this.orbitVel.yaw * 0.5 + dyaw * inv * 0.5, 2.5);
+    this.orbitVel.pitch = cap(this.orbitVel.pitch * 0.5 + dpitch * inv * 0.5, 1.2);
+    this.lastDrag = performance.now();
+  }
+  private lastDrag = 0;
+  /** Release: a flick keeps turning and eases out; a hold-then-release stays put. */
+  dragEnd() {
+    this.dragging = false;
+    if (performance.now() - this.lastDrag > 90) this.orbitVel = { yaw: 0, pitch: 0 };
+  }
+  private glideOrbit(dt: number) {
+    if (this.dragging) return;
+    const d = Math.exp(-dt * 2.2);
+    this.orbit.yaw += this.orbitVel.yaw * dt;
+    this.orbit.pitch = Math.max(-0.9, Math.min(0.9, this.orbit.pitch + this.orbitVel.pitch * dt));
+    this.orbitVel.yaw *= d; this.orbitVel.pitch *= d;
   }
 
   private tick = (now: number) => {
@@ -290,6 +333,7 @@ export class Stage {
     const realDt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.clock += realDt;
+    this.glideOrbit(realDt);
 
     // compile progress (never blocks)
     for (const p of this.allProgs) p.poll(this.caps);
@@ -340,7 +384,9 @@ export class Stage {
 
     this.fadeIn = Math.max(0, this.fadeIn - frameDt / 1.2);
     const fadeBlack = this.fadeIn * this.fadeIn;
-    this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), cur.def.finish, inc ? inc.def.finish : null, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
+    const lookCur = withLook(cur.def.finish, this.settingsFor(cur.def.id).look);
+    const lookInc = inc ? withLook(inc.def.finish, this.settingsFor(inc.def.id).look) : null;
+    this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), lookCur, lookInc, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
 
     if (probe) this.gpuEnd(probe);
     if (import.meta.env.DEV && this.devCapture) this.devCapture(this.canvas);

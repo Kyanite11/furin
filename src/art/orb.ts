@@ -49,17 +49,19 @@ class Orb extends FlowArt {
     this.waves = this.waves.map((w) => w + f.dt * 1.3).filter((w) => w < 1.3);
 
     this.yaw += f.dt * (0.14 + 0.38 * a.energySlow * lively) * f.motion;
-    const tilt = 0.36 + 0.12 * Math.sin(this.t * 0.12);
+    // the viewer can turn the globe by dragging
+    const yawV = this.yaw + f.orbit.yaw;
+    const tilt = 0.36 + 0.12 * Math.sin(this.t * 0.12) + f.orbit.pitch;
     const ct = Math.cos(tilt), stl = Math.sin(tilt);
-    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+    const cy = Math.cos(yawV), sy = Math.sin(yawV);
     const cx0 = this.aspect / 2, cy0 = 0.5;
     const R = 0.29 * (f.params.size ?? 1);
     const amt = 0.28 * lively;
     const form = Math.round(f.params.form ?? 0);
 
     const project = (x: number, y: number, z: number, yawOff = 0, tiltOff = 0): [number, number, number] => {
-      const cy1 = yawOff ? Math.cos(this.yaw + yawOff) : cy;
-      const sy1 = yawOff ? Math.sin(this.yaw + yawOff) : sy;
+      const cy1 = yawOff ? Math.cos(yawV + yawOff) : cy;
+      const sy1 = yawOff ? Math.sin(yawV + yawOff) : sy;
       const ct1 = tiltOff ? Math.cos(tilt + tiltOff) : ct;
       const st1 = tiltOff ? Math.sin(tilt + tiltOff) : stl;
       const x1 = x * cy1 + z * sy1, z1 = -x * sy1 + z * cy1;
@@ -232,6 +234,7 @@ export const orb: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.1, vignette: 0.22, lift: [0.003, 0.003, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Orb(ctx),
+  draggable: true,
   variants: [
     { name: 'Classic Globe', params: { form: 0, size: 1.0, trail: 0.4 }, palette: 'ember' },
     { name: 'Gyroscope', params: { form: 1, size: 1.05, trail: 0.65 }, palette: 'glacier' },

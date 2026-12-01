@@ -52,15 +52,31 @@ uniform float uGrainSeed;
 uniform float uGrainScale;
 uniform vec2 uRes;
 uniform float uFadeBlack;
+uniform float uCrt;
 vec3 toSrgb(vec3 c) {
   c = max(c, 0.0);
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 void main() {
   // The finish never reacts to the music. Only things inside the picture do.
-  vec3 c = texture(uSrc, vUv).rgb;
+  vec2 uv = vUv;
+  float edge = 1.0;
+  if (uCrt > 0.001) {
+    // curved glass: a gentle barrel, and the picture's corners rounded off
+    vec2 q = uv * 2.0 - 1.0;
+    q *= 1.0 + uCrt * 0.045 * vec2(q.y * q.y, q.x * q.x);
+    uv = q * 0.5 + 0.5;
+    vec2 e = smoothstep(vec2(1.0), vec2(0.985), abs(q));
+    edge = e.x * e.y;
+  }
+  vec3 c = texture(uSrc, uv).rgb;
+  if (uCrt > 0.001) {
+    // a hint of beam convergence error
+    vec2 o = vec2(0.6 / uRes.x, 0.0) * uCrt;
+    c = vec3(texture(uSrc, uv + o).r, c.g, texture(uSrc, uv - o).b);
+  }
   if (uBloomAmt > 0.0) {
-    vec3 b = texture(uBloom, vUv).rgb / 4.0;
+    vec3 b = texture(uBloom, uv).rgb / 4.0;
     c = mix(c, max(c, b), min(1.0, uBloomAmt * 3.0)) + b * uBloomAmt * 0.6;
   }
   // grade in linear light
@@ -75,6 +91,16 @@ void main() {
   float vig = 1.0 - uVignette * smoothstep(0.35, 1.15, length(v) * 1.1);
   c *= vig;
   c *= 1.0 - uFadeBlack;
+  if (uCrt > 0.001) {
+    // scanlines (bright lines bloom wider) and an aperture-grille phosphor mask
+    float px = max(1.0, uRes.y / 540.0);
+    float line = 0.5 + 0.5 * cos(gl_FragCoord.y / px * 3.14159265);
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float scan = mix(1.0, mix(0.55, 1.0, line), uCrt * (1.0 - 0.6 * smoothstep(0.2, 1.0, lum)));
+    float m = mod(floor(gl_FragCoord.x / px), 3.0);
+    vec3 mask = mix(vec3(1.0), m < 1.0 ? vec3(1.12, 0.92, 0.92) : m < 2.0 ? vec3(0.92, 1.12, 0.92) : vec3(0.92, 0.92, 1.12), uCrt * 0.8);
+    c *= scan * mask * (1.0 + 0.18 * uCrt) * edge;
+  }
   vec3 s = toSrgb(c);
   // grain: zero-mean, strongest in the mid-tones, at film cadence
   vec2 gp = floor(gl_FragCoord.xy / uGrainScale);
@@ -159,7 +185,7 @@ export class Finisher {
       .f('uGain', L(fa.gain[0], fbb.gain[0]), L(fa.gain[1], fbb.gain[1]), L(fa.gain[2], fbb.gain[2]))
       .f('uGamma', L(fa.gamma, fbb.gamma)).f('uSat', L(fa.saturation, fbb.saturation))
       .f('uGrainSeed', Math.floor(time * 24) % 997).f('uGrainScale', grainScale)
-      .f('uRes', this.w, this.h).f('uFadeBlack', fadeBlack);
+      .f('uRes', this.w, this.h).f('uFadeBlack', fadeBlack).f('uCrt', L(fa.crt ?? 0, fbb.crt ?? 0));
     blit(gl, null);
   }
 

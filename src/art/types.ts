@@ -37,6 +37,8 @@ export interface FinishParams {
   gain: [number, number, number];   // highlight multiply
   gamma: number;
   saturation: number;
+  /** A cathode-ray finish: scanlines, a soft phosphor mask, gently curved glass (0..1). */
+  crt?: number;
 }
 
 export interface Shared {
@@ -61,6 +63,8 @@ export interface Frame {
   width: number;  // target width in px
   height: number;
   aspect: number;
+  /** Camera offset the viewer set by dragging the artwork (radians; yaw keeps its spin, pitch is clamped). */
+  orbit: { yaw: number; pitch: number };
 }
 
 export interface ArtContext {
@@ -103,6 +107,8 @@ export interface ArtworkDef {
   create(ctx: ArtContext): ArtworkInstance;
   /** Numbered variants: presets that make the piece look genuinely different. */
   variants?: Variant[];
+  /** The viewer can drag the artwork to turn its 3D camera (reads Frame.orbit). */
+  draggable?: boolean;
 }
 
 export interface Variant {

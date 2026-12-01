@@ -111,7 +111,7 @@ export class PreviewRenderer {
     for (const c of t.def.controls) params[c.id] = st.params[c.id] ?? c.default;
     const fr: Frame = {
       time: t.time, dt, realDt: rdt, audio: this.features(), listening: true, shared: st.shared, params,
-      palette: pal, motion: 1, width: W, height: H, aspect: W / H,
+      palette: pal, motion: 1, width: W, height: H, aspect: W / H, orbit: { yaw: 0, pitch: 0 },
     };
     t.inst!.render(fr, t.out!);
     this.fin!.run(t.out!, null, 0, t.def.finish, null, now / 1000, 1, 0);

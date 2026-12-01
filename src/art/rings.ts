@@ -206,11 +206,11 @@ class Rings implements ArtworkInstance {
 
     const c = this.pal.colors.map(lin);
     const baseTilt = 0.08 + 0.58 * (f.params.tilt ?? 0.5);
-    const tilt = baseTilt * (1 - orbit * 0.55) + orbit * (0.58 * Math.sin(this.cam * 0.38));
+    const tilt = Math.max(-1.3, Math.min(1.45, baseTilt * (1 - orbit * 0.55) + orbit * (0.58 * Math.sin(this.cam * 0.38)) + f.orbit.pitch * 1.2));
 
     this.p.use()
       .f('uAspect', f.aspect).f('uTime', f.time).f('uTilt', tilt).f('uSpin', this.spin)
-      .f('uZoom', zoom).f('uRoll', roll).f('uAzim', this.azim).f('uPan', panX, panY)
+      .f('uZoom', zoom).f('uRoll', roll).f('uAzim', this.azim + f.orbit.yaw).f('uPan', panX, panY)
       .f('uMoons', this.moon[0], 2.95, this.moon[1], 3.55)
       .fv('uSpec', this.sm).fv('uWave', this.waves)
       .v3('uSpace', c[0]).v3('uPlanet', c[1]).v3('uBand', c[2]).v3('uRingLo', c[3]).v3('uRingHi', c[4]).v3('uSun', c[5]);
@@ -235,6 +235,7 @@ export const rings: ArtworkDef = {
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.22, lift: [0.003, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Rings(ctx),
+  draggable: true,
   variants: [
     { name: 'Sandstone', params: { orbit: 0.55, tilt: 0.5 }, palette: 'sand' },
     { name: 'Ring Dive', params: { orbit: 0.95, tilt: 0.45 }, palette: 'ice' },

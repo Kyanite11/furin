@@ -243,7 +243,7 @@ class Ferrofluid implements ArtworkInstance {
     const c = this.pal.colors.map(lin);
     this.p.use().tex('uH', this.tex).f('uAspect', f.aspect).f('uTime', f.time)
       .f('uN', N).f('uW', W).f('uSharp', sharp).f('uDome', form === 2 ? 1 : 0)
-      .f('uYaw', this.yaw).f('uTilt', 0.18 + 0.5 * ((f.params.tilt ?? 0.4) - 0.5) + 0.06 * Math.sin(f.time * 0.05))
+      .f('uYaw', this.yaw + f.orbit.yaw).f('uTilt', 0.18 + 0.5 * ((f.params.tilt ?? 0.4) - 0.5) + 0.06 * Math.sin(f.time * 0.05) + f.orbit.pitch)
       .f('uZoom', zoom).f('uBulge', -0.04 + 0.08 * this.bulge).f('uWobble', form === 2 ? 0.07 + 0.05 * this.bulge : 0.02)
       .f('uHmax', hmax + 0.08).f('uSteps', this.ctx.tier >= 2 ? 150 : 96)
       .v3('uBg', c[0]).v3('uLiquid', c[1]).v3('uKey', c[2]).v3('uRim', c[3]).v3('uGlow', c[4]);
@@ -269,6 +269,7 @@ export const ferrofluid: ArtworkDef = {
   finish: { grain: 0.04, bloom: 0.06, vignette: 0.2, lift: [0.002, 0.002, 0.002], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Ferrofluid(ctx),
+  draggable: true,
   variants: [
     { name: 'Sphere', params: { form: 0, spikes: 0.5 }, palette: 'studio' },
     { name: 'Urchin', params: { form: 1, spikes: 0.6, zoom: 0.4 }, palette: 'mercury' },

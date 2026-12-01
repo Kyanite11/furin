@@ -88,6 +88,7 @@ export class App {
     this.applyTheme();
     this.audio.on(() => this.syncAudio());
     this.bindGlobal();
+    this.root.classList.toggle('art-draggable', !!this.art.draggable);
   }
 
   // ------------------------------------------------------------------ states
@@ -382,6 +383,7 @@ export class App {
     this.stage.setArtwork(def, cut);
     this.audio.extractor.opts.sensitivity = this.settings.get(def.id).shared.sensitivity;
     this.els.name.textContent = def.name;
+    this.root.classList.toggle('art-draggable', !!def.draggable);
     this.applyTheme();
     if (this.drawers.has('tune')) this.renderTune();
     this.markGalleryCurrent();
@@ -581,6 +583,16 @@ export class App {
     const body = h('div', { class: 'panel-body' });
     el.replaceChildren(this.head(a.name, a.blurb, () => this.closeSurface('tune')), body);
 
+    // Simple shows what most people reach for; Advanced adds camera, motion, look and presets
+    const adv = prefs.get<string>('tuneMode', 'simple') === 'advanced';
+    const modeSeg = h('div', { class: 'seg mode-seg', role: 'radiogroup', 'aria-label': 'Controls' });
+    for (const [m, label, tip] of [['simple', 'Simple', 'The essential controls'], ['advanced', 'Advanced', 'Every control: camera, motion, look, presets']] as const) {
+      const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String((m === 'advanced') === adv), 'data-tip': tip }, label);
+      b.addEventListener('click', () => { prefs.set('tuneMode', m); this.renderTune(); });
+      modeSeg.append(b);
+    }
+    body.append(modeSeg);
+
     // Named variants: descriptive labels in a balanced 2-column grid (zero mystery numbers, zero orphans)
     if (a.variants?.length) {
       const odd = a.variants.length % 2 === 1;
@@ -718,13 +730,15 @@ export class App {
       }
       (c.group === 'camera' ? camBox : artBox).append(row);
     }
-    if (camBox.childElementCount) body.append(h('div', { class: 'section-label' }, 'Camera'), camBox);
+    if (adv && camBox.childElementCount) body.append(h('div', { class: 'section-label' }, a.draggable ? 'Camera · drag the artwork to turn it' : 'Camera'), camBox);
     if (artBox.childElementCount) body.append(h('div', { class: 'section-label' }, 'Artwork'), artBox);
     // shared controls
     body.append(h('div', { class: 'section-label' }, 'Motion'));
     const pct = (v: number) => `${Math.round(v * 100)}`;
     const sh = st.shared;
-    body.append(
+    if (!adv) {
+      body.append(slider({ label: 'Reactivity', hint: 'How dramatically the artwork responds to beats and dynamics', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el);
+    } else body.append(
       slider({ label: 'Input gain', hint: 'Boost quiet tracks or tame loud ones so visuals sit in the sweet spot', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
       slider({ label: 'Reactivity', hint: 'How dramatically the artwork responds to beats and dynamics', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
       slider({ label: 'Speed', hint: 'How fast the picture moves on its own, music or not', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
@@ -734,6 +748,19 @@ export class App {
         this.detailTimer = window.setTimeout(() => this.stage.reloadIfTierChanged(), 500);
       } }).el,
     );
+
+    if (adv) {
+      // the look: the finishing pass, adjusted per artwork
+      const look = st.look ?? {};
+      const setLook = (k: keyof NonNullable<typeof st.look>, v: number) => { st.look = { ...(st.look ?? {}), [k]: v }; save(); };
+      const x = (v: number) => `${Math.round(v * 100)}%`;
+      body.append(h('div', { class: 'section-label' }, 'Look'),
+        slider({ label: 'Film grain', hint: 'How much grain the print has', min: 0, max: 2, step: 0.01, value: look.grain ?? 1, def: 1, format: x, onInput: (v) => setLook('grain', v) }).el,
+        slider({ label: 'Bloom', hint: 'How much light breathes around bright things', min: 0, max: 2.5, step: 0.01, value: look.bloom ?? 1, def: 1, format: x, onInput: (v) => setLook('bloom', v) }).el,
+        slider({ label: 'Vignette', hint: 'How much the corners darken', min: 0, max: 2, step: 0.01, value: look.vignette ?? 1, def: 1, format: x, onInput: (v) => setLook('vignette', v) }).el,
+        slider({ label: 'CRT', hint: 'Scanlines, a phosphor mask and curved glass, like an old monitor', min: 0, max: 1, step: 0.01, value: look.crt ?? 0, def: 0, format: pct, onInput: (v) => setLook('crt', v) }).el,
+      );
+    }
 
     // presets
     const list = this.presets[a.id] ?? [];
@@ -758,7 +785,7 @@ export class App {
       input.addEventListener('blur', () => done(true));
     });
     pr.append(saveBtn);
-    body.append(h('div', { class: 'section-label' }, 'Presets'), pr);
+    if (adv) body.append(h('div', { class: 'section-label' }, 'Presets'), pr);
 
     const surprise = h('button', { class: 'tb', type: 'button', 'data-tip': 'A new tasteful combination' });
     surprise.append(svg(icons.shuffle), 'Surprise me');
@@ -1003,7 +1030,36 @@ export class App {
         if (window.innerWidth >= 860) this.openSurface('tune');
       }
     };
-    this.root.addEventListener('pointerdown', (e) => { if (e.target === this.stage.canvas) canvasClick(e); });
+    // draggable artworks: a drag turns the camera, a click (no drag) still toggles the panels
+    let drag: { x: number; y: number; t: number; moved: boolean; id: number } | null = null;
+    this.root.addEventListener('pointerdown', (e) => {
+      if (e.target !== this.stage.canvas) return;
+      if (this.art.draggable && e.button === 0 && !this.menuEl && (this.started || this.stage.ambient)) {
+        drag = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, id: e.pointerId };
+        this.stage.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      canvasClick(e);
+    });
+    this.root.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+      const now = performance.now();
+      if (!drag.moved) { drag.moved = true; this.stage.canvas.classList.add('dragging'); }
+      this.stage.dragBy(dx, dy, (now - drag.t) / 1000);
+      drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
+    });
+    const endDrag = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const moved = drag.moved;
+      drag = null;
+      this.stage.dragEnd();
+      this.stage.canvas.classList.remove('dragging');
+      if (!moved && e.type === 'pointerup') canvasClick(e);
+    };
+    this.root.addEventListener('pointerup', endDrag);
+    this.root.addEventListener('pointercancel', endDrag);
     this.root.addEventListener('contextmenu', (e) => { if (e.target === this.stage.canvas) { e.preventDefault(); this.canvasMenu(e); } });
     document.addEventListener('pointerdown', (e) => { if (this.menuEl && !this.menuEl.contains(e.target as Node)) this.closeMenu(); }, true);
     document.addEventListener('keydown', (e) => this.onKey(e));

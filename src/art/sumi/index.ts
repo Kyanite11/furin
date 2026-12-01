@@ -357,11 +357,13 @@ class Sumi implements ArtworkInstance {
     }
     const inp: M.MotifInput = { rng, ax: best[0], ay: best[1], aspect, scale, ink: inkMul, energy: e };
     let motif: M.Motif;
-    const big = a.bigMoment && this.time - this.lastEnso > 35;
+    const subject = Math.round(f.params.subject ?? 0);
+    const ensoGap = subject === 3 ? 14 : 35;
+    const big = a.bigMoment && this.time - this.lastEnso > ensoGap;
     if (this.forced) {
       const k = this.forced; this.forced = null;
       motif = k === 'enso' ? M.enso(inp) : k === 'plum' ? M.plum(inp, best[0] < aspect / 2 ? -1 : 1) : (M as any)[k](inp);
-    } else if (big || (this.motifCount > 2 && this.time - this.lastEnso > 120 && rng.chance(0.2))) {
+    } else if (big || (this.motifCount > 2 && this.time - this.lastEnso > 120 && rng.chance(0.2)) || (subject === 3 && this.time - this.lastEnso > 18 && rng.chance(0.55))) {
       inp.ax = best[0]; inp.ay = clamp(best[1], 0.38, 0.62);
       motif = M.enso(inp);
       this.lastEnso = this.time;
@@ -375,10 +377,18 @@ class Sumi implements ArtworkInstance {
         [() => M.sweep(inp), e * e * 1.3],
         [() => M.dots(inp), 0.25],
       ];
-      // avoid repeating the previous motif kind
+      // the subject leans the brush toward some motifs (mountains, orchid, bamboo, plum, sweep, dots)
+      const lean = [
+        [1, 1, 1, 1, 1, 1],              // Mixed
+        [0.25, 0.6, 4, 0.3, 0.5, 0.6],    // Bamboo grove
+        [5, 0.2, 0.2, 0.25, 0.8, 0.5],    // Mountains in mist
+        [0.4, 0.4, 0.3, 0.4, 2.5, 1.2],   // Ensō & calligraphy
+        [0.3, 2.2, 0.4, 3, 0.4, 0.5],     // Plum & orchid
+      ][subject] ?? [1, 1, 1, 1, 1, 1];
+      // avoid repeating the previous motif kind (less so when a subject is chosen)
       const prev = this.motif?.kind;
       let tot = 0;
-      const ws = opts.map(([fn, w], i) => { const ww = Math.max(0.01, w) * (['mountains', 'orchid', 'bamboo', 'plum', 'sweep', 'dots'][i] === prev ? 0.2 : 1); tot += ww; return [fn, ww] as const; });
+      const ws = opts.map(([fn, w], i) => { const ww = Math.max(0.01, w) * lean[i] * (['mountains', 'orchid', 'bamboo', 'plum', 'sweep', 'dots'][i] === prev ? (subject ? 0.6 : 0.2) : 1); tot += ww; return [fn, ww] as const; });
       let r = rng.next() * tot;
       motif = ws[ws.length - 1][0]();
       for (const [fn, w] of ws) { r -= w; if (r <= 0) { motif = fn(); break; } }
@@ -518,6 +528,7 @@ export const sumi: ArtworkDef = {
   roles: ['Paper', 'Ink', 'Accent', 'Thin ink'],
   tint: 2,
   controls: [
+    { id: 'subject', label: 'Subject', hint: 'What the brush returns to', min: 0, max: 4, step: 1, default: 0, format: (v) => ['Mixed', 'Bamboo', 'Mountains', 'Ensō', 'Plum & orchid'][Math.round(v)] ?? '' },
     { id: 'ink', label: 'Ink density', hint: 'How dark each stroke is', min: 0.4, max: 1.3, step: 0.01, default: 1 },
     { id: 'bleed', label: 'Bleed', hint: 'How far wet ink travels into the paper', min: 0.3, max: 1.6, step: 0.01, default: 1 },
     { id: 'brush', label: 'Brush size', hint: 'Size of the brush and the motifs', min: 0.6, max: 1.5, step: 0.01, default: 1 },
@@ -525,4 +536,12 @@ export const sumi: ArtworkDef = {
   finish: { grain: 0.035, bloom: 0, vignette: 0.14, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.96 },
   ambientFps: 30,
   create: (ctx) => new Sumi(ctx),
+  variants: [
+    { name: 'Album leaf', params: { subject: 0 }, palette: 'washi' },
+    { name: 'Bamboo grove', params: { subject: 1, brush: 1.1, bleed: 0.9 }, palette: 'moss' },
+    { name: 'Mountains in mist', params: { subject: 2, bleed: 1.4, ink: 0.85 }, palette: 'indigo' },
+    { name: 'Ensō', params: { subject: 3, brush: 1.2, ink: 1.15 }, palette: 'shu' },
+    { name: 'Plum & orchid', params: { subject: 4, brush: 0.9 }, palette: 'washi' },
+    { name: 'Chalk on slate', params: { subject: 0, bleed: 0.8 }, palette: 'night' },
+  ],
 };

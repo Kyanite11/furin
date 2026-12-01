@@ -185,6 +185,10 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
   box-shadow: inset 0 0 0 var(--hair) var(--line-strong);
 }
 
+/* Simple | Advanced: sits at the top of Tune, quieter than the variants below it */
+.mode-seg { margin: 0 0 14px; }
+.mode-seg button { height: 24px; font-size: 11.5px; letter-spacing: 0.02em; }
+
 /* ---------- named variants (balanced 2-column grid, zero orphans) ---------- */
 .variants {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px;

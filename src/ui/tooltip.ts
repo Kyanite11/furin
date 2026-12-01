@@ -13,7 +13,8 @@ export function installTooltips() {
 
   const show = (el: HTMLElement) => {
     const text = el.dataset.tip;
-    if (!text) return;
+    // a control re-rendered away under the pointer has no place on screen any more
+    if (!text || !el.isConnected) return;
     tip.replaceChildren(h('span', {}, text));
     if (el.dataset.key) tip.append(h('span', { class: 'tip-key' }, el.dataset.key));
     tip.hidden = false;

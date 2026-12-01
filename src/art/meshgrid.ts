@@ -51,8 +51,9 @@ class Mesh extends FlowArt {
 
     const pitch = f.params.pitch ?? 0.45; // 0 low flight .. 1 high overlook
     const camY = 0.42 + 1.05 * pitch;
-    const camPitch = 0.12 + 0.44 * pitch;
-    const camYaw = Math.sin(this.sway) * 0.24 * orbit;
+    // dragging looks around the landscape (softly limited: it only exists ahead of us)
+    const camPitch = Math.max(0.02, Math.min(1.1, 0.12 + 0.44 * pitch + 0.6 * f.orbit.pitch));
+    const camYaw = Math.sin(this.sway) * 0.24 * orbit + 0.7 * Math.tanh(f.orbit.yaw / 0.7);
     const camX = Math.sin(this.sway * 0.65) * 0.85 * orbit;
     const amp = 0.55 * lively * (0.45 + (f.params.height ?? 0.5) * 1.15);
 
@@ -183,6 +184,7 @@ export const mesh: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.1, vignette: 0.24, lift: [0.002, 0.002, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Mesh(ctx),
+  draggable: true,
   variants: [
     { name: 'Horizon Grid', params: { cross: 1, height: 0.5, pitch: 0.45, orbit: 0.45, trail: 0.3 }, palette: 'violet' },
     { name: 'Contour Waves', params: { cross: 0, height: 0.68, pitch: 0.38, orbit: 0.5, trail: 0.35 }, palette: 'teal' },

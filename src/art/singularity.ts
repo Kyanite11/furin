@@ -209,8 +209,9 @@ class Singularity implements ArtworkInstance {
 
     const baseTilt = 0.04 + 0.44 * (f.params.tilt ?? 0.24);
     const orbit = f.params.orbit ?? 0.45;
-    const tilt = baseTilt + orbit * 0.18 * Math.sin(this.cam * 0.7);
-    const roll = -0.14 + orbit * 0.22 * Math.sin(this.cam * 0.45 + 1.1);
+    // dragging: up and down changes the elevation, side to side rolls the view
+    const tilt = Math.max(-0.5, Math.min(1.2, baseTilt + orbit * 0.18 * Math.sin(this.cam * 0.7) + f.orbit.pitch * 0.8));
+    const roll = -0.14 + orbit * 0.22 * Math.sin(this.cam * 0.45 + 1.1) + 0.6 * Math.tanh(f.orbit.yaw / 0.6);
     const userZoom = 0.55 + 1.0 * (f.params.zoom ?? 0.48);
     const zoom = userZoom * (1.0 + orbit * 0.12 * Math.sin(this.cam * 0.52));
 
@@ -246,6 +247,7 @@ export const singularity: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.14, vignette: 0.24, lift: [0.002, 0.002, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1.02 },
   ambientFps: 30,
   create: (ctx) => new Singularity(ctx),
+  draggable: true,
   variants: [
     { name: 'Gargantua', params: { feast: 0.85, jet: 0, spin: 0.55, tilt: 0.22, orbit: 0.45 }, palette: 'gargantua' },
     { name: 'Tidal Feast', params: { feast: 1.0, jet: 0.18, spin: 0.72, tilt: 0.42, orbit: 0.65 }, palette: 'ember' },
