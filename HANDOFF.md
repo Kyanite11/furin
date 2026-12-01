@@ -41,7 +41,36 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `NIGHT-LOG.md`: a detailed log for each round.
   - `BRIEF.md`: the original brief.
 
-## Current state (end of round 13)
+## Current state (end of round 14)
+- There are **45 active artworks** in eight groups:
+  - Flow 6: fluid, lightfall, kaleido, mandala, cymatics, embers
+  - Line 11: harmonics, **loom**, **currents**, wisp, strings, slipstream, wave, ridges, contours, mesh, scope
+  - Cosmos 6: tunnel, rings, singularity, binary, corona, warp
+  - Form 4: orb, ferrofluid, bounce, hallway
+  - Painterly 6
+  - Landscape 5: horizon, aurora, caustics, nightdrive, rain
+  - Poster 5: slinky, **Voyage (id `deco`)**, solstice, orbits, lattice
+  - Meters 2: spectrum, studio
+- Retired (code kept): calligraphy, codex, murmuration, harmonograph, corridor, terrain, feathers.
+- **Round 14 summary** (details in NIGHT-LOG):
+  - UI:
+    - Regrouped gallery.
+    - Bottom-bar now-playing relayout with a hover cue.
+    - Music fade-in.
+    - Evolve covers motion (and camera, opt-in) with a clearer state.
+    - Palette-hover paper-mode fix.
+    - `ArtworkDef.drift`: a camera Drift control plus a stage sway.
+  - Rebuilt: Ferrofluid (heightfield pool), Spectrum, Studio (VU meters), Voyage.
+  - New: Loom and Currents (line art).
+  - Fluid: 16 variants.
+  - Fixes: Slipstream far fade, Hallway legibility, Rain motion, Watercolor forever, Lattice Möbius, Aurora shore, Singularity zoom, Orb default.
+- **New engine notes:**
+  - `Stage.previewPalette(colors, dark?)`.
+  - `ArtworkDef.drift` makes `registry.ts` push a `camDrift` camera control, and `Stage.orbitFor()` adds the sway.
+  - The Evolve settings have `incl` (camera ids opted in).
+  - App `MOTION_EVOLVE` lists the motion sliders Evolve may wander.
+
+## Round 13 summary
 - There are **43 active artworks** (`Cosmos` 11, `Signal` 17, `Poster` 5, `Landscape` 4, `Painterly` 6). Retired (code kept): calligraphy, codex, murmuration, harmonograph, corridor (→ Tunnel), terrain (→ Ridges), feathers.
 - **Round 13 (Claude Code), after the user's long review:**
   - **Bugs fixed:**
@@ -126,18 +155,28 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `variant(i)` applies a variant (note: it writes to the shared localStorage settings)
   - `full(name)` saves one full-resolution frame to `.snaps/`; `strip(...)` saves a contact sheet
 
-## Open next steps (details in WISHLIST.md)
-1. **Judge round 12–13 with real music across genres:** Fluid's variants, Deco, Spectrum Skyline, Ferrofluid, Caustics, Harmonics, Nocturne (motion), Watercolor and Wash legibility.
-2. **Pieces the user wants stronger:**
-   - **Slipstream:** "more artistic and beautiful".
-   - **Contours:** "could do more with it".
-   - **Kaleidoscope** and **Binary:** ideas welcome.
-   - **Night Drive:** the scene as a whole needs more polish (roadside, sky, motion).
-3. **More line art** (the user's favourites are Harmonics, Wisp and Strings) and **more poster pieces** in the style of Slinky and Deco.
-4. **Impression** is the flagship; keep refining. Consider a shared stroke library with Nocturne.
-5. VIZZ breadth still open: Dot Grid / halftone relief, Particle Dance, refractive glass sphere.
+## Open next steps (details in WISHLIST.md, "Round 14 brief")
+1. **Demo music:** once the user says yes, download Haydn's "Lark" quartet, I. Allegro moderato (Musopen, public domain, Wikimedia Commons) to replace Gymnopédie, and add a second HoliznaCC0 lo-fi track (CC0). Update `DEMOS` in `src/audio/engine.ts`.
+2. **More painterly pieces** as strong as Impression and Nocturne (ideas in WISHLIST: Pointillist, Woodblock sea, Color fields, Gouache garden).
+3. **More line art:** a continuous-line pen plotter, a Lissajous table, visible spirograph gears.
+4. **Legibility pass** on Hallway's other four styles. Slipstream's empty sky. More Voyage compositions.
+5. **Camera drift** on the remaining depth pieces (Bounce, Horizon, Night Drive).
+6. **Visual check** of every variant's controls (does every slider do something visible?).
+7. Judge everything with real music across genres.
 
 ## Latest session
+- **2026-12-01 · Claude Code (Opus 5.5):** Round 14, the user's long list.
+  - Regrouped and reordered gallery, bottom-bar relayout, music fade-in, Evolve on every non-Look slider.
+  - Palette-hover fix, camera drift.
+  - Ferrofluid, Spectrum and Studio rebuilt; Deco becomes Voyage.
+  - New Loom and Currents.
+  - 16 Fluid variants.
+  - Slipstream, Hallway, Rain, Watercolor, Lattice, Aurora, Singularity and Orb fixed.
+  - Next: demo music (awaiting the user's OK), painterly and line-art ideas, Hallway styles.
+
+<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
+
+## History
 - **2026-11-30 · Claude Code (Opus 5.5), round 13b:** the user reported Fluid looked broken and Nocturne vibrated. Fluid dye rendering reverted to the original (16-bit dye, no haze clamp, original amounts and linger; new currents and looks kept). Nocturne: setPalette (called every frame) was restarting the full underpainting every frame; fixed. Next: confirm both with the user.
 - **2026-11-30 · Claude Code (Opus 5.5):** Round 13.
   - Bug fixes:
@@ -156,10 +195,6 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - Night Drive cars and lamps.
   - Slinky Helix default; Hallway, Embers, Cymatics, and variants.
   - Next: real-music review, Slipstream and Contours, more line art and posters.
-
-<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
-
-## History
 - **2026-11-30 · Claude Code (Opus 5.5):** Round 12.
   - Engine: FlowArt blur pyramid plus haze; phase-locked waveform.
   - Fixed the half-float fade bug, which bleached Watercolor, Sumi and Wash.

@@ -1,5 +1,36 @@
 # Fūrin — Night log
 
+## Round 14 (2026-12-01, Claude Code / Opus 5.5): the user's round-14 notes
+
+**Gallery and UI**
+- Groups are now Flow, Line, Cosmos, Form, Painterly, Landscape, Poster, Meters (no more "Signal"; Cosmos holds only space pieces). Favourites lead each group. Spectrum and Studio sit alone in Meters at the bottom. No border on the thumbnails.
+- Bottom bar: the artwork name and the waveform share one line; the track sits below with a small caret; the whole block gets a soft wash on hover.
+- Music fades in over 4 s on the first start (autoplay and first click).
+- Evolve now covers Reactivity and Speed too, and camera controls opt in per slider. Rows that evolve say "evolving", and the toggle sits in a lit well (clearer on and off states).
+- Bug: hovering a palette swatch used the committed palette's light/dark mode, so Fluid "Ink on paper" previewed as a white screen. `previewPalette(colors, dark)` now carries the hovered palette's own mode.
+- Camera drift: `ArtworkDef.drift` adds a Drift camera control and the stage adds a slow two-sine sway to `Frame.orbit` (Orb, Ferrofluid, Lattice, Spectrum; Lattice is now draggable). The Camera section shows in Simple mode as well.
+- Fluid is the first artwork for new visitors.
+- One-time migration `migrated.r14`: Orb moves to Spiral shell, and Singularity's zoom resets to the new default.
+
+**Pieces**
+- Fluid: four new currents (Galaxy, Inkblot = a mirrored Rorschach blot pressed on every beat, Fountain, Curtain = the spectrum rising from the floor as dye), Indigo and Cosmos palettes, and six new variants (16 in all). A "Binary" current (two orbiting whirlpools) destabilised the sim and was replaced by Curtain.
+- Ferrofluid rebuilt: a pool on a steel plate as a heightfield march, with hexagonal Rosensweig spikes, a ring of spikes per band (bass in the middle), kick ring waves, and studio softbox reflections fixed in the room. Forms: Pool, Crown, Field, Mound. 60 fps. Pool edges are meniscus-rounded, because vertical walls break the march.
+- New line pieces: **Loom** (times-table string art, pins lit by band; Circle, Star stitch, Square, Twin) and **Currents** (700 pens drawing streamlines, each as fast as its band; Drift, Vortex, Rivers, Petals).
+- Spectrum rebuilt (Glass, Dots, Mirror, Radial, Skyline). The scale follows the running peak, and the palettes are tasteful (no green/red LED).
+- Studio rebuilt as instruments: Console, Meter bridge (four analog VU meters with spring needles), Scope, Waterfall. The wave auto-gains.
+- Deco is renamed **Voyage** (the id stays `deco`), with a printed margin, banded skies, stars, ringed planets, a sea with reflection bars, and a skyline with windows.
+- Slipstream: the camera sits 25 units behind the newest slice, the far end fades in through a haze (and thins with distance), and line widths follow true perspective.
+- Hallway Cathedral: each lit bay's top edge is that moment's spectrum (bass to treble across the bay), scaled to the running level.
+- Rain: drifting clouds (over the moon and in the water), moving mist, a constant swell under the moon glade, rain in two depths, softer near rings.
+- Watercolor never stops: blossoms charge while their band plays and re-bloom around the site (paler, never on top of it); racemes and stems regrow every ~22 s; a new composition every ~90 s; old paint fades faster (half-life 32 s).
+- Lattice Möbius: flat loops on a ring that turn half a turn on the way round, a real one-sided band, with nothing passing through the middle.
+- Aurora Boreal lake: a low bank of land under the trees.
+- Singularity's zoom range is remapped (the default is the old 0.16 view; it can't push in too far). Orb defaults to Spiral shell.
+
+**Verified:** `npm run build` is clean. A live sweep of all 45 artworks showed every one ready, 0 console errors and no context loss. Ferrofluid runs at 60 fps.
+
+**Testing note:** `full()` snapshots render at 1.6:1. FlowArt pieces keep their framebuffer at the pane's aspect, so their snapshots look stretched (circles become ovals); the live view is correct.
+
 ## Round 13 (2026-11-30, Claude Code / Opus 5.5): the user's long review
 
 - **Bugs:**

@@ -7,47 +7,46 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 ## Round 14 brief (2026-12-01, user review after round 13), tick off as done
 
 **Quality and fit**
-- [ ] Every right-hand panel setting works and makes sense for each artwork and variant.
-- [ ] Palettes: no palette whose colours vanish on its background (a Fluid palette is invisible on white). Don't use white paper where the colours won't show; ink drops on paper are great.
-- [ ] Fluid "Ink on paper" hover preview shows a white screen (clicking it works).
-- [ ] Gallery: remove the faint border around the thumbnails in the left panel.
+- [~] Every right-hand panel setting works and makes sense for each artwork and variant. Code check: every control is read by its piece. A visual pass per variant is still open.
+- [x] Palette hover showed a white screen for paper palettes (Fluid "Ink on paper"). Fixed: the preview uses the hovered palette's own light/dark mode.
+- [~] No palette whose colours vanish on its background. The audit found no invisible ink palettes. Keep checking new ones; Ferrofluid "Ink on paper" was redone.
+- [x] Gallery: no faint border around the thumbnails.
 
 **Gallery order and groups**
-- [ ] Reorder logically, the user's favourites at the top of each group.
-- [ ] Don't use "Signal" as a group name. "Cosmos" only for pieces that fit the theme (not Embers).
-- [ ] Spectrum and Studio: their own group at the very bottom.
+- [x] Reordered, favourites first: Flow, Line, Cosmos, Form, Painterly, Landscape, Poster, Meters. No "Signal"; Cosmos only holds space pieces.
+- [x] Spectrum and Studio are their own group (Meters) at the very bottom.
 
 **Bottom bar**
-- [ ] "Choose what to listen to" needs a subtle hover cue that it is clickable.
-- [ ] Lay out the now-playing part more aesthetically (artwork name on the same line as the waveform, no awkward gap). Keep all elements: artwork name, playing waveform, track name.
-- [ ] On first load, fade the music in gently (Goldberg stays the first track).
+- [x] The music line has a subtle hover wash and a caret.
+- [x] Artwork name on the same line as the waveform; track below.
+- [x] Music fades in gently on the first start.
 
 **Live / Evolve**
-- [ ] Evolve covers all sliders except the Look ones, with a way to toggle it on or off.
-- [ ] The Evolve on/off state needs clearer contrast (tasteful).
+- [x] Evolve covers every slider except the Look (motion included; camera opt-in), with a per-slider toggle.
+- [x] Clearer evolving state (lit well, an "evolving" label).
 
 **Camera**
-- [ ] Camera motion and drift (like Rings) on every piece with depth; a slight drift on by default so they don't look static.
+- [~] Drift on by default for Orb, Ferrofluid, Lattice and Spectrum (plus the existing ones on Rings, Singularity, Mesh and Hallway sway). [ ] Still to add: Bounce, Wisp and Slipstream as optional extra sway, Horizon and Night Drive.
 
 **Pieces**
-- [ ] Fluid: more prominent, and EVEN MORE amazing variants (keep the current ones; always an even count). Ink drops is loved.
-- [ ] Ferrofluid: still weird, not interesting.
-- [ ] Singularity: start zoomed out at about 0.16; zooming in much further doesn't look good.
-- [ ] Slipstream: polish, see much further ahead, the far end fades in instead of starting abruptly.
-- [ ] Hallway: still hard to tell how the music affects it; must be obvious.
-- [ ] Deco: wrong name (they are retro-futurist sci-fi posters, but don't call them that). Rename and make much nicer.
-- [ ] Lattice Möbius weave: the bundle of circles in the centre is messy, not a proper Möbius.
-- [ ] Rain: much nicer, the scene more alive and in motion, especially the background.
-- [ ] Watercolor: stops after a few seconds. It must keep evolving forever (old fades, new comes), in every variant.
-- [ ] More living painterly pieces as strong as Impression and Nocturne.
-- [ ] Spectrum and Studio: total rework from the ground up, much nicer, polished, interesting.
-- [ ] Orb: Spiral shell as the default.
-- [ ] Aurora, Boreal Lake: trees seem to float on the water; add a minimal shore.
-- [ ] MORE line art: lines drawing themselves, playful, mesmerizing (Harmonics is loved).
+- [x] Fluid: more prominent (first in the gallery, default for new visitors) and 6 new variants (16): Galaxy, Inkblot, Fountain, Curtain, Indigo Drops, Marbled Galaxy. [ ] More are always welcome (keep an even count).
+- [x] Ferrofluid: rebuilt as a real ferrofluid pool. [ ] Judge with real music.
+- [x] Singularity: starts pulled back; the zoom range is limited.
+- [x] Slipstream: sees far ahead; the far end fades in. [ ] Still "more artistic": maybe a horizon glow or stars in the empty sky.
+- [x] Hallway: Cathedral panels are now spectra. [ ] Do the same legibility pass for Light lanes, Tiles, Vault and Monoliths.
+- [x] Deco is renamed Voyage and is much richer. [ ] More compositions.
+- [x] Lattice Möbius is a proper band.
+- [x] Rain: clouds, mist, swell, rain, softer near rings.
+- [x] Watercolor keeps evolving forever. [ ] Judge with real music for 5+ minutes.
+- [ ] More living painterly pieces as strong as Impression and Nocturne. Ideas: **Pointillist** (a Seurat-like park built from dots the music lays, each band a hue), **Woodblock sea** (flat ukiyo-e style waves whose crests are the spectrum, curling foam on beats), **Color fields** (large soft rectangles of breathing colour, edges trembling with the bands), **Gouache garden** (opaque flat leaves and flowers that grow per band).
+- [x] Spectrum and Studio rebuilt from the ground up.
+- [x] Orb: Spiral shell is the default.
+- [x] Aurora Boreal lake: a minimal shore under the trees.
+- [x] More line art: **Loom** (string art) and **Currents** (self-drawing flow lines). [ ] More ideas: a pen plotter drawing one continuous line, Spirograph gears you can see, a Lissajous table (a grid of figures, one per pair of bands), a contour plotter tracing the music as a topographic map line by line.
 
 **Demo music**
-- [ ] Replace Gymnopédie with a beautiful, lively-but-not-intense, less common classical piece (strings ideally), a crowd pleaser.
-- [ ] Add one high-quality free lo-fi hip hop / electronic / vaporwave track.
+- [ ] Replace Gymnopédie with a beautiful, lively-but-not-intense, less common string piece. Proposed: Haydn's String Quartet Op. 64 No. 5 "The Lark", I. Allegro moderato (Musopen String Quartet, public domain via Wikimedia Commons). Waiting for the user's OK to download.
+- [ ] Add one high-quality free lo-fi / electronic track. Proposed: a second HoliznaCC0 track from "Spring at last (LOFI TAPE)" (CC0, Free Music Archive). Waiting for the user's OK.
 
 ## Round 13 brief (2026-11-30, user review after round 12), tick off as done
 

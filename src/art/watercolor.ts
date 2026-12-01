@@ -196,7 +196,8 @@ interface Site {
   lastFloret: number;
   pend?: number;
   budAcc?: number;
-  charge?: number;         // blossoms: builds while the band plays; a bloom opens when it fills
+  charge?: number;
+  pale?: boolean;           // a re-bloom: lighter pigment         // blossoms: builds while the band plays; a bloom opens when it fills
 }
 
 const BANDS = 8;
@@ -418,7 +419,7 @@ class Watercolor implements ArtworkInstance {
         // a petal: narrow at the heart, broad and rounded toward its edge, paler at the rim
         pts.push([s.x + Math.cos(a) * len * (0.15 + 0.7 * t), s.y + Math.sin(a) * len * (0.15 + 0.7 * t), len * (0.18 + 0.3 * Math.sin(Math.PI * (0.15 + 0.7 * t))), 1 - 0.45 * t]);
       }
-      this.job(pts, this.pigment(1, r.range(0.6, 0.95)), 1.25, 40, k * 0.07);
+      this.job(pts, this.pigment(1, r.range(0.6, 0.95) * (s.pale ? 0.6 : 1)), 1.25, 40, k * 0.07);
     }
     // the heart: a second colour dropped into the wet petals, then a few dry stamens
     this.job([[s.x, s.y, R * 0.22, 1], [s.x + 0.001, s.y + 0.001, R * 0.22, 1]], this.pigment(4, 0.9), 1.4, 40, 0.55);
@@ -503,12 +504,14 @@ class Watercolor implements ArtworkInstance {
         // and a full blossom opens there when the band swells, or once it has played for a while:
         // steady music keeps the branch flowering (sites bloom again and cluster)
         s.charge = (s.charge ?? 0) + f.dt * Math.max(0, lv - 0.08) * lively * (rise > 0.03 ? 2.5 : 1);
-        const fresh = s.painted < -1e8 || this.t - s.painted > 5;
-        const ready = rise > 0.03 && lv > 0.16 || (a.onset && a.onsetStrength > 0.25 && lv > 0.14) || s.charge > 1.6;
+        const fresh = s.painted < -1e8 || this.t - s.painted > 8;
+        const ready = rise > 0.03 && lv > 0.16 || (a.onset && a.onsetStrength > 0.25 && lv > 0.14) || s.charge > 2.4;
         if (fresh && this.cool[s.band] <= 0 && ready) {
           s.charge = 0;
           const first = s.painted < -1e8;
-          const c = first ? s : { ...s, x: s.x + this.rng.range(-0.045, 0.045), y: s.y + this.rng.range(-0.035, 0.04), scale: s.scale * this.rng.range(0.65, 0.9) };
+          // re-blooms open around the site (never on top of it), smaller and paler, so clusters grow instead of muddying
+          const ang = this.rng.range(0, Math.PI * 2), dist = this.rng.range(0.05, 0.09) * this.sizeK;
+          const c = first ? s : { ...s, x: s.x + Math.cos(ang) * dist, y: s.y + Math.sin(ang) * dist * 0.8, scale: s.scale * this.rng.range(0.55, 0.8), pale: true };
           this.blossom(c, Math.min(1, lv * lively));
           s.painted = this.t;
           this.cool[s.band] = 1.6;
@@ -546,7 +549,7 @@ class Watercolor implements ArtworkInstance {
     const stepDt = f.dt / steps;
     const water = f.params.water ?? 1;
     // just after a new composition the old paint fades quickly, then settles to a slow breath
-    const half = this.t < this.holdUntil ? 2.5 : a.silence > 0.5 ? 30 : 45;
+    const half = this.t < this.holdUntil ? 2.5 : a.silence > 0.5 ? 24 : 32;
     if (this.clearAt >= 0) {
       this.clearAt = -1;
       for (const m of [this.a, this.b]) { m.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
