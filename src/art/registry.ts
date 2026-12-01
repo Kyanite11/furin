@@ -37,6 +37,7 @@ import { lightfall } from './lightfall';
 import { mandala } from './mandala';
 import { horizon } from './horizon';
 import { impression } from './impression';
+import { nocturne } from './nocturne';
 import { sumi } from './sumi';
 import { watercolor } from './watercolor';
 import { bloom } from './bloom';
@@ -54,7 +55,7 @@ export const ARTWORKS: ArtworkDef[] = [
   // Landscape
   horizon, nightdrive, caustics, rain,
   // Painterly
-  impression, wash, watercolor, sumi, bloom, feathers,
+  impression, nocturne, wash, watercolor, sumi, bloom, feathers,
 ];
 export const COLLECTIONS = ['Cosmos', 'Signal', 'Poster', 'Landscape', 'Painterly'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);
