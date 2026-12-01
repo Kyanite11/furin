@@ -41,9 +41,8 @@ import { nocturne } from './nocturne';
 import { sumi } from './sumi';
 import { watercolor } from './watercolor';
 import { bloom } from './bloom';
-import { feathers } from './feathers';
 
-// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 → Tunnel), terrain (round 11 → Ridges Terrain Mesh).
+// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 → Tunnel), terrain (round 11 → Ridges Terrain Mesh), feathers (round 12: thin, and the music barely showed).
 // Gallery order: hypnotic, atmospheric eye-candy leads; technical analyzers follow cleanly below.
 export const ARTWORKS: ArtworkDef[] = [
   // Cosmos
@@ -55,7 +54,7 @@ export const ARTWORKS: ArtworkDef[] = [
   // Landscape
   horizon, nightdrive, caustics, rain,
   // Painterly
-  impression, nocturne, wash, watercolor, sumi, bloom, feathers,
+  impression, nocturne, wash, watercolor, sumi, bloom,
 ];
 export const COLLECTIONS = ['Cosmos', 'Signal', 'Poster', 'Landscape', 'Painterly'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);

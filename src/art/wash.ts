@@ -91,7 +91,9 @@ class Wash implements ArtworkInstance {
     if (w === this.w && h === this.h) return;
     const gl = this.ctx.gl;
     const old = this.acc;
-    this.acc = new Target(gl, w, h, this.ctx.caps.floatRT);
+    // 32-bit: the slow per-frame fade below would otherwise run many times too fast on half floats
+    // (blending into 32-bit float needs EXT_float_blend)
+    this.acc = new Target(gl, w, h, this.ctx.caps.floatRT, true, gl.CLAMP_TO_EDGE, !!gl.getExtension('EXT_float_blend'));
     this.acc.clear(0, 0, 0, 1);
     if (old) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, old.fbo);
@@ -162,8 +164,9 @@ class Wash implements ArtworkInstance {
         if (r.chance(0.65)) {
           const sx = A * (0.25 + 0.5 * r.next()), sy = 0.68 + 0.12 * r.next(), sr = 0.048 + 0.028 * r.next();
           const pts: number[] = [];
-          for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2; pts.push(sx + Math.cos(t) * sr, sy + Math.sin(t) * sr); }
-          this.queue(pts, c[5], 0.85, Math.round(L * 0.9), 0.7);
+          // a round sun: many points and little deformation, so its glazes soften the edge instead of faceting it
+          for (let i = 0; i < 40; i++) { const t = (i / 40) * Math.PI * 2; pts.push(sx + Math.cos(t) * sr, sy + Math.sin(t) * sr); }
+          this.queue(pts, c[5], 0.85, Math.round(L * 0.9), 0.22);
         }
         break;
       }
