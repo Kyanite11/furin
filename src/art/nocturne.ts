@@ -281,7 +281,8 @@ class Nocturne implements ArtworkInstance {
     } else this.primed = 0;
     this.w = w; this.h = h; this.px = pxPerCss;
   }
-  setPalette(p: Palette) { this.pal = p; this.primed = Math.min(this.primed, 1); }
+  // (called every frame while palettes glide: never restart the underpainting here)
+  setPalette(p: Palette) { this.pal = p; }
   /** Star positions for a scene: scattered over the sky, away from the moon and the vortex. */
   private placeStars(scene: number, A: number) {
     const r = new Rng(17 + scene * 31);

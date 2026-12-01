@@ -138,6 +138,7 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
 5. VIZZ breadth still open: Dot Grid / halftone relief, Particle Dance, refractive glass sphere.
 
 ## Latest session
+- **2026-11-30 · Claude Code (Opus 5.5), round 13b:** the user reported Fluid looked broken and Nocturne vibrated. Fluid dye rendering reverted to the original (16-bit dye, no haze clamp, original amounts and linger; new currents and looks kept). Nocturne: setPalette (called every frame) was restarting the full underpainting every frame; fixed. Next: confirm both with the user.
 - **2026-11-30 · Claude Code (Opus 5.5):** Round 13.
   - Bug fixes:
     - Orb's look switching (Evolve).

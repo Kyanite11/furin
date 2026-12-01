@@ -20,9 +20,7 @@ void main() {
   vec2 v = texture(uVel, vUv).xy;
   vec2 p = vUv - v * uDt * uTexel;
   // fade, and clear the faintest haze outright so it never builds into a fog over everything
-  // (velocity is signed: only the dye pass, with uCut > 0, is clamped)
   vec4 c = texture(uSrc, p) * uDiss;
-  if (uCut > 0.0) c = max(c - uCut, vec4(0.0));
   if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);
   fragColor = c;
 }`;
@@ -190,8 +188,7 @@ class Fluid implements ArtworkInstance {
     this.vel = new PingPong(gl, sw, sh, fl); this.vel.clear();
     this.prs = new PingPong(gl, sw, sh, fl); this.prs.clear();
     // dye at a higher resolution than the velocity: crisper filaments
-    // 32-bit: the slow Linger fade would otherwise run fast on half floats (writes round toward zero)
-    this.dye = new PingPong(gl, Math.round(sw * 2), Math.round(sh * 2), fl, true, true); this.dye.clear();
+    this.dye = new PingPong(gl, Math.round(sw * 2), Math.round(sh * 2), fl); this.dye.clear();
     this.div = new Target(gl, sw, sh, fl);
     this.curl = new Target(gl, sw, sh, fl);
   }
@@ -338,7 +335,7 @@ class Fluid implements ArtworkInstance {
       const dyeRgb = paper > 0.5
         ? [Math.max(0.08, 1 - col[0]) * 2.6, Math.max(0.08, 1 - col[1]) * 2.6, Math.max(0.08, 1 - col[2]) * 2.6]
         : col;
-      const amt = on * (0.03 + v * v * 1.0) * dt * 6.0 * (0.5 + inkParam * 1.0) * (mode === 6 ? 2.2 : mode === 5 ? 1.6 : mode === 7 ? (kickHit ? 1.2 : 0.25) : 1);
+      const amt = on * (0.04 + v * v * 1.15) * dt * 10.5 * (0.65 + inkParam * 1.1) * (mode === 6 ? 2.2 : mode === 5 ? 1.6 : mode === 7 ? (kickHit ? 1.2 : 0.25) : 1);
       this.pd.set([x, y, (0.00032 + 0.00045 * v) * rad, on], i * 4);
       this.cd.set([dyeRgb[0] * amt, dyeRgb[1] * amt, dyeRgb[2] * amt, 0], i * 4);
     }
@@ -372,9 +369,8 @@ class Fluid implements ArtworkInstance {
     // 4. advect velocity, then dye
     this.pA.use().tex('uVel', this.vel.read.tex).tex('uSrc', this.vel.read.tex).f('uTexel', tx, ty).f('uDt', dt).f('uDiss', 0.995).f('uCut', 0);
     blit(gl, this.vel.write); this.vel.swap();
-    // half-life 1.2–6 s: long enough to read, short enough that the water clears between phrases
-    const fade = Math.pow(0.5, dt / (1.2 + 4.8 * (f.params.linger ?? 0.5)));
-    this.pA.use().tex('uVel', this.vel.read.tex).tex('uSrc', this.dye.read.tex).f('uTexel', tx, ty).f('uDt', dt).f('uDiss', fade).f('uCut', 0.05 * dt);
+    const fade = Math.pow(0.5, dt / (2.5 + 8.5 * (f.params.linger ?? 0.5)));
+    this.pA.use().tex('uVel', this.vel.read.tex).tex('uSrc', this.dye.read.tex).f('uTexel', tx, ty).f('uDt', dt).f('uDiss', fade).f('uCut', 0);
     blit(gl, this.dye.write); this.dye.swap();
     // show
     const sheen = c[3].map((q) => 0.6 + 0.4 * q);
@@ -400,7 +396,7 @@ export const fluid: ArtworkDef = {
     { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 7, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear', 'Incense', 'Pens', 'Ink drops', 'Pulse'][Math.round(v)] ?? '' },
     { id: 'look', label: 'Look', hint: 'Glowing light, lit silk, or marbled rings', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Glow', 'Silk', 'Marbled'][Math.round(v)] ?? '' },
     { id: 'swirl', label: 'Swirl', hint: 'How much the water curls into eddies', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.7 },
+    { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.55 },
     { id: 'linger', label: 'Linger', hint: 'How long the color stays before it clears', min: 0, max: 1, step: 0.01, default: 0.55 },
   ],
   finish: { grain: 0.04, bloom: 0.06, vignette: 0.2, lift: [0.002, 0.002, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
