@@ -41,7 +41,49 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `NIGHT-LOG.md`: a detailed log for each round.
   - `BRIEF.md`: the original brief.
 
-## Current state (end of round 12)
+## Current state (end of round 13)
+- There are **43 active artworks** (`Cosmos` 11, `Signal` 17, `Poster` 5, `Landscape` 4, `Painterly` 6). Retired (code kept): calligraphy, codex, murmuration, harmonograph, corridor (→ Tunnel), terrain (→ Ridges), feathers.
+- **Round 13 (Claude Code), after the user's long review:**
+  - **Bugs fixed:**
+    - **Evolve and Surprise skip hidden structure controls** (form/mode) and **camera controls**. Evolve was swapping Orb's form every 25–50 s ("it changes back to the old look") and wandering its zoom.
+    - **FlowArt `keep: 0` now truly means no trail.** The clamp kept about 80% of the previous frame and smeared Wave and Ridges into fog.
+    - **Mesh** flies instead of turning: dragging strafes and changes altitude, each row spans exactly the visible width (no sheet edges), the horizon line sits at the sea's far edge, and the default view is higher and wider.
+    - **Singularity:** the companion is a crisp star behind the hole (analytic closest approach per ray step), and the stream fades at both ends (no hard rectangle).
+    - **Stage recovery:** after a GPU reset the stage retries context creation every 5 s for a minute.
+    - Tooltips for re-rendered controls.
+  - **New:**
+    - **Mouse-wheel zoom** on any artwork with a Zoom camera control.
+    - **Guide** (`?` in the bar, the `?` key): a friendly how-to with start, look around, make it yours, what you are seeing, shortcuts, and credit to Stefan.
+    - **Deco** (Poster): a flat deco poster in which every shape is a band. Compositions: Sunburst, striped-sun Blinds, Steps, Fan.
+  - **Fluid:**
+    - Eight currents: Ring (now a turning ring with arms), Twin jets, Vortex, Shear, plus new **Incense**, **Orbiting pens**, **Ink drops** and **Pulse**.
+    - Three looks: Glow, Silk (lit relief) and Marbled (suminagashi).
+    - Ten variants and a buoyancy pass.
+    - 32-bit dye with a small constant **haze cut** (the `uCut` clamp applies to dye only; velocity is signed).
+    - Water clears when the current changes.
+  - **Spectrum:** **Skyline** (3D rows of extruded bars, instanced faces, painter's sort, draggable), Petals circle, **Riso** halftone print (replacing the flat Print), LED glow, eight variants.
+  - **Wave:**
+    - The lower half is a calm water reflection; peaks are softened and line ends fade.
+    - Dawn is the default palette.
+  - **Painterly legibility:**
+    - Watercolor sites gather buds while their band plays and bloom again and cluster on swells.
+    - Wash draws a live **pencil underdrawing** of the next hill that traces the spectrum.
+    - In Sumi, kicks drop ink near the brush.
+    - Nocturne is calmer: repainting follows the phrase as translucent glazes, halos swell over seconds, and the sky turns slower.
+  - **Ferrofluid:** magnetic pulse on kicks, a travelling ripple around the spikes, charged tips that glow with their band, a tumble, and a safe stride outside the spike shell (cheaper).
+  - **Night Drive:** real cars (rounded body, sloped cabin and glass, tyres, contact shadow, light bars and brake light or headlamps with glare) and real street lamps (tapered poles, curved arms, lamp heads, a light cone), with analytic anti-aliasing.
+  - **Smaller changes:**
+    - Slinky defaults to Helix coil (with a one-time migration of saved settings).
+    - Hallway is calmer and more reactive (kicks travel down the hall).
+    - Embers are stronger; Cymatics has more grain.
+    - New variants for Light Fall, Kaleidoscope and Binary.
+- Verified: the build is clean. A live sweep of all 43 artworks with music showed 0 shader failures and no context loss.
+
+## WARNING: GPU resets
+- In round 13, a Ferrofluid experiment (four smooth-union satellite droplets plus a bounding sphere 2.75× larger) **reset the GPU**. That killed WebGL in every pane tab, and Chrome then blocked WebGL until the pane was closed and reopened.
+- The droplets were removed. **Measure a heavy raymarch's GPU time with a short run before leaving it on, and keep step counts modest.**
+
+## Round 12 summary
 - There are **42 active artworks** (`Cosmos` 11, `Signal` 17, `Poster` 4, `Landscape` 4, `Painterly` 6). Retired (code kept): calligraphy, codex, murmuration, harmonograph, corridor (→ Tunnel), terrain (→ Ridges), **feathers (round 12)**.
 - **Round 12 (Claude Code):**
   - **Engine:**
@@ -85,23 +127,44 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `full(name)` saves one full-resolution frame to `.snaps/`; `strip(...)` saves a contact sheet
 
 ## Open next steps (details in WISHLIST.md)
-1. **Listen with real music across genres.** Most round-12 checks used a synthetic funk loop. Judge the new pieces (Harmonics, Ferrofluid, Caustics, Nocturne, Watercolor) in motion with real tracks and tune their mappings.
-2. **Impression** keeps improving (the flagship). Nocturne could become a 4th Impression-engine scene family, or share a stroke library with Impression.
-3. **More VIZZ breadth:** Dot Grid / halftone relief, Particle Dance, Textured / refractive glass sphere, more Poster studies and chasing lines.
-4. **Draggable cameras** on more 3D pieces (Bounce, Lattice, Wisp?). Use the `haze` warp on other FlowArt pieces where long trails stack up (test before and after; don't change looks Gemini tuned without a reason).
-5. **Curation:** Embers and Rain are fine; Bloom is a polished gouache camellia. Decide whether Wash and Watercolor both earn a place.
+1. **Judge round 12–13 with real music across genres:** Fluid's variants, Deco, Spectrum Skyline, Ferrofluid, Caustics, Harmonics, Nocturne (motion), Watercolor and Wash legibility.
+2. **Pieces the user wants stronger:**
+   - **Slipstream:** "more artistic and beautiful".
+   - **Contours:** "could do more with it".
+   - **Kaleidoscope** and **Binary:** ideas welcome.
+   - **Night Drive:** the scene as a whole needs more polish (roadside, sky, motion).
+3. **More line art** (the user's favourites are Harmonics, Wisp and Strings) and **more poster pieces** in the style of Slinky and Deco.
+4. **Impression** is the flagship; keep refining. Consider a shared stroke library with Nocturne.
+5. VIZZ breadth still open: Dot Grid / halftone relief, Particle Dance, refractive glass sphere.
 
 ## Latest session
+- **2026-11-30 · Claude Code (Opus 5.5):** Round 13.
+  - Bug fixes:
+    - Orb's look switching (Evolve).
+    - Mesh camera and edges.
+    - The Singularity object.
+    - Trail smear.
+    - GPU-reset recovery.
+  - Added wheel zoom and the Guide.
+  - New Deco poster.
+  - Fluid ×8 currents, ×3 looks, 10 variants.
+  - Spectrum Skyline, Petals and Riso.
+  - Wave reflection.
+  - Painterly legibility (buds, pencil line, ink drops); Nocturne calmer.
+  - Ferrofluid pulse, ripple and glowing tips.
+  - Night Drive cars and lamps.
+  - Slinky Helix default; Hallway, Embers, Cymatics, and variants.
+  - Next: real-music review, Slipstream and Contours, more line art and posters.
+
+<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
+
+## History
 - **2026-11-30 · Claude Code (Opus 5.5):** Round 12.
   - Engine: FlowArt blur pyramid plus haze; phase-locked waveform.
   - Fixed the half-float fade bug, which bleached Watercolor, Sumi and Wash.
   - New: Harmonics, Ferrofluid, Caustics, Nocturne. Watercolor rebuilt as a botanical study; Sumi subjects and variants; Wash sun; Feathers retired.
   - UI: draggable 3D cameras, Tune Simple/Advanced, an Advanced Look section with CRT; a tooltip fix.
   - Next: judge the new pieces with real music; Impression and Nocturne polish; more VIZZ breadth.
-
-<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
-
-## History
 - **2026-11-30 · Gemini (Antigravity, local):** Round 11 — fixed real frosted-glass `backdrop-filter: blur(22px)` (removed `prefers-reduced-transparency` kill-switch), boosted glass opacity + guaranteed high-contrast text/icons over bright paper (`Sumi`), reverted `Horizon` to its classic retro-futurist grid, rebuilt `Night Drive` with true 3D vertical cars above wet asphalt, tuned `Bounce` defaults (`size: 0.3`, `impact: 0.1`), sharpened `Solstice` Split Totem, added camera `Zoom` to `Singularity`/`Mesh`/`Rings`/`Hallway`/`Orb`/`Ridges`, folded `Terrain` into `Ridges` (`Terrain Mesh`), and upgraded `Orb` (4 kinetic 3D forms), `Lattice` (4 woven poster sculptures), and `Impression` (4 true Monet oil scenes). Updated `WISHLIST.md`, verified live on Windows WebGL2 (0 errors), built & pushed. Next: Painterly rework (`Watercolor`/`Sumi`/`Wash`), ProjectM multi-scale blur pyramid + phase-locked waveforms, or new portfolio-grade artworks / Simple↔Advanced UI.
 - **2026-11-30 · Gemini (Antigravity, local):** Round 10 — built 3 brand-new artworks (`Singularity` black hole, `Slipstream` chasing perspective line art, `Solstice` retro-futurist poster), folded `Corridor` into `Tunnel`, removed 3D gradients & panel borders, added one-click canvas toggle and `Input gain`/`Reactivity` labels, fixed `Rings` moons, smoothed `Wisp` with Catmull-Rom silk splines, removed `Binary`'s connecting line, added `Bounce` Impact control, and upgraded `Watercolor`/`Orbits`.
 - **2026-11-30 · Gemini (Antigravity, local):** Round 9 — fixed Corona's D3D11 `pow()` NaN black-pixel plague + hardened `FlowArt`/`Aurora`, fixed Hallway's scroll-reset vibration (`uTravel`), fixed Fluid's blank light-mode ink + added 4 emitter modes, fixed Wisp's behind-camera spawn bug, fixed Rings' frozen orbit, polished Bounce/Mesh/Binary/Warp/Wash, and overhauled Gallery/Tune/Live card/Dark-Light toggle/American English.

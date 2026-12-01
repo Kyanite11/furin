@@ -4,6 +4,24 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Round 13 brief (2026-11-30, user review after round 12), tick off as done
+
+- [x] Fluid: many more variants. Ink on paper was too faint (now dense). The Nebula default was hard to see and the ring was strange (now a turning ring with arms). Gold Vortex is loved.
+- [x] Ferrofluid: "just a spiky shiny ball". Added a magnetic pulse, a travelling ripple and glowing tips. (A satellite-droplet version reset the GPU and was removed.)
+- [x] Nocturne: motion too fast and jittery (now calm glazes).
+- [x] Watercolor: one flower and then nothing, music unclear (now buds and re-blooms). Wash and Sumi: music unclear (pencil line; ink drops on kicks).
+- [x] Night Drive: cars and street lights looked strange (redrawn). [ ] The whole scene still wants more polish.
+- [x] Slinky: Helix coil as the default. More posters in this style (Deco). [ ] Keep exploring the poster style.
+- [x] Orb: freezing and switching back to the old look (it was Evolve wandering the hidden form and zoom).
+- [x] Mesh: awkward position and visible edges when dragged (it now flies, rows fill the view).
+- [x] Singularity: an unexplained white object (now a crisp companion star). Mouse-wheel zoom.
+- [x] A help/about guide: `?` in the bar. Credit Stefan.
+- [x] Cymatics: more grain. Hallway: more reactive, slower. Embers: stronger.
+- [x] Spectrum: more and better variants, 3D (Skyline), a better circle, and Print replaced (Riso).
+- [x] Wave: less scary, more beautiful (reflection, Dawn).
+- [x] Variants for Kaleidoscope, Binary and Light Fall.
+- [ ] Slipstream: "more artistic and beautiful". Contours: "do more with it". More line-art pieces.
+
 ## Round 12 (2026-11-30, Claude Code): Gemini's art-director recommendations
 
 - [x] **Painterly breakthrough:**

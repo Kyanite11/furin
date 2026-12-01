@@ -1,5 +1,26 @@
 # Fūrin — Night log
 
+## Round 13 (2026-11-30, Claude Code / Opus 5.5): the user's long review
+
+- **Bugs:**
+  - Evolve and Surprise now skip hidden and camera controls. This was the cause of Orb "switching back to the old look"; no freeze could be reproduced, as frames held at 16.7 ms.
+  - FlowArt `keep: 0` was keeping about 79% of the previous frame (smear in Wave and Ridges).
+  - Mesh drag rotated toward the sheet's ends, so it now flies over a view-filling sea.
+  - Singularity's companion swept past the lens as a pale blur; it is now a crisp star behind the hole.
+  - A Fluid regression of my own: the dye-only haze clamp was applied to signed velocity too (dye in one quadrant). Fixed.
+- **The GPU reset:**
+  - Ferrofluid with four smooth-min satellites and a larger bounding sphere reset the GPU. WebGL was dead in all pane tabs, and recovery failed because Chrome blocks new contexts afterwards.
+  - The pane needed closing and reopening.
+  - Satellites removed. The stage now retries for a minute. Ferrofluid was made cheaper (stride to the spike shell).
+- **New and reworked:**
+  - Deco poster; Fluid (eight currents, three looks, ten variants); Spectrum (Skyline, Petals, Riso); the Guide; wheel zoom.
+  - Wave reflection; Night Drive cars and lamps; painterly legibility; Nocturne calm; Ferrofluid pulse, ripple and tips.
+  - Slinky Helix default.
+- **Verified:**
+  - Build clean.
+  - All 43 artworks swept with music: no failures, no context loss.
+  - Tested at an emulated 1600×1000, because the pane was small. A tiny pane makes dense line pieces such as Wave look like fog.
+
 ## Round 12 (2026-11-30, Claude Code / Opus 5.5): Gemini's art-director list
 
 - **Engine:**
