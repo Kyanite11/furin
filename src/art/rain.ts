@@ -9,24 +9,31 @@ import { Rng } from '../lib/rng';
 
 const MAXD = 16;
 
+// The water is simulated in screen space (its texels are square on screen), and perspective is
+// built into the wave equation itself: waves travel slower with distance and slower still in the
+// vertical direction, so every ring is a flat ellipse that shrinks and flattens toward the far
+// shore, exactly as a ring on a pond looks from a low bank.
 const SIM = PRELUDE + `
 uniform sampler2D uH;
 uniform vec2 uTexel;
-uniform float uAspect, uDamp;
+uniform float uDamp, uTexAsp;
 uniform int uN;
-uniform vec4 uDrop[${MAXD}];   // x (frame units), y, radius, strength
+uniform vec4 uDrop[${MAXD}];   // x, y (water uv: 0 near .. 1 far), radius, strength
+float flat_(float v) { return mix(0.42, 0.07, pow(v, 0.7)); }
 void main() {
   vec2 c = texture(uH, vUv).rg;
   float l = texture(uH, vUv - vec2(uTexel.x, 0.0)).r;
   float r = texture(uH, vUv + vec2(uTexel.x, 0.0)).r;
   float d = texture(uH, vUv - vec2(0.0, uTexel.y)).r;
   float u = texture(uH, vUv + vec2(0.0, uTexel.y)).r;
-  // the wave equation on a grid: new height from the neighbours and the previous step
-  float h = ((l + r + d + u) * 0.5 - c.g) * uDamp;
-  vec2 p = vUv;
+  float m = mix(1.0, 0.22, vUv.y);              // wave speed: slower in the distance
+  float cx = 0.5 * m, cy = 0.5 * m * flat_(vUv.y);
+  float h = (2.0 * c.r - c.g + cx * (l + r - 2.0 * c.r) + cy * (u + d - 2.0 * c.r)) * uDamp;
   for (int i = 0; i < uN + uZero_; i++) {
     vec4 D = uDrop[i];
-    vec2 q = (p - D.xy) / D.z;
+    // a drop is a small flat ellipse on screen, smaller in the distance
+    vec2 q = (vUv - D.xy) * vec2(1.0, uTexAsp);
+    q /= D.z * (1.0 - 0.72 * D.y) * vec2(1.0, sqrt(flat_(D.y)));
     h -= D.w * exp(-dot(q, q));
   }
   fragColor = vec4(h, c.r, 0.0, 1.0);
@@ -88,20 +95,22 @@ void main() {
     col = mix(col, cloudCol, cl * 0.85);
     float t = trees(vUv.x);
     col = mix(col, uDeep * 0.7, smoothstep(HZ + t + 0.0015, HZ + t - 0.0015, vUv.y));
-    col += rainStreaks(vUv);
     fragColor = vec4(col, 1.0);
     return;
   }
   vec2 wuv = vec2(vUv.x, vUv.y / HZ);
-  vec2 pu = plane(wuv);
-  float z = 1.0 / (1.0 - 0.8 * wuv.y);
+  vec2 pu = wuv;
   float hl = texture(uH, pu - vec2(uTexel.x, 0.0)).r, hr = texture(uH, pu + vec2(uTexel.x, 0.0)).r;
   float hd = texture(uH, pu - vec2(0.0, uTexel.y)).r, hu = texture(uH, pu + vec2(0.0, uTexel.y)).r;
-  vec3 n = normalize(vec3((hl - hr) * 3.0, (hd - hu) * 3.0, 1.0));
+  // the water's real slope: rings are squashed on screen, so their vertical slope is gentler in the world
+  float fl = sqrt(mix(0.42, 0.07, pow(wuv.y, 0.7)));
+  float persp = 1.0 / mix(1.0, 0.3, wuv.y);
+  vec3 n = normalize(vec3((hl - hr) * 2.2 * persp, (hd - hu) * 2.2 * persp * fl, 1.0));
   // a gentle swell that never stops, so the moon's path glitters even between drops
   float sw = wuv.y * wuv.y;
-  n = normalize(n + vec3(sin(pu.y * 70.0 + pu.x * 20.0 + uTime * 1.6) * 0.012 + sin(pu.x * 140.0 - uTime * 2.3) * 0.006,
-                         cos(pu.y * 110.0 - uTime * 1.9) * 0.01, 0.0) * sw);
+  float zf = 1.0 / (1.0 - 0.85 * wuv.y);            // a rough depth, for the swell's scale
+  n = normalize(n + vec3(sin(zf * 9.0 + pu.x * 30.0 / zf + uTime * 1.6) * 0.012 + sin(pu.x * 90.0 / zf - uTime * 2.3) * 0.006,
+                         cos(zf * 14.0 - uTime * 1.9) * 0.01, 0.0) * sw);
   // camera low over the water looking toward the far shore
   vec3 v = normalize(vec3((vUv.x - 0.5) * uAspect * 0.6, 1.0, -mix(0.9, 0.12, wuv.y)));
   vec3 rd = reflect(v, n);
@@ -126,7 +135,6 @@ void main() {
   // mist sits on the far water
   float drift = fbm(vec2(vUv.x * 3.0 * uAspect - uTime * 0.04, wuv.y * 6.0), 3);
   col = mix(col, uMist * 0.8, smoothstep(0.7, 1.0, wuv.y) * (0.3 + 0.35 * drift));
-  col += rainStreaks(vUv);
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -157,8 +165,10 @@ class Rain implements ArtworkInstance {
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h; this.aspect = w / h;
     // the wave grid runs at a fixed physical scale so ripples look the same on any screen
-    const k = Math.min(1, (this.ctx.preview ? 0.6 : 0.8) / Math.max(pxPerCss, 1e-3));
-    const sw = Math.max(64, Math.round(w * k * 1.1)), sh = sw;
+    const k = Math.min(1, (this.ctx.preview ? 0.45 : 0.6) / Math.max(pxPerCss, 1e-3));
+    // texels square on screen over the water (the lower 84% of the frame)
+    const sw = Math.max(64, Math.round(w * k)), sh = Math.max(32, Math.round(h * 0.84 * k));
+    this.texAsp = sh / sw;
     this.a?.dispose(); this.b?.dispose();
     this.a = new Target(this.ctx.gl, sw, sh, this.ctx.caps.floatRT);
     this.b = new Target(this.ctx.gl, sw, sh, this.ctx.caps.floatRT);
@@ -167,12 +177,9 @@ class Rain implements ArtworkInstance {
   setPalette(p: Palette) { this.pal = p; }
   /** y: 0 near .. 1 far (on the water plane). */
   private drop(y: number, size: number, strength: number) {
-    // keep drops inside what the camera sees at that distance
-    const z = 1 + 4 * y;
-    const half = 0.42 * 0.5 * z;
-    const x = 0.5 + this.rng.range(-half, half) * 0.9;
-    this.queue.push([x, y * 0.98, size * 0.0032, strength]);
+    this.queue.push([this.rng.range(0.03, 0.97), Math.min(0.97, y), size * 0.006, strength]);
   }
+  private texAsp = 0.5;
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
     const a = f.audio;
@@ -200,7 +207,7 @@ class Rain implements ArtworkInstance {
       const n = s === 0 ? Math.min(MAXD, this.queue.length) : 0;
       for (let i = 0; i < n; i++) this.drops.set(this.queue[i], i * 4);
       if (n) this.queue.splice(0, n);
-      this.pSim.use().tex('uH', this.a.tex).f('uTexel', 1 / this.a.w, 1 / this.a.h).f('uAspect', 1)
+      this.pSim.use().tex('uH', this.a.tex).f('uTexel', 1 / this.a.w, 1 / this.a.h).f('uTexAsp', this.texAsp)
         .f('uDamp', damp).i('uN', n);
       if (n) this.pSim.v4('uDrop', this.drops);
       blit(gl, this.b);

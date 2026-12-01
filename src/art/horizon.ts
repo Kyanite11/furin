@@ -27,6 +27,46 @@ uniform float uSpec[64];  // spectrum, bass at the centre of the skyline
 uniform float uKick;      // low hit envelope
 uniform float uSnap;      // bright hit envelope
 uniform float uEnergy;
+uniform float uPalms, uRoad, uSway;
+float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+// a palm in silhouette: a curving, tapering trunk and a crown of drooping fronds
+float palm(vec2 p, vec2 base, float H, float lean, float sway) {
+  float d = 1e3;
+  vec2 prev = base;
+  for (int i = 1; i <= 7; i++) {
+    float t = float(i) / 7.0;
+    vec2 q = base + vec2((lean + sway) * t * t * H, t * H);
+    d = min(d, segD(p, prev, q) - mix(0.03, 0.017, t) * H);
+    prev = q;
+  }
+  vec2 top = prev;
+  // fronds: broad leaves that rise, arch and droop, thick at the stem and feathered along the edge
+  for (int k = 0; k < 8; k++) {
+    float a = -0.35 + float(k) * 0.55 + sway * 1.5;
+    vec2 dir = vec2(cos(a), 0.0);
+    float side = abs(cos(a));
+    float len = H * (0.5 + 0.06 * sin(float(k) * 2.3));
+    vec2 c1 = top + vec2(dir.x * len * 0.5, H * (0.1 + 0.12 * sin(a)));
+    vec2 e = top + vec2(dir.x * len * 0.95, -H * (0.08 + 0.2 * side) + H * 0.14 * sin(a));
+    vec2 q0 = top;
+    for (int j = 1; j <= 6; j++) {
+      float t = float(j) / 6.0;
+      vec2 q1 = mix(mix(top, c1, t), mix(c1, e, t), t);
+      float tm = t - 0.5 / 6.0;
+      // a frond is widest mid-way, with a comb of leaflets hanging from its stem
+      float w = H * 0.075 * pow(sin(3.14159 * min(tm * 1.1, 1.0)), 0.7);
+      vec2 tdir = normalize(q1 - q0), nrm = vec2(-tdir.y, tdir.x);
+      if (nrm.y > 0.0) nrm = -nrm;
+      float hang = dot(p - q0, nrm);
+      float along = dot(p - q0, tdir) / max(length(q1 - q0), 1e-4);
+      float comb = 0.25 + 0.75 * smoothstep(0.0, 0.55, fract((tm + along / 6.0) * 15.0 + float(k) * 0.3));
+      float ww = hang > 0.0 ? w * comb : w * 0.22;
+      d = min(d, segD(p, q0, q1) - max(ww, H * 0.006));
+      q0 = q1;
+    }
+  }
+  return d;
+}
 
 // smooth spectrum lookup: x 0..1 → bar value (Catmull-free, cosine blend)
 float spec(float x) {
@@ -121,6 +161,7 @@ void main() {
   col = mix(col, nearCol, smoothstep(nearR + 0.0015, nearR - 0.0015, p.y) * step(hz, p.y));
 
   // --- ground and grid
+  vec3 palmCol = mix(uLand * 0.55, uSkyLo, 0.08);
   if (p.y < hz) {
     float depth = hz - p.y;                    // 0 at horizon
     float z = 0.12 / max(depth, 1e-4);         // distance into the scene
@@ -136,11 +177,32 @@ void main() {
     float fade = smoothstep(0.0, 0.08, depth);
     float far2 = exp(-z * 0.12);
     col = mix(col, uLines, min(1.0, line * fade * (0.2 + 0.25 * uGrid + pulse * 0.5) * (0.35 + 0.65 * far2)));
+    // the road: a darker lane running to the sun, its edge lines and centre dashes walking with the grid
+    if (uRoad > 0.01) {
+      float rx = abs(w.x);
+      float lane = smoothstep(1.02 + gw.x, 1.02 - gw.x, rx);
+      col = mix(col, ground * 0.62, lane * uRoad * 0.85);
+      float edge = 1.0 - smoothstep(0.0, gw.x * 1.5, abs(rx - 0.96));
+      col = mix(col, uLines, edge * fade * uRoad * 0.75 * (0.35 + 0.65 * far2));
+      float dash = (1.0 - smoothstep(0.0, gw.x * 1.5, rx - 0.035)) * step(0.5, fract(w.y * 0.5));
+      col = mix(col, mix(uLines, uSunCol, 0.5), dash * fade * uRoad * (0.35 + 0.65 * far2));
+    }
     // sun reflection: a soft vertical smear on the ground
     float refl = exp(-abs(p.x - sc.x) * 9.0) * exp(-depth * 7.0) * 0.22;
     col += uSunCol * refl;
     // haze where the ground meets the sky
     col = mix(col, mix(uSkyLo, uSunCol, 0.25), exp(-depth * 40.0) * (0.5 + 0.3 * uHaze));
+  }
+  // palms framing the view, standing on the near ground and leaning in; the bass sways them a little
+  if (uPalms > 0.01) {
+    float aaP = fwidth(p.y) * 1.2;
+    float sw = uSway;
+    float d1 = palm(p, vec2(uAspect * 0.07, hz - 0.2), 0.5, 0.18, sw);
+    float d2 = palm(p, vec2(uAspect * 0.19, hz - 0.08), 0.32, 0.1, sw * 0.8);
+    float d3 = palm(p, vec2(uAspect * 0.94, hz - 0.16), 0.44, -0.2, -sw * 0.9);
+    float dd = min(min(d1, d2), d3);
+    if (uPalms < 0.5) dd = min(d1, d3);
+    col = mix(col, palmCol, (1.0 - smoothstep(-aaP, aaP, dd)) * min(1.0, uPalms * 2.0));
   }
   fragColor = vec4(col, 1.0);
 }`;
@@ -193,6 +255,8 @@ class Horizon implements ArtworkInstance {
       .f('uRes', this.w, this.h).f('uAspect', f.aspect).f('uTime', f.time)
       .f('uScroll', this.scroll).f('uSunPulse', this.pulse * lively).f('uStripe', this.stripe)
       .f('uWave', this.wave).f('uWaveAmp', this.waveAmp * (1 - Math.max(0, this.wave)))
+      .f('uPalms', f.params.palms ?? 0.7).f('uRoad', f.params.road ?? 0)
+      .f('uSway', 0.03 * Math.sin(f.time * 0.5) + 0.015 * Math.sin(f.time * 1.3) + 0.04 * Math.min(1, a.kick * lively))
       .f('uGrid', f.params.grid ?? 0.5).f('uSun', f.params.sun ?? 0.5).f('uHaze', f.params.haze ?? 0.5).f('uLift', this.lift)
       .fv('uSpec', a.spectrum).f('uKick', a.kick * lively).f('uSnap', a.snap * lively).f('uEnergy', a.energyFast * lively)
       .v3('uSkyHi', lin(c[0])).v3('uSkyLo', lin(c[1])).v3('uSunCol', lin(c[2])).v3('uLand', lin(c[3])).v3('uLines', lin(c[4]));
@@ -213,11 +277,13 @@ export const horizon: ArtworkDef = {
     { id: 'grid', label: 'Grid', hint: 'How strongly the grid lines show', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'sun', label: 'Sun', hint: 'Size of the sun', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'clouds', label: 'Clouds', hint: 'Long flat clouds drifting across the sun', min: 0, max: 1, step: 0.01, default: 0.6 },
+    { id: 'palms', label: 'Palms', hint: 'Palm silhouettes framing the view (two, three, or none)', min: 0, max: 1, step: 0.01, default: 0.7 },
+    { id: 'road', label: 'Road', hint: 'A road running to the sun across the grid', min: 0, max: 1, step: 0.01, default: 0 },
     { id: 'sunset', label: 'Sunset', hint: 'How far the sun sinks and rises over the minutes', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
     { id: 'haze', label: 'Haze', hint: 'Warm haze along the horizon', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.012, 0.008, 0.014], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.9 },
   ambientFps: 30,
   create: (ctx) => new Horizon(ctx),
-  variants: [{ name: 'Faded print', palette: 'faded' }, { name: 'Desert noon', palette: 'desert', params: { clouds: 0.2, haze: 0.8 } }, { name: 'Teal hour', palette: 'teal', params: { grid: 0.9, clouds: 0.8 } }, { name: 'Mono', palette: 'mono', params: { sun: 0.9, clouds: 0 } }],
+  variants: [{ name: 'Faded print', palette: 'faded' }, { name: 'Desert noon', palette: 'desert', params: { clouds: 0.2, haze: 0.8 } }, { name: 'Teal hour', palette: 'teal', params: { grid: 0.9, clouds: 0.8 } }, { name: 'Mono', palette: 'mono', params: { sun: 0.9, clouds: 0, palms: 0 } }, { name: 'Outrun', palette: 'faded', params: { road: 1, palms: 1, grid: 0.7 } }, { name: 'Open plain', palette: 'teal', params: { palms: 0, road: 0, clouds: 0.4 } }],
 };

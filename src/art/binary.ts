@@ -46,7 +46,7 @@ class Binary extends FlowArt {
   private pts: number[] = [];
   constructor(ctx: ArtContext) {
     super(ctx, 'binary', palettes[0], 24576);
-    this.inst = new Instances(ctx.gl, 2, 2);
+    this.inst = new Instances(ctx.gl, 4, 2);
     this.pStar = ctx.program('binary.star', STAR_F, STAR_V);
   }
   protected warp(f: Frame): Warp {
@@ -99,6 +99,7 @@ class Binary extends FlowArt {
     this.hitB = snapHit ? 1 : this.hitB * Math.exp(-f.realDt / 0.14);
 
     // Smooth elliptical mutual orbit around barycenter
+    const n = Math.round(f.params.stars ?? 2);
     const sep = (0.14 + 0.055 * (1 - a.energySlow)) * (0.55 + 0.85 * (f.params.orbit ?? 0.5));
     this.ang += f.dt * (0.32 + 0.95 * a.energySlow * lively) * (0.5 + (f.params.speed ?? 0.5));
     const cx = this.aspect / 2, cy = 0.5;
@@ -111,6 +112,7 @@ class Binary extends FlowArt {
 
     // 1. Continuous, buttery-smooth harmonic wave emission every frame (eliminates 80ms pop-in stutter)
     const dtScale = Math.min(1.5, Math.max(0.25, f.dt * 60));
+    if (n > 2) { this.many(f, n, sep, cx, cy, lively, kickHit, snapHit, dtScale); return; }
     const baseGainA = (0.16 + 0.34 * this.hitA + 0.14 * a.bands[1]) * dtScale;
     const baseGainB = (0.15 + 0.32 * this.hitB + 0.14 * a.bands[4]) * dtScale;
     this.ring(ax, ay, 0.058 + 0.014 * this.hitA, 0, half, 0.075 * lively, this.px * (0.95 + 1.1 * this.hitA), baseGainA, c1, this.ang);
@@ -129,6 +131,48 @@ class Binary extends FlowArt {
     this.pStar.use().f('uAspect', this.aspect);
     this.inst.draw(2);
   }
+  /**
+   * Three or four stars. Three ride a turning triangle (a Lagrange configuration); four are two
+   * close pairs that orbit each other. The spectrum is shared out between them, bass to treble.
+   */
+  private many(f: Frame, n: number, sep: number, cx: number, cy: number, lively: number, kickHit: boolean, snapHit: boolean, dtScale: number) {
+    const a = f.audio;
+    const c1 = this.col(1), c2 = this.col(2);
+    const pos: [number, number][] = [];
+    if (n === 3) {
+      const R0 = sep * 0.72;
+      for (let i = 0; i < 3; i++) {
+        const t = this.ang * 0.8 + (i * Math.PI * 2) / 3;
+        pos.push([cx + Math.cos(t) * R0, cy + Math.sin(t) * R0 * 0.82]);
+      }
+    } else {
+      const P = sep * 0.95, q = sep * 0.3;
+      for (let pair = 0; pair < 2; pair++) {
+        const pt = this.ang * 0.45 + pair * Math.PI;
+        const px = cx + Math.cos(pt) * P, py = cy + Math.sin(pt) * P * 0.82;
+        for (let j = 0; j < 2; j++) {
+          const t = this.ang * 1.7 * (pair ? -1 : 1) + j * Math.PI;
+          pos.push([px + Math.cos(t) * q, py + Math.sin(t) * q * 0.82]);
+        }
+      }
+    }
+    const d = this.inst.data;
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const c = c1.map((v, k) => v + (c2[k] - v) * u);
+      const lo = Math.floor((i / n) * SPEC_N), hi = Math.floor(((i + 1) / n) * SPEC_N);
+      const hit = i === 0 ? this.hitA : i === n - 1 ? this.hitB : Math.max(this.hitA, this.hitB) * 0.5;
+      const band = a.bands[Math.min(a.bands.length - 1, Math.round(u * (a.bands.length - 1)))] ?? 0;
+      const size = (1 - 0.35 * u) * 0.8;
+      const gain = (0.15 + 0.32 * hit + 0.14 * band) * dtScale * 0.85;
+      const [x, y] = pos[i];
+      this.ring(x, y, (0.05 + 0.012 * hit) * size, lo, hi, 0.065 * lively * size, this.px * (0.9 + hit), gain, c, this.ang * (i % 2 ? -1.3 : 1) + i);
+      if ((i === 0 && kickHit) || (i === n - 1 && snapHit)) this.ring(x, y, 0.07 * size, lo, hi, 0.08 * lively * size, this.px * 1.6, 0.5, c, this.ang + i + 1);
+      d.set([x, y, (0.03 + 0.01 * band + 0.007 * hit) * size, 0, c[0], c[1], c[2], 0], i * 8);
+    }
+    this.pStar.use().f('uAspect', this.aspect);
+    this.inst.draw(n);
+  }
   dispose() { super.dispose(); this.inst.dispose(); }
 }
 
@@ -141,6 +185,7 @@ export const binary: ArtworkDef = {
   roles: ['Background', 'Bass star', 'Treble star'],
   tint: 1,
   controls: [
+    { id: 'stars', label: 'Stars', hint: 'Two stars, a triangle of three, or two pairs', min: 2, max: 4, step: 1, default: 2, hidden: true, format: (v) => ['', '', 'Binary', 'Triple', 'Two pairs'][Math.round(v)] ?? '' },
     { id: 'speed', label: 'Orbit speed', hint: 'How fast the stars circle each other', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'orbit', label: 'Separation', hint: 'How far apart the stars orbit', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'trail', label: 'Trail', hint: 'How far the waves travel before fading', min: 0, max: 1, step: 0.01, default: 0.55 },
@@ -155,5 +200,7 @@ export const binary: ArtworkDef = {
     { name: 'Silver Pair', params: { speed: 0.55, orbit: 0.42, trail: 0.35 }, palette: 'mono' },
     { name: 'Slow Waltz', params: { speed: 0.15, orbit: 0.7, trail: 0.95 }, palette: 'twin' },
     { name: 'Pulsar', params: { speed: 1, orbit: 0.08, trail: 0.25 }, palette: 'rose' },
+    { name: 'Triple', params: { stars: 3, speed: 0.4, orbit: 0.6, trail: 0.6 }, palette: 'jade' },
+    { name: 'Two pairs', params: { stars: 4, speed: 0.45, orbit: 0.55, trail: 0.55 }, palette: 'twin' },
   ],
 };
