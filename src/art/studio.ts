@@ -98,7 +98,8 @@ vec3 scope(vec3 col, vec2 p, vec2 c, float R, float px) {
   // graticule
   col = mix(col, uGrid, cover(abs(r - R * 0.62) - px * 0.6, px) * 0.18);
   col = mix(col, uGrid, cover(abs(r - R) - px * 0.6, px) * 0.12);
-  float w = texture(uWave, vec2(s, 0.5)).r * 2.0 - 1.0;
+  // mirrored round the ring so the trace closes on itself
+  float w = texture(uWave, vec2(1.0 - abs(2.0 * s - 1.0), 0.5)).r * 2.0 - 1.0;
   float tr = R * 0.62 + w * R * 0.3;
   float dl = abs(r - tr);
   float aa = px * 1.5 + abs(dFdx(tr)) + abs(dFdy(tr));

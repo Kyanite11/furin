@@ -64,7 +64,7 @@ export interface Frame {
   height: number;
   aspect: number;
   /** Camera offset the viewer set by dragging the artwork (radians; yaw keeps its spin, pitch is clamped). */
-  orbit: { yaw: number; pitch: number };
+  orbit: { yaw: number; pitch: number; /** slow zoom breath from the camera drift (1 = none) */ zoom?: number };
 }
 
 export interface ArtContext {

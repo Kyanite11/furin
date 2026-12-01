@@ -54,6 +54,9 @@ export class Stage {
   private next: Slot | null = null;     // incoming (commit crossfade)
   private hover: Slot | null = null;    // gallery hover preview
   private mixT = 0;                     // crossfade position toward `next` or `hover`
+  /** A held copy of the picture, dissolving into the live one after an in-place structural change. */
+  private held: Target | null = null;
+  private heldMix = 0;
   private raf = 0;
   private last = 0;
   private running = false;
@@ -135,6 +138,7 @@ export class Stage {
       return;
     }
     this.recoverTries = 0;
+    this.held = null; this.heldMix = 0;
     this.gl = r.gl;
     this.caps = r.caps;
     this.allProgs = [];
@@ -224,6 +228,28 @@ export class Stage {
     if (!this.next) this.mixT = 0;
   }
   private hoverRelease = false;
+
+  /**
+   * Hold the picture as it is now and dissolve it into the live one over a couple of seconds.
+   * Used when a structural setting changes in place (a variant, a composition, a scene), so
+   * the change never jumps.
+   */
+  holdAndFade() {
+    const out = this.cur?.out, gl = this.gl;
+    if (!out || !gl || gl.isContextLost() || !this.cur?.ready) return;
+    if (!this.held || this.held.w !== out.w || this.held.h !== out.h) {
+      this.held?.dispose();
+      this.held = new Target(gl, out.w, out.h, this.caps.floatRT);
+    }
+    // while an earlier dissolve is still running, keep holding what is on screen (don't snap)
+    if (this.heldMix > 0.05) return;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.held.fbo);
+    gl.blitFramebuffer(0, 0, out.w, out.h, 0, 0, out.w, out.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    this.heldMix = 1;
+  }
 
   /** Live palette preview (Tune swatch hover). */
   previewPalette(colors: string[] | null, dark?: boolean) { this.paletteOverride = colors; this.paletteOverrideDark = colors ? dark : undefined; }
@@ -318,6 +344,8 @@ export class Stage {
     if (!drift) return base;
     const t = s.time * (this.reducedMotion ? 0.5 : 1);
     return {
+      // and a slow breath in and out, like Rings' camera
+      zoom: 1 + drift * (0.09 * Math.sin(t * 0.057 + 0.4) + 0.03 * Math.sin(t * 0.17)),
       yaw: base.yaw + drift * (0.42 * Math.sin(t * 0.083) + 0.14 * Math.sin(t * 0.211 + 1.3)),
       pitch: Math.max(-0.9, Math.min(0.9, base.pitch + drift * (0.13 * Math.sin(t * 0.127 + 0.7) + 0.05 * Math.sin(t * 0.29)))),
     };
@@ -414,7 +442,13 @@ export class Stage {
     const fadeBlack = this.fadeIn * this.fadeIn;
     const lookCur = withLook(cur.def.finish, this.settingsFor(cur.def.id).look);
     const lookInc = inc ? withLook(inc.def.finish, this.settingsFor(inc.def.id).look) : null;
-    this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), lookCur, lookInc, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
+    const holding = !(inc && this.mixT > 0) && this.held && this.heldMix > 0 && this.held.w === cur.out!.w && this.held.h === cur.out!.h;
+    if (holding) {
+      // dissolve from the held picture into the live one
+      this.finisher.run(cur.out!, this.held, smooth(this.heldMix), lookCur, lookCur, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
+      this.heldMix = Math.max(0, this.heldMix - frameDt / (this.reducedMotion ? 1.2 : 2.4));
+    } else this.finisher.run(cur.out!, inc && this.mixT > 0 ? inc.out! : null, smooth(this.mixT), lookCur, lookInc, this.clock, Math.max(1, this.pxPerCss * 0.85), fadeBlack);
+    if (inc && this.mixT > 0) this.heldMix = 0;
 
     if (probe) this.gpuEnd(probe);
     if (import.meta.env.DEV && this.devCapture) this.devCapture(this.canvas);

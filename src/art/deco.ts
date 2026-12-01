@@ -161,14 +161,20 @@ void main() {
     vec2 q = p - o;
     float r = length(q), ang = atan(q.y, q.x);
     float n = 22.0;
-    float k = clamp(floor(ang / PI * n), 0.0, n - 1.0);
-    float v = band(abs((k + 0.5) / n - 0.5) * 2.0);
-    float a0 = (k + 0.5) / n * PI;
-    float wedge = abs(ang - a0) * r - 0.011 * r * 6.0 * (0.4 + 0.6 * v) * 0.5;
-    float reach = 0.26 + 0.5 * v;
-    float d = max(wedge, max(r - reach, 0.2 - r));
-    vec3 c = mod(k, 2.0) < 1.0 ? uA : uBc;
-    col = put(col, c, fill(d) * step(0.0, q.y));
+    float k0 = floor(ang / PI * n);
+    // each ray is a tapered wedge; evaluate this one and its neighbours so no edge is cut off
+    float aaR = fwidth(r) * 1.2 + 1e-5;
+    for (int j = -1; j <= 1; j++) {
+      float k = clamp(k0 + float(j), 0.0, n - 1.0);
+      float v = band(abs((k + 0.5) / n - 0.5) * 2.0);
+      float a0 = (k + 0.5) / n * PI;
+      float halfA = 0.033 * (0.4 + 0.6 * v);
+      float wedge = (abs(ang - a0) - halfA) * r;
+      float reach = 0.26 + 0.5 * v;
+      float d = max(wedge, max(r - reach, 0.2 - r));
+      vec3 c = mod(k, 2.0) < 1.0 ? uA : uBc;
+      col = put(col, c, (1.0 - smoothstep(-aaR, aaR, d)) * step(0.0, q.y));
+    }
     float sun = max(r - 0.19, -q.y);
     col = put(col, uInk, fill(sun));
     float rings = abs(fract(r / 0.038 + uTime * 0.05) - 0.5) - 0.18;

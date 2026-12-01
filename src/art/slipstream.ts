@@ -168,6 +168,28 @@ class Slipstream extends FlowArt {
       return [s.cx + rx, s.cy + ry, s.z, v];
     };
 
+    // 0. stars: fixed in the sky (they drift only with the camera's bank), twinkling slowly
+    {
+      const sc = this.col(2);
+      const st = this.pts;
+      st.length = 0;
+      for (let i = 0; i < 90; i++) {
+        const hx = Math.sin(i * 12.9898) * 43758.5453, hy = Math.sin(i * 78.233) * 12345.678;
+        const ux = hx - Math.floor(hx), uy = hy - Math.floor(hy);
+        const sx = ux * A, sy = 0.45 + uy * 0.55;
+        const tw = 0.5 + 0.5 * Math.sin(this.t * (0.4 + (i % 7) * 0.13) + i);
+        const al = (0.12 + 0.3 * tw) * Math.min(1, (sy - 0.45) / 0.15);
+        const r = this.px * (0.8 + 1.4 * ((i * 7) % 5) / 5);
+        st.push(sx - r * 0.5, sy, r, al, sx + r * 0.5, sy, r, al);
+      }
+      // one batched draw for all of them
+      this.pLine.use().f('uAspect', this.aspect).f('uPx', this.px).f('uColA', sc[0], sc[1], sc[2]).f('uColB', sc[0], sc[1], sc[2])
+        .f('uAlongScale', 0).f('uSoft', 0).f('uGain', 0.9);
+      this.ribbon.reset();
+      for (let q = 0; q < st.length; q += 8) this.ribbon.line(st.slice(q, q + 8), this.px, 0);
+      this.ribbon.draw();
+      st.length = 0;
+    }
     const lo = this.col(1), hi = this.col(2);
     const nS = this.history.length;
 

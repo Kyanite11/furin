@@ -368,17 +368,17 @@ class Fluid implements ArtworkInstance {
         vx = Math.cos(ang) * 1.6; vy = Math.sin(ang) * 1.5;
         rad = 0.8;
       } else if (mode === 11) {
-        // 11: Curtain: the spectrum along the floor, bass at the left and treble at the right; each
-        // emitter pours upward as its band plays, so the music rises as a curtain of dye
+        // 11: Waterfall: the spectrum along the top edge, bass at the left and treble at the right; each
+        // emitter pours down as its band plays, so the music falls as a curtain of dye
         const lu = (i + 0.5) / NE;
         m = lu;
         k0 = Math.min(SPEC_N - 4, Math.floor(lu * (SPEC_N - 4)));
         v = (this.sm[k0] + this.sm[k0 + 1] + this.sm[k0 + 2] + this.sm[k0 + 3]) / 4;
         vFloor = 0.05 + v;
         x = 0.04 + 0.92 * lu;
-        y = 0.03;
+        y = 0.97;
         vx = 0.25 * Math.sin(this.spin * 1.7 + lu * 9);
-        vy = 1.1;
+        vy = -1.1;
         rad = 0.7;
       } else {
         // 7: Pulse: the heart bursts outward on every beat, gently breathing between
@@ -417,7 +417,7 @@ class Fluid implements ArtworkInstance {
     this.pV.use().tex('uVel', this.vel.read.tex).tex('uCurl', this.curl.tex).f('uTexel', tx, ty).f('uDt', dt).f('uK', 4 + 14 * (f.params.swirl ?? 0.5));
     blit(gl, this.vel.write); this.vel.swap();
     // buoyancy: incense smoke rises, ink drops sink
-    const buoy = mode === 4 ? 2.2 : mode === 6 ? -1.6 : mode === 10 ? -1.1 : 0;
+    const buoy = mode === 4 ? 2.2 : mode === 6 ? -1.6 : mode === 10 ? -1.1 : mode === 11 ? -0.9 : 0;
     if (buoy) {
       this.pB.use().tex('uVel', this.vel.read.tex).tex('uDye', this.dye.read.tex).f('uDt', dt).f('uB', buoy * (paper > 0.5 ? 0.6 : 1));
       blit(gl, this.vel.write); this.vel.swap();
@@ -460,7 +460,7 @@ export const fluid: ArtworkDef = {
   roles: ['Water', 'Low', 'Mid', 'High'],
   tint: 2,
   controls: [
-    { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 11, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear', 'Incense', 'Pens', 'Ink drops', 'Pulse', 'Galaxy', 'Inkblot', 'Fountain', 'Curtain'][Math.round(v)] ?? '' },
+    { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 11, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear', 'Incense', 'Pens', 'Ink drops', 'Pulse', 'Galaxy', 'Inkblot', 'Fountain', 'Waterfall'][Math.round(v)] ?? '' },
     { id: 'look', label: 'Look', hint: 'Glowing light, lit silk, or marbled rings', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Glow', 'Silk', 'Marbled'][Math.round(v)] ?? '' },
     { id: 'swirl', label: 'Swirl', hint: 'How much the water curls into eddies', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.55 },
@@ -483,7 +483,7 @@ export const fluid: ArtworkDef = {
     { name: 'Galaxy', params: { mode: 8, look: 0, swirl: 0.55, ink: 0.65, linger: 0.75 }, palette: 'cosmos' },
     { name: 'Inkblot', params: { mode: 9, look: 0, swirl: 0.3, ink: 0.75, linger: 0.85 }, palette: 'ink' },
     { name: 'Fountain', params: { mode: 10, look: 1, swirl: 0.5, ink: 0.65, linger: 0.6 }, palette: 'sea' },
-    { name: 'Curtain', params: { mode: 11, look: 1, swirl: 0.45, ink: 0.6, linger: 0.5 }, palette: 'aurora' },
+    { name: 'Waterfall', params: { mode: 11, look: 1, swirl: 0.45, ink: 0.6, linger: 0.5 }, palette: 'aurora' },
     { name: 'Indigo Drops', params: { mode: 6, look: 0, swirl: 0.45, ink: 0.8, linger: 0.85 }, palette: 'indigo' },
     { name: 'Marbled Galaxy', params: { mode: 8, look: 2, swirl: 0.5, ink: 0.7, linger: 0.8 }, palette: 'washi' },
   ],

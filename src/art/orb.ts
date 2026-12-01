@@ -55,7 +55,7 @@ class Orb extends FlowArt {
     const ct = Math.cos(tilt), stl = Math.sin(tilt);
     const cy = Math.cos(yawV), sy = Math.sin(yawV);
     const cx0 = this.aspect / 2, cy0 = 0.5;
-    const R = 0.29 * (f.params.size ?? 1);
+    const R = 0.29 * (f.params.size ?? 1) * (f.orbit.zoom ?? 1);
     const amt = 0.28 * lively;
     const form = Math.round(f.params.form ?? 0);
 

@@ -211,16 +211,24 @@ export class App {
     { target: {}, next: {}, held: {}, pal: 0, saved: 0, clock: 0, dNext: 0, dT: 0 };
   /** The user just moved a control by hand: leave it where they put it for a while. */
   private evoHold(id: string) { this.evo.held[id] = this.evo.clock + 20; this.evo.target[id] = NaN; }
-  /** Whether a control evolves: everything except the Look does by default; camera controls only when opted in. */
-  private evolving(ev: NonNullable<ArtSettings['evolve']>, id: string, camera: boolean) {
-    return camera ? !!ev.incl?.includes(id) : !ev.off.includes(id);
+  /**
+   * Whether a control evolves. Every continuous slider does by default (camera ones too); controls that
+   * switch between whole options (a scene, a composition, a count of objects) only when opted in,
+   * because they change the picture's structure. Those changes dissolve instead of jumping.
+   */
+  private evolving(ev: NonNullable<ArtSettings['evolve']>, id: string, optIn: boolean) {
+    return optIn ? !!ev.incl?.includes(id) : !ev.off.includes(id);
   }
+  /** A control that picks between options (integer steps): structural, so opt-in for Evolve. */
+  private isStructural(c: { step?: number }) { return c.step === 1; }
   /** The evolve toggle for one Tune row. */
   private wanderToggle(row: HTMLElement, id: string, label: string, camera: boolean, st: ArtSettings) {
-    const ev = st.evolve;
-    if (!ev?.on) return;
+    // always present, so turning Evolve on or off never shifts the panel; dim while Evolve is off
+    const ev = st.evolve ?? { on: false, off: [], palettes: false };
     const included = this.evolving(ev, id, camera);
-    const w = h('button', { class: 'wander', type: 'button', 'aria-pressed': String(included), 'aria-label': `Let ${label} evolve`, 'data-tip': included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve' });
+    const tip = !ev.on ? (included ? 'Will evolve when Evolve sliders is on' : 'Held still when Evolve sliders is on. Click to include it')
+      : included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve';
+    const w = h('button', { class: `wander${ev.on ? '' : ' idle'}`, type: 'button', 'aria-pressed': String(included), 'aria-label': `Let ${label} evolve`, 'data-tip': tip });
     w.append(svg(icons.shuffle));
     w.addEventListener('click', () => {
       if (camera) {
@@ -237,7 +245,7 @@ export class App {
     });
     const head = row.querySelector('.sl-head')!;
     head.insertBefore(w, head.lastChild === head.firstChild ? null : head.lastChild);
-    if (included) row.classList.add('wandering');
+    if (included && ev.on) row.classList.add('wandering');
   }
   /** Evolve: chosen controls drift toward new random values; palettes may cycle. */
   private evolve(f: Frame) {
@@ -265,18 +273,22 @@ export class App {
       }
       for (const c of a.controls) {
         // hidden controls are the piece's structure, owned by its variants: evolving them swapped whole forms
-        if (c.hidden || !this.evolving(ev, c.id, c.group === 'camera')) continue;
+        if (c.hidden || !this.evolving(ev, c.id, this.isStructural(c))) continue;
         if ((E.held[c.id] ?? 0) > E.clock) continue;
         const span = c.max - c.min;
         const discrete = c.step === 1 && !!c.format && span <= 4;
         const cur = st.params[c.id] ?? c.default;
         if (!(E.next[c.id] > E.clock) || !Number.isFinite(E.target[c.id])) {
           // a new destination every 8-20 s (named options change less often)
-          E.target[c.id] = discrete ? c.min + Math.floor(rnd() * (span + 1)) : c.min + span * (0.08 + 0.84 * rnd());
-          E.next[c.id] = E.clock + (discrete ? 25 + 25 * rnd() : 8 + 12 * rnd());
+          E.target[c.id] = discrete ? c.min + Math.floor(rnd() * (span + 1)) : c.step === 1 ? Math.round(c.min + span * rnd()) : c.min + span * (0.08 + 0.84 * rnd());
+          E.next[c.id] = E.clock + (discrete || c.step === 1 ? 40 + 40 * rnd() : 8 + 12 * rnd());
         }
         let v: number;
-        if (discrete) v = E.target[c.id];
+        if (discrete || c.step === 1) {
+          v = c.step === 1 ? Math.round(E.target[c.id]) : E.target[c.id];
+          // a new option dissolves in, never jumps
+          if (Math.round(cur) !== Math.round(v)) this.stage.holdAndFade();
+        }
         else {
           // glide: a slow ease toward the target, a little quicker when the music is lively
           const k = 1 - Math.exp(-f.realDt * (0.12 + 0.25 * f.audio.energySlow));
@@ -650,6 +662,7 @@ export class App {
       a.variants.forEach((v, i) => {
         const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.variant === i), 'data-tip': `Switch to ${v.name}` }, v.name);
         b.addEventListener('click', () => {
+          this.stage.holdAndFade();
           const d = this.settings.defaults(a.id);
           st.params = { ...d.params, ...(v.params ?? {}) };
           if (v.palette) st.palette = v.palette;
@@ -752,7 +765,7 @@ export class App {
         const btns: HTMLElement[] = [];
         for (let v = c.min; v <= c.max; v++) {
           const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(Math.round(val) === v) }, c.format!(v));
-          b.addEventListener('click', () => { st.params[c.id] = v; save(); this.evoHold(c.id); btns.forEach((x, i) => x.setAttribute('aria-checked', String(c.min + i === v))); });
+          b.addEventListener('click', () => { if (Math.round(st.params[c.id] ?? c.default) !== v) this.stage.holdAndFade(); st.params[c.id] = v; save(); this.evoHold(c.id); btns.forEach((x, i) => x.setAttribute('aria-checked', String(c.min + i === v))); });
           btns.push(b); seg.append(b);
         }
         row = h('div', { class: 'seg-row' }, h('div', { class: 'sl-head' }, h('span', { class: 'sl-label' }, c.label)), seg);
@@ -763,7 +776,7 @@ export class App {
         row = sl.el;
         this.tuneSliders[c.id] = sl;
       }
-      this.wanderToggle(row, c.id, c.label, c.group === 'camera', st);
+      this.wanderToggle(row, c.id, c.label, this.isStructural(c), st);
       (c.group === 'camera' ? camBox : artBox).append(row);
     }
     if (camBox.childElementCount) body.append(h('div', { class: 'section-label' }, a.draggable ? 'Camera · drag the artwork to turn it' : 'Camera'), camBox);

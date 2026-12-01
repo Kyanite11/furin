@@ -16,12 +16,13 @@
 import { PRELUDE, blit, type Program, type Target } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
 import { env, SPEC_N } from '../audio/features';
+import { FerroSphere } from './ferrosphere';
 
 const NB = 24;   // rings of spikes, centre to rim
 
 const FRAG = PRELUDE + `
 uniform float uAspect, uTime, uYaw, uTilt, uZoom, uPulse, uHmax, uSpace, uSlow;
-uniform int uForm, uSteps;
+uniform int uForm, uSteps, uSS;
 uniform float uSpec[${NB}];
 uniform vec4 uRip;
 uniform vec3 uBg, uLiquid, uKey, uRim, uGlow;
@@ -82,7 +83,9 @@ float height(vec2 p) {
   float r = length(p);
   vec2 c = hexCenter(p);
   float H = spikeH(c);
-  float d = length(p - c) / (uSpace * 0.56);
+  // each spike ends inside its own cell (no crease where cells meet) and has a softly rounded tip,
+  // so its highlight doesn't sparkle
+  float d = sqrt(dot(p - c, p - c) + uSpace * uSpace * 0.004) / (uSpace * 0.5);
   float prof = H > 0.0 ? pow(max(0.0, 1.0 - d), 1.7) : 0.0;
   return base(r) + H * prof;
 }
@@ -91,14 +94,13 @@ vec3 envLight(vec3 d) {
   float az = atan(d.x, d.z), el = asin(clamp(d.y, -1.0, 1.0));
   vec3 e = uBg * 0.5 + uGlow * 0.6 * smoothstep(-0.3, 0.5, d.y);
   vec2 k = vec2(az - 0.85, el - 0.72);
-  float key = smoothstep(0.05, 0.0, max(abs(k.x) - 0.55, abs(k.y) - 0.2));
+  float key = smoothstep(0.14, 0.0, max(abs(k.x) - 0.5, abs(k.y) - 0.17));   // feathered: crisp-edged highlights shimmer
   vec2 rmb = vec2(az + 2.3, el - 0.28);
-  float rim = smoothstep(0.04, 0.0, max(abs(rmb.x) - 0.1, abs(rmb.y) - 0.45));
+  float rim = smoothstep(0.1, 0.0, max(abs(rmb.x) - 0.08, abs(rmb.y) - 0.42));
   float hor = exp(-abs(el - 0.04) * 60.0) * 0.35;
   return e + uKey * key * 3.2 + uRim * rim * 2.2 + uKey * hor;
 }
-void main() {
-  vec2 sp = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5);
+vec3 shade(vec2 sp) {
   // the camera orbits the pool
   float D = 4.6 / uZoom;
   vec3 tgt = vec3(0.0, uForm == 3 ? 0.22 : 0.1, 0.0);
@@ -138,7 +140,7 @@ void main() {
     for (int k = 0; k < 5; k++) { float m = 0.5 * (a + b); vec3 q = ro + rd * m; if (q.y - height(q.xz) > 0.0) a = m; else b = m; }
     t = b;
     vec3 p = ro + rd * t;
-    float e = 0.0025;
+    float e = 0.0035;
     vec3 n = normalize(vec3(height(p.xz - vec2(e, 0.0)) - height(p.xz + vec2(e, 0.0)), 2.0 * e,
                             height(p.xz - vec2(0.0, e)) - height(p.xz + vec2(0.0, e))));
     vec3 v = -rd;
@@ -160,7 +162,15 @@ void main() {
     float far = smoothstep(2.0, 6.0, tf - D * 0.6);
     col = mix(plate, col, far);
   }
-  col = col / (1.0 + max(col - 0.8, 0.0) * 0.8);
+  return col / (1.0 + max(col - 0.8, 0.0) * 0.8);
+}
+void main() {
+  vec2 sp = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5);
+  // two samples per pixel on a rotated grid: smooth silhouettes and spike edges
+  vec2 px = vec2(dFdx(sp.x), dFdy(sp.y));
+  vec3 col;
+  if (uSS > 1) col = 0.5 * (shade(sp + px * vec2(0.25, -0.25)) + shade(sp + px * vec2(-0.25, 0.25)));
+  else col = shade(sp);
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -183,10 +193,14 @@ class Ferrofluid implements ArtworkInstance {
   private kickPrev = 0;
   private pulse = 0;
   private slow = 0;
-  constructor(private ctx: ArtContext) { this.p = ctx.program('ferrofluid', FRAG); }
+  private drop: FerroSphere;
+  constructor(private ctx: ArtContext) { this.p = ctx.program('ferrofluid', FRAG); this.drop = new FerroSphere(ctx); }
   resize() {}
-  setPalette(p: Palette) { this.pal = p; }
+  setPalette(p: Palette) { this.pal = p; this.drop.setPalette(p); }
   render(f: Frame, out: Target) {
+    const form0 = Math.round(f.params.form ?? 0);
+    // Sphere and Molten: the drop held in the field (its own renderer)
+    if (form0 >= 4) { this.drop.render({ ...f, params: { ...f.params, form: form0 === 4 ? 0 : 2 } }, out); return; }
     const a = f.audio;
     const lively = 0.4 + f.shared.lively * 1.2;
     for (let k = 0; k < SPEC_N; k++) this.sm[k] = env(this.sm[k], a.spectrum[k], f.realDt, 0.05, 0.35);
@@ -205,13 +219,13 @@ class Ferrofluid implements ArtworkInstance {
     this.yaw += f.dt * (0.04 + 0.08 * a.energySlow * lively) * f.motion;
     const form = Math.round(f.params.form ?? 0);
     const hmax = (0.12 + 0.3 * (f.params.spikes ?? 0.5)) * (form === 2 ? 0.8 : 1);
-    const zoom = 0.75 + 0.75 * (f.params.zoom ?? 0.5);
+    const zoom = (0.75 + 0.75 * (f.params.zoom ?? 0.5)) * (f.orbit.zoom ?? 1);
     const tilt = 0.28 + 0.75 * (f.params.tilt ?? 0.4) + 0.6 * f.orbit.pitch;
     const c = this.pal.colors.map(lin);
     this.p.use().f('uAspect', f.aspect).f('uTime', f.time).i('uForm', form)
       .f('uYaw', this.yaw + f.orbit.yaw).f('uTilt', Math.max(0.12, Math.min(1.35, tilt))).f('uZoom', zoom)
       .f('uPulse', this.pulse).f('uHmax', hmax).f('uSpace', form === 2 ? 0.1 : 0.088).f('uSlow', this.slow)
-      .i('uSteps', this.ctx.preview ? 70 : this.ctx.tier >= 2 ? 130 : 90)
+      .i('uSteps', this.ctx.preview ? 70 : this.ctx.tier >= 2 ? 130 : 90).i('uSS', this.ctx.preview || this.ctx.tier < 2 ? 1 : 2)
       .fv('uSpec', this.bands).f('uRip', this.rips[0], this.rips[1], this.rips[2], this.rips[3])
       .v3('uBg', c[0]).v3('uLiquid', c[1]).v3('uKey', c[2]).v3('uRim', c[3]).v3('uGlow', c[4]);
     blit(this.ctx.gl, out);
@@ -223,12 +237,12 @@ export const ferrofluid: ArtworkDef = {
   id: 'ferrofluid',
   name: 'Ferrofluid',
   collection: 'Form',
-  blurb: 'A pool of black magnetic liquid under studio lights, pulled up into spikes. Every ring of spikes is a band: bass in the middle, treble at the rim.',
+  blurb: 'Black magnetic liquid under studio lights, pulled up into spikes: a pool, a crown, a field, a mound, or a drop held in the field. Every ring of spikes is a band.',
   palettes,
   roles: ['Backdrop', 'Liquid', 'Key light', 'Rim light', 'Backdrop glow'],
   tint: 2,
   controls: [
-    { id: 'form', label: 'Form', hint: 'The shape of the liquid', min: 0, max: 3, step: 1, default: 0, format: (v) => ['Pool', 'Crown', 'Field', 'Mound'][Math.round(v)] ?? '' },
+    { id: 'form', label: 'Form', hint: 'The shape of the liquid', min: 0, max: 5, step: 1, default: 0, format: (v) => ['Pool', 'Crown', 'Field', 'Mound', 'Sphere', 'Molten'][Math.round(v)] ?? '' },
     { id: 'spikes', label: 'Spike height', hint: 'How far the spikes reach when their band plays', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'zoom', label: 'Zoom', hint: 'How close the camera sits', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
     { id: 'tilt', label: 'Elevation', hint: 'Look from the plate or from above', min: 0, max: 1, step: 0.01, default: 0.4, group: 'camera' },
@@ -245,5 +259,7 @@ export const ferrofluid: ArtworkDef = {
     { name: 'Mound', params: { form: 3, spikes: 0.6, zoom: 0.5, tilt: 0.35 }, palette: 'oil' },
     { name: 'Ink on paper', params: { form: 0, spikes: 0.5, zoom: 0.5, tilt: 0.55 }, palette: 'paper' },
     { name: 'Low field', params: { form: 2, spikes: 0.7, zoom: 0.75, tilt: 0.12 }, palette: 'studio' },
+    { name: 'Sphere', params: { form: 4, spikes: 0.5, zoom: 0.5, tilt: 0.4 }, palette: 'mercury' },
+    { name: 'Molten', params: { form: 5, spikes: 0.7, zoom: 0.42, tilt: 0.4 }, palette: 'gold' },
   ],
 };

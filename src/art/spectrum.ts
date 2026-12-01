@@ -148,7 +148,9 @@ void main() {
     col = mix(col, ramp(m) * (0.5 + 0.6 * t), lit);
     float pd = length(d - dir * (R0 + 0.28 * pk + 0.02)) - halfW * 0.7;
     col = mix(col, uCap, (1.0 - smoothstep(-aa, aa, pd)) * step(0.03, pk));
-    float wa = (atan(d.y, d.x) + 3.14159) / 6.28318 * 63.0;
+    // mirrored round the ring (like the petals) so the trace meets itself with no seam
+    float ws = (atan(d.x, -d.y) + 3.14159) / 6.28318;
+    float wa = (1.0 - abs(2.0 * ws - 1.0)) * 63.0;
     int wi = int(wa);
     float wv = mix(uW[wi], uW[min(wi + 1, 63)], fract(wa));
     float ring = abs(r - (R0 * 0.72 + wv * 0.045)) - 0.0015;
@@ -258,7 +260,7 @@ class Spectrum implements ArtworkInstance {
     const yaw = 0.32 * Math.sin(this.yaw) + f.orbit.yaw;
     const pitch = 0.42 + 0.25 * Math.tanh(f.orbit.pitch * 1.5);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const A = f.aspect, fov = 1.25, camD = 7.5, camH = 3.4;
+    const A = f.aspect, fov = 1.25, camD = 7.5 / (f.orbit.zoom ?? 1), camH = 3.4;
     const W = 5.6, D = 7.5, bw = W / COLS, bd = D / ROWS;
     const proj = (x: number, y: number, z: number): [number, number, number] => {
       // turn the world about the middle of the field, then view from in front and above

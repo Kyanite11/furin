@@ -243,7 +243,8 @@ class Wisp extends FlowArt {
     const md = this.motes.data;
     const cMote = this.col(2);
     let mCount = 0;
-    for (let i = 0; i < MOTES; i++) {
+    const moteN = Math.round(MOTES * (f.params.motes ?? 1));
+    for (let i = 0; i < moteN; i++) {
       if (this.mz[i] < this.camPos[2] + 0.25) this.resetMote(i, 12 + Math.random() * 8);
       const [sx, sy, cz] = project(this.mx[i], this.my[i], this.mz[i]);
       if (cz <= 0.35 || cz > 19 || sx < -0.1 || sx > A + 0.1 || sy < -0.1 || sy > 1.1) continue;
@@ -322,6 +323,7 @@ export const wisp: ArtworkDef = {
     { id: 'speed', label: 'Speed', hint: 'How fast the ribbons fly forward', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'glow', label: 'Glow', hint: 'How wide their light spreads', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'trail', label: 'Trail', hint: 'How long their light lingers behind', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'motes', label: 'Particles', hint: 'The specks of light streaming past you. Down to none for clean wisps', min: 0, max: 1, step: 0.01, default: 1 },
     { id: 'follow', label: 'Chase', hint: 'Far and steady, or tight banking pursuit right behind them', min: 0, max: 1, step: 0.01, default: 0.55, group: 'camera' },
   ],
   finish: { grain: 0.045, bloom: 0.12, vignette: 0.24, lift: [0.002, 0.002, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },

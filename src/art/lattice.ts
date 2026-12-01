@@ -85,7 +85,7 @@ class Lattice implements ArtworkInstance {
     out.bind();
     blendAlpha(gl);
     const px = 1 / Math.max(1, this.h);
-    const R = 0.3 * (0.75 + 0.5 * (f.params.size ?? 0.5));
+    const R = 0.3 * (0.75 + 0.5 * (f.params.size ?? 0.5)) * (f.orbit.zoom ?? 1);
     const count = form === 2 ? 42 : CIRCLES;
 
     const cyw = Math.cos(f.orbit.yaw * 0.8), syw = Math.sin(f.orbit.yaw * 0.8);
