@@ -41,17 +41,29 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `NIGHT-LOG.md`: a detailed log for each round.
   - `BRIEF.md`: the original brief.
 
-## Current state (end of round 14)
-- There are **45 active artworks** in eight groups:
+## Current state (end of round 14b)
+- There are **43 active artworks** in eight groups:
   - Flow 6: fluid, lightfall, kaleido, mandala, cymatics, embers
-  - Line 11: harmonics, **loom**, **currents**, wisp, strings, slipstream, wave, ridges, contours, mesh, scope
+  - Line 11: harmonics, loom, currents, wisp, strings, slipstream, wave, ridges, contours, mesh, scope
   - Cosmos 6: tunnel, rings, singularity, binary, corona, warp
   - Form 4: orb, ferrofluid, bounce, hallway
-  - Painterly 6
+  - Painterly 4: impression, nocturne, watercolor, sumi
   - Landscape 5: horizon, aurora, caustics, nightdrive, rain
-  - Poster 5: slinky, **Voyage (id `deco`)**, solstice, orbits, lattice
+  - Poster 5: slinky, Voyage (id `deco`), solstice, orbits, lattice
   - Meters 2: spectrum, studio
-- Retired (code kept): calligraphy, codex, murmuration, harmonograph, corridor, terrain, feathers.
+- Retired (code kept): bloom, wash (round 14b), calligraphy, codex, murmuration, harmonograph, corridor, terrain, feathers.
+- **Round 14b** (details in NIGHT-LOG):
+  - New demo music.
+  - Evolve rules: continuous sliders and camera evolve; option controls are opt-in and dissolve via `Stage.holdAndFade()`. No panel shift.
+  - Drift breathes the zoom.
+  - Ferrofluid AA plus the Sphere and Molten forms.
+  - Rain in screen-space perspective.
+  - Horizon palms and road.
+  - Watercolor continuous growth.
+  - Cymatics real sand.
+  - Binary triple and two pairs.
+  - Wisp particles slider, Slipstream stars, Fluid Waterfall.
+  - Fixes: Radial ring seam, Voyage fan slivers.
 - **Round 14 summary** (details in NIGHT-LOG):
   - UI:
     - Regrouped gallery.
@@ -155,16 +167,24 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `variant(i)` applies a variant (note: it writes to the shared localStorage settings)
   - `full(name)` saves one full-resolution frame to `.snaps/`; `strip(...)` saves a contact sheet
 
-## Open next steps (details in WISHLIST.md, "Round 14 brief")
-1. **Demo music:** once the user says yes, download Haydn's "Lark" quartet, I. Allegro moderato (Musopen, public domain, Wikimedia Commons) to replace Gymnopédie, and add a second HoliznaCC0 lo-fi track (CC0). Update `DEMOS` in `src/audio/engine.ts`.
-2. **More painterly pieces** as strong as Impression and Nocturne (ideas in WISHLIST: Pointillist, Woodblock sea, Color fields, Gouache garden).
-3. **More line art:** a continuous-line pen plotter, a Lissajous table, visible spirograph gears.
-4. **Legibility pass** on Hallway's other four styles. Slipstream's empty sky. More Voyage compositions.
-5. **Camera drift** on the remaining depth pieces (Bounce, Horizon, Night Drive).
-6. **Visual check** of every variant's controls (does every slider do something visible?).
-7. Judge everything with real music across genres.
+## Open next steps (details in WISHLIST.md)
+1. **More painterly pieces** as strong as Impression and Nocturne, only if they can be really good (ideas: Pointillist park, Woodblock sea, Color fields, Gouache garden).
+2. The user is wrapping up for a portfolio presentation: favour polish, smoothness and anti-aliasing over new features. Look for jaggies and abrupt changes everywhere.
+3. Judge everything with real music across genres (especially Watercolor's continuous growth, Cymatics sand, Rain).
 
 ## Latest session
+- **2026-12-01 · Claude Code (Opus 5.5):** Round 14b, the user's follow-up.
+  - New demo music (Haydn "Lark", HoliznaCC0 "Spring At Last").
+  - Evolve: dissolves, opt-in options, no shift.
+  - Drift zoom.
+  - Rebuilt: Ferrofluid AA plus spheres, Rain perspective, Cymatics sand, Watercolor growth.
+  - Horizon palms and road; Binary 3 and 4 stars; Wisp particles; Slipstream stars; Fluid Waterfall.
+  - Bloom and Wash retired.
+  - Next: polish for the portfolio and a possible painterly piece.
+
+<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
+
+## History
 - **2026-12-01 · Claude Code (Opus 5.5):** Round 14, the user's long list.
   - Regrouped and reordered gallery, bottom-bar relayout, music fade-in, Evolve on every non-Look slider.
   - Palette-hover fix, camera drift.
@@ -173,10 +193,6 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - 16 Fluid variants.
   - Slipstream, Hallway, Rain, Watercolor, Lattice, Aurora, Singularity and Orb fixed.
   - Next: demo music (awaiting the user's OK), painterly and line-art ideas, Hallway styles.
-
-<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
-
-## History
 - **2026-11-30 · Claude Code (Opus 5.5), round 13b:** the user reported Fluid looked broken and Nocturne vibrated. Fluid dye rendering reverted to the original (16-bit dye, no haze clamp, original amounts and linger; new currents and looks kept). Nocturne: setPalette (called every frame) was restarting the full underpainting every frame; fixed. Next: confirm both with the user.
 - **2026-11-30 · Claude Code (Opus 5.5):** Round 13.
   - Bug fixes:

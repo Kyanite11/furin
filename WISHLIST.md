@@ -4,6 +4,25 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Round 14b follow-up (2026-12-01), tick off as done
+- [x] Get the new demo music (Haydn "Lark" quartet; HoliznaCC0 "Spring At Last"). Gymnopédie removed.
+- [x] Fluid Curtain turned upside down into a Waterfall.
+- [x] Evolve: no panel shift when toggled (toggles always shown); round state dots.
+- [x] Evolve: camera sliders (zoom, drift) evolve by default; option toggles (scenes, compositions, shapes, counts) are opt-in and dissolve smoothly when they change; variant clicks dissolve too.
+- [x] Objects drift and breathe in zoom by default, like Rings. Bounce has zoom (wheel) and drift.
+- [x] Spectrum Radial: the inner ring now closes on itself.
+- [x] Jaggies: Ferrofluid supersampled and smoothed; Voyage Fan rays no longer show dashed slivers. [ ] Keep an eye out for aliasing elsewhere.
+- [x] Ferrofluid: the spherical / blob forms are back (Sphere, Molten).
+- [x] Bloom retired. Wash retired (the user allowed it if no better idea came).
+- [x] Rain: no fake 2D rain; water perspective is now natural (flat, shrinking rings).
+- [x] Horizon: palms and an optional road (Outrun variant), still restrained.
+- [x] Watercolor: keeps adding branches, vines or stems across the sheet, letting old ones fade.
+- [x] Cymatics: real sand that moves with the music and rests in silence.
+- [x] Binary: three- and four-star variants.
+- [x] Wisp: a Particles slider down to 0.
+- [x] Slipstream: chill twinkling stars.
+- [ ] More painterly pieces as strong as Impression (Pointillist park, Woodblock sea, Color fields, Gouache garden): only if they can be really good.
+
 ## Round 14 brief (2026-12-01, user review after round 13), tick off as done
 
 **Quality and fit**

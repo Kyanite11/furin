@@ -1,5 +1,36 @@
 # Fūrin — Night log
 
+## Round 14b (2026-12-01, Claude Code / Opus 5.5): the user's follow-up notes
+
+- **Demo music:** Gymnopédie is replaced by Haydn's String Quartet Op. 64 No. 5 "The Lark", I. Allegro moderato (Musopen String Quartet, public domain). It is the 8.4 MB mp3 that Wikimedia Commons transcodes from its FLAC master, `public/audio/haydn-lark-allegro.mp3`. There is a new lo-fi track, "Spring At Last" by HoliznaCC0 (CC0, Free Music Archive, 320 kbps), `public/audio/holizna-spring-at-last.mp3`.
+- **Evolve rules:**
+  - Every continuous slider evolves by default, camera sliders included (Orb's zoom and drift and so on).
+  - Controls that pick between options (integer steps: scenes, compositions, plate shapes, ball counts) are opt-in. When Evolve changes one, the picture dissolves over about 2.4 s instead of jumping.
+  - The dissolve is the new generic `Stage.holdAndFade()`, which copies the current output and fades it out through the finisher. Variant clicks and option-button clicks use it too.
+  - Wander toggles are always present, dimmed while Evolve is off, so turning Evolve on no longer shifts the panel. The state dots are round.
+- **Camera:** the drift also breathes the zoom slowly (`Frame.orbit.zoom`; Orb, Ferrofluid, Lattice, Spectrum Skyline and Bounce read it). Bounce has a Zoom camera control (the wheel works) and a drift.
+- **Fluid:** Curtain is now **Waterfall** (the spectrum pours down from the top edge).
+- **Spectrum Radial and Studio scope:** the waveform ring is mirrored, so it closes with no seam.
+- **Voyage Fan:** each ray is evaluated with its neighbours, which removes the dashed slivers between rays.
+- **Wisp:** a Particles slider (down to 0 for clean wisps).
+- **Slipstream:** a quiet field of slowly twinkling stars.
+- **Ferrofluid:**
+  - Two samples per pixel on tier 2+.
+  - Rounded spike tips, and spikes that end inside their hex cell (no creases).
+  - Feathered softboxes.
+  - The old spherical drop is back as the **Sphere** and **Molten** forms (`src/art/ferrosphere.ts`, driven by Ferrofluid).
+- **Rain:** the pond is simulated in screen space with perspective built into the wave equation. Wave speed falls with distance, and the vertical speed falls more, so rings are flat ellipses that shrink toward the far shore. The fake rain streaks in the air are gone.
+- **Horizon:** palm silhouettes (feathered, drooping fronds, a slight sway with the bass) and an optional road whose centre dashes walk with the grid. New variants: Outrun and Open plain.
+- **Binary:** Triple (a turning triangle) and Two pairs (two close pairs orbiting each other) variants.
+- **Watercolor grows continuously:** every 11–19 s a new branch, vine or stem cluster is added in the emptiest part of the sheet (`freeSpot`), each with its own blossom sites (`Site.job`). The global fade makes room. A fresh sheet only on a subject change.
+- **Cymatics rebuilt as real sand:**
+  - 30–80k GPU grains in an f32 ping-pong texture.
+  - Each grain slides toward the nodal line and hops in proportion to the local vibration and the music's loudness.
+  - Grains lie still in silence and migrate when the mode changes.
+  - Drawn as one batch of points.
+- **Retired:** Bloom and Wash (code kept).
+- **Verified:** build clean; new pieces checked in the browser.
+
 ## Round 14 (2026-12-01, Claude Code / Opus 5.5): the user's round-14 notes
 
 **Gallery and UI**
