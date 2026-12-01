@@ -156,8 +156,9 @@ export class App {
     const ambient = ib('ambient', 'Ambient', 'Ambient: drift without music', 'A', () => this.setAmbient(!this.stage.ambient));
     const theme = ib(this.themeMode === 'dark' ? 'sun' : 'moon', 'Theme', 'Switch light or dark interface', 'D', () => this.toggleTheme());
     const fs = ib('fullscreen', 'Fullscreen', 'Fullscreen', 'F', () => this.toggleFullscreen(), 'opt');
+    const help = ib('help', 'How to use Fūrin', 'How to use Fūrin', '?', () => this.toggle('help'), 'opt');
     if (!document.fullscreenEnabled) fs.hidden = true;
-    this.bar = h('nav', { class: 'bar glass chrome', 'aria-label': 'Fūrin controls' }, bell, play, now, h('div', { class: 'sep' }), gallery, tune, ambient, theme, fs);
+    this.bar = h('nav', { class: 'bar glass chrome', 'aria-label': 'Fūrin controls' }, bell, play, now, h('div', { class: 'sep' }), gallery, tune, ambient, theme, help, fs);
     this.ui.appendChild(this.bar);
     this.root.appendChild(this.ui);
     this.meter = meterCanvas.getContext('2d')!;
@@ -899,17 +900,41 @@ export class App {
   }
 
   // ---- help, screens, about
+  /** The guide: everything a first-time visitor needs, in a minute's reading. */
   private makeHelp() {
-    const el = h('section', { class: 'sheet glass pop', role: 'dialog', 'aria-label': 'Keyboard shortcuts', hidden: true });
+    const el = h('section', { class: 'sheet guide glass pop', role: 'dialog', 'aria-label': 'How to use Fūrin', hidden: true });
     const keys: [string, string][] = [
       ['Space', 'Play or pause'], ['← →', 'Previous or next artwork'], ['G', 'Gallery'], ['T', 'Tune'],
-      ['I', 'Choose music'], ['A', 'Ambient'], ['D', 'Dark / light mode'], ['F', 'Fullscreen'], ['?', 'This list'], ['Esc', 'Close'],
+      ['I', 'Choose music'], ['A', 'Ambient'], ['D', 'Dark or light'], ['F', 'Fullscreen'], ['?', 'This guide'], ['Esc', 'Close'],
     ];
     const grid = h('div', { class: 'keys' });
     for (const [k, d] of keys) grid.append(h('kbd', {}, k), h('span', {}, d));
     const close = h('button', { class: 'ib', type: 'button', 'aria-label': 'Close', onclick: () => this.closeSurface('help') });
     close.append(svg(icons.close));
-    el.append(h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'Shortcuts'), close), grid);
+    const sec = (t: string) => h('div', { class: 'section-label' }, t);
+    el.append(h('div', { class: 'sheet-head' }, h('h2', { class: 'title' }, 'How to use Fūrin'), close),
+      h('div', { class: 'prose', html: `<p>Fūrin turns music into living artworks. Play something and watch the sound take shape.</p>` }),
+      sec('Start'),
+      h('div', { class: 'prose', html: `
+        <p><strong>Click anywhere</strong> to begin. A demo track plays until you choose your own.</p>
+        <p><strong>Your music:</strong> click the track name (or press I) to listen to a browser tab, your whole computer, a microphone, or a file you drop in.</p>
+        <p><strong>No music?</strong> Press A for Ambient and the artwork drifts on its own.</p>` }),
+      sec('Look around'),
+      h('div', { class: 'prose', html: `
+        <p><strong>Click the picture</strong> to show or hide the panels. <strong>← →</strong> step through the artworks.</p>
+        <p><strong>Drag</strong> a 3D artwork (Orb, Rings, Singularity, Mesh, Ferrofluid) to turn it, and <strong>scroll</strong> to zoom.</p>
+        <p><strong>Right-click</strong> for a quick menu.</p>` }),
+      sec('Make it yours'),
+      h('div', { class: 'prose', html: `
+        <p>In <strong>Tune</strong>, every artwork has <strong>Variants</strong> (different forms, not just colors), palettes, and its own sliders.</p>
+        <p><strong>Live</strong> keeps it changing while the music plays: sliders evolve, colors drift, palettes cycle, or Auto tour moves to a new artwork every few minutes.</p>
+        <p><strong>Advanced</strong> adds the camera, motion, the look (grain, bloom, an old CRT screen) and saved presets.</p>` }),
+      sec('What you are seeing'),
+      h('div', { class: 'prose', html: `
+        <p>Everything is drawn from the sound itself. The <strong>spectrum</strong>, bass to treble, becomes rings, hills, stars or flowers. <strong>Beats</strong> send ripples and waves. The <strong>waveform</strong> draws the lines. Each artwork's description in Tune says how it listens.</p>` }),
+      sec('Shortcuts'),
+      grid,
+      h('p', { class: 'sheet-note' }, 'Made by Stefan Tilke. ', h('a', { class: 'text-link', tabindex: 0, role: 'button', onclick: () => this.toggle('about') }, 'About Fūrin')));
     return el;
   }
   private makeScreens() {
@@ -936,7 +961,7 @@ export class App {
         <p>Made by Stefan Tilke. It runs entirely in your browser. No account, no tracking, nothing uploaded.</p>
         <p><strong>Demo music.</strong> ${DEMOS.map((d) => `${d.composer}, <em>${d.title}</em>, performed by ${d.performer}. ${d.source}`).join(' ')}</p>
         <p><strong>Type.</strong> Spectral by Production Type and Hanken Grotesk by Alfredo Marco Pradil, both under the SIL Open Font License.</p>` }),
-      h('p', { class: 'sheet-note' }, h('a', { class: 'text-link', tabindex: 0, role: 'button', onclick: () => this.toggle('help') }, 'Keyboard shortcuts')));
+      h('p', { class: 'sheet-note' }, h('a', { class: 'text-link', tabindex: 0, role: 'button', onclick: () => this.toggle('help') }, 'How to use Fūrin')));
     return el;
   }
 

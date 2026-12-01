@@ -415,6 +415,13 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 .tile-fav { color: var(--accent); width: 13px; height: 13px; flex: none; }
 .tile-soon { font-size: 11px; color: var(--fg-2); }
 
+/* ---------- the guide (help) ---------- */
+.sheet.guide { width: min(500px, calc(100vw - 24px)); margin-left: calc(min(500px, calc(100vw - 24px)) / -2); }
+.guide .section-label { margin: 16px 0 2px; }
+.guide .prose p { margin: 6px 0; }
+.guide .keys { grid-template-columns: auto 1fr auto 1fr; gap: 8px 14px; margin-top: 10px; }
+@media (max-width: 480px) { .guide .keys { grid-template-columns: auto 1fr; } }
+
 /* ---------- help / shortcuts ---------- */
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; margin: 16px 0 4px; align-items: baseline; }
 .keys kbd {
