@@ -148,5 +148,8 @@ export const lightfall: ArtworkDef = {
     { name: 'Gold Fountain', params: { form: 2, density: 0.6, width: 0.35, trail: 0.65 }, palette: 'gold' },
     { name: 'Jade Curtain', params: { form: 3, density: 0.85, speed: 0.45, trail: 0.55 }, palette: 'jade' },
     { name: 'Sparse Veil', params: { form: 0, density: 0.2, width: 0.2, trail: 0.75 }, palette: 'gold' },
+    { name: 'Light Rain', params: { form: 3, density: 1, width: 1, speed: 0.85, trail: 0.15 }, palette: 'glacier' },
+    { name: 'Slow Fountain', params: { form: 2, density: 0.9, width: 0.8, speed: 0.2, trail: 0.85 }, palette: 'jade' },
+    { name: 'Neon Twins', params: { form: 1, density: 0.35, width: 0.15, speed: 0.35, trail: 0.9 }, palette: 'neon' },
   ],
 };

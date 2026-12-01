@@ -318,6 +318,7 @@ class Hallway implements ArtworkInstance {
   private scroll = 0;
   private sway = 0;
   private energy = 0;
+  private kickHold = 0;
   private pal = palettes[0];
   constructor(private ctx: ArtContext) {
     this.p = ctx.program('hallway', FRAG);
@@ -340,14 +341,20 @@ class Hallway implements ArtworkInstance {
     for (let k = 0; k < SPEC_N; k++) this.sm[k] = env(this.sm[k], a.spectrum[k], f.realDt, 0.025, 0.16);
     this.energy = env(this.energy, a.energySlow * lively, f.realDt, 0.35, 0.8);
 
-    const step = 0.028 + 0.055 * (1 - (f.params.speed ?? 0.5));
+    // calmer travel by default (about ten rows a second at the middle setting)
+    const step = 0.045 + 0.1 * (1 - (f.params.speed ?? 0.5));
+    const kickNow = a.kick > this.kickHold ? a.kick : this.kickHold;
+    this.kickHold = Math.max(a.kick, this.kickHold * Math.exp(-f.realDt / 0.12));
     this.acc += f.dt;
     let steps = 0;
     while (this.acc >= step && steps < 4) {
       this.acc -= step;
       steps++;
       for (let k = 0; k < SPEC_N; k++) {
-        this.row[k] = Math.round(Math.min(1, this.sm[k] * lively * 1.35) * 255);
+        // more contrast between quiet and loud bands, and every kick brightens the newest row,
+        // so beats travel down the hall as bright rings
+        const v = Math.pow(Math.min(1, this.sm[k] * lively * 1.3), 1.25) * 1.15 + 0.35 * kickNow * (k < 24 ? 1 : 0.5);
+        this.row[k] = Math.round(Math.min(1, v) * 255);
       }
       this.head = (this.head + 1) % HIST;
       this.totalSteps++;

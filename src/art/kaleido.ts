@@ -128,5 +128,7 @@ export const kaleido: ArtworkDef = {
     { name: 'Rose window', params: { folds: 12, flow: 0.3, trail: 0.7 }, palette: 'glass' },
     { name: 'Triad', params: { folds: 3, flow: 0.7, spin: 0.8 }, palette: 'jade' },
     { name: 'Lace', params: { folds: 8, thread: 0.9, trail: 0.35 }, palette: 'mono' },
+    { name: 'Mandorla', params: { folds: 5, flow: 0.15, spin: 0.2, trail: 0.85 }, palette: 'glass' },
+    { name: 'Snow crystal', params: { folds: 6, thread: 1, flow: 0.1, spin: 0.15, trail: 0.2 }, palette: 'mono' },
   ],
 };

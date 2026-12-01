@@ -142,7 +142,7 @@ class Embers extends FlowArt {
         d[o + 2] = 0; d[o + 3] = 0;
         d[o + 4] = (A - 2 * margin) / SPEC_N * (0.9 + 0.8 * jx);
         const flick = 0.8 + 0.2 * Math.sin(t * (5 + 3 * jx) + seed);
-        d[o + 5] = Math.min(0.45, (0.015 + 0.42 * v * v * v) * flick);
+        d[o + 5] = Math.min(0.62, (0.02 + 0.62 * v * v * v) * flick);
         o2++;
       }
     }
@@ -161,7 +161,7 @@ export const embers: ArtworkDef = {
   roles: ['Background', 'Hot', 'Cooling'],
   tint: 1,
   controls: [
-    { id: 'amount', label: 'Sparks', hint: 'How many sparks the music throws', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'amount', label: 'Sparks', hint: 'How many sparks the music throws', min: 0, max: 1, step: 0.01, default: 0.72 },
     { id: 'trail', label: 'Trail', hint: 'How long sparks leave a glow behind', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.05, bloom: 0.12, vignette: 0.22, lift: [0.004, 0.002, 0.001], gain: [1, 1, 1], gamma: 1, saturation: 1 },

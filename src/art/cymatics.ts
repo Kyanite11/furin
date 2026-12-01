@@ -164,7 +164,7 @@ export const cymatics: ArtworkDef = {
     { id: 'mode', label: 'Drawing', hint: 'Fine nodal sand or harmonic relief contours', min: 0, max: 1, step: 1, default: 0, format: (v) => ['Sand', 'Relief'][Math.round(v)] ?? '' },
     { id: 'range', label: 'Intricacy', hint: 'How intricate the figures can become', min: 0, max: 1, step: 0.01, default: 0.6 },
   ],
-  finish: { grain: 0.04, bloom: 0.04, vignette: 0.24, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
+  finish: { grain: 0.085, bloom: 0.04, vignette: 0.24, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 0.95 },
   ambientFps: 30,
   create: (ctx) => new Cymatics(ctx),
   variants: [

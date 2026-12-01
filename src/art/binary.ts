@@ -153,5 +153,7 @@ export const binary: ArtworkDef = {
     { name: 'Close Spiral', params: { speed: 0.82, orbit: 0.16, trail: 0.65 }, palette: 'rose' },
     { name: 'Wide Orbit', params: { speed: 0.32, orbit: 0.95, trail: 0.8 }, palette: 'jade' },
     { name: 'Silver Pair', params: { speed: 0.55, orbit: 0.42, trail: 0.35 }, palette: 'mono' },
+    { name: 'Slow Waltz', params: { speed: 0.15, orbit: 0.7, trail: 0.95 }, palette: 'twin' },
+    { name: 'Pulsar', params: { speed: 1, orbit: 0.08, trail: 0.25 }, palette: 'rose' },
   ],
 };
