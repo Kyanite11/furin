@@ -4,6 +4,51 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Round 14 brief (2026-12-01, user review after round 13), tick off as done
+
+**Quality and fit**
+- [ ] Every right-hand panel setting works and makes sense for each artwork and variant.
+- [ ] Palettes: no palette whose colours vanish on its background (a Fluid palette is invisible on white). Don't use white paper where the colours won't show; ink drops on paper are great.
+- [ ] Fluid "Ink on paper" hover preview shows a white screen (clicking it works).
+- [ ] Gallery: remove the faint border around the thumbnails in the left panel.
+
+**Gallery order and groups**
+- [ ] Reorder logically, the user's favourites at the top of each group.
+- [ ] Don't use "Signal" as a group name. "Cosmos" only for pieces that fit the theme (not Embers).
+- [ ] Spectrum and Studio: their own group at the very bottom.
+
+**Bottom bar**
+- [ ] "Choose what to listen to" needs a subtle hover cue that it is clickable.
+- [ ] Lay out the now-playing part more aesthetically (artwork name on the same line as the waveform, no awkward gap). Keep all elements: artwork name, playing waveform, track name.
+- [ ] On first load, fade the music in gently (Goldberg stays the first track).
+
+**Live / Evolve**
+- [ ] Evolve covers all sliders except the Look ones, with a way to toggle it on or off.
+- [ ] The Evolve on/off state needs clearer contrast (tasteful).
+
+**Camera**
+- [ ] Camera motion and drift (like Rings) on every piece with depth; a slight drift on by default so they don't look static.
+
+**Pieces**
+- [ ] Fluid: more prominent, and EVEN MORE amazing variants (keep the current ones; always an even count). Ink drops is loved.
+- [ ] Ferrofluid: still weird, not interesting.
+- [ ] Singularity: start zoomed out at about 0.16; zooming in much further doesn't look good.
+- [ ] Slipstream: polish, see much further ahead, the far end fades in instead of starting abruptly.
+- [ ] Hallway: still hard to tell how the music affects it; must be obvious.
+- [ ] Deco: wrong name (they are retro-futurist sci-fi posters, but don't call them that). Rename and make much nicer.
+- [ ] Lattice Möbius weave: the bundle of circles in the centre is messy, not a proper Möbius.
+- [ ] Rain: much nicer, the scene more alive and in motion, especially the background.
+- [ ] Watercolor: stops after a few seconds. It must keep evolving forever (old fades, new comes), in every variant.
+- [ ] More living painterly pieces as strong as Impression and Nocturne.
+- [ ] Spectrum and Studio: total rework from the ground up, much nicer, polished, interesting.
+- [ ] Orb: Spiral shell as the default.
+- [ ] Aurora, Boreal Lake: trees seem to float on the water; add a minimal shore.
+- [ ] MORE line art: lines drawing themselves, playful, mesmerizing (Harmonics is loved).
+
+**Demo music**
+- [ ] Replace Gymnopédie with a beautiful, lively-but-not-intense, less common classical piece (strings ideally), a crowd pleaser.
+- [ ] Add one high-quality free lo-fi hip hop / electronic / vaporwave track.
+
 ## Round 13 brief (2026-11-30, user review after round 12), tick off as done
 
 - [x] Fluid: many more variants. Ink on paper was too faint (now dense). The Nebula default was hard to see and the ring was strange (now a turning ring with arms). Gold Vortex is loved.
