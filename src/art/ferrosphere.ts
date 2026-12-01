@@ -100,6 +100,7 @@ vec3 studio(vec3 d) {
 
 void main() {
   vec2 p = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5);
+  float pixW = fwidth(p.y);   // (taken outside any branch: derivatives need uniform control flow)
   vec3 ro = vec3(0.0, 0.0, 5.6 / uZoom);
   vec3 rd = normalize(vec3(p, -1.75));
   // the backdrop: a soft pool of light behind the drop
@@ -128,7 +129,7 @@ void main() {
       if (t > tEnd) break;
     }
     // silhouette anti-aliasing: a near miss still covers part of the pixel
-    float pix = 1.6 / (1.75 * 900.0);
+    float pix = pixW / 1.75 * 1.4;   // one pixel's angle at this resolution
     float cover = hit ? 1.0 : 1.0 - smoothstep(0.0, pix * 1.5, best);
     if (cover > 0.0) {
       float tt = hit ? t : bestT;

@@ -100,6 +100,7 @@ vec3 envLight(vec3 d) {
   float hor = exp(-abs(el - 0.04) * 60.0) * 0.35;
   return e + uKey * key * 3.2 + uRim * rim * 2.2 + uKey * hor;
 }
+float gPix = 0.001;   // one pixel's angle, set in main
 vec3 shade(vec2 sp) {
   // the camera orbits the pool
   float D = 4.6 / uZoom;
@@ -122,22 +123,40 @@ vec3 shade(vec2 sp) {
   t0 = max(t0, th);
   bool hit = false;
   float t = t0, tPrev = t0;
+  // (the last sample is always taken exactly at the plate: stepping past it used to skip the
+  // liquid's thin edge in blocks of pixels, which showed as a stair-stepped rim)
+  float near = 1e9, nearT = t0;   // closest miss, for soft silhouette coverage
   for (int i = 0; i < uSteps + uZero_; i++) {
-    if (t > t1) break;
-    vec3 p = ro + rd * t;
+    float tc = min(t, t1);
+    vec3 p = ro + rd * tc;
     float dh = p.y - height(p.xz);
+    bool onPool = dot(p.xz, p.xz) < (R + 0.12) * (R + 0.12);
     // only the liquid counts as a hit: the bare plate around it is shaded below
-    if (dh < 0.0007 * t) {
-      if (dot(p.xz, p.xz) < (R + 0.12) * (R + 0.12)) { hit = true; break; }
-      tPrev = t; t += 0.01; continue;
-    }
-    tPrev = t;
-    t += max(dh * 0.32, 0.0025 * t);
+    if (dh < 0.0007 * tc && onPool) { hit = true; t = tc; break; }
+    if (onPool && p.y > 0.002 && dh / tc < near) { near = dh / tc; nearT = tc; }
+    if (tc >= t1) break;
+    tPrev = tc;
+    t = tc + max(dh * 0.3, 0.0012 * tc);
+  }
+  // a ray that only just missed the liquid's edge still covers part of its pixel
+  float cover = hit ? 1.0 : 1.0 - smoothstep(0.0, gPix * 1.5, near);
+  if (!hit && cover > 0.01) { hit = true; t = nearT; tPrev = nearT; }
+  // what lies behind the liquid: the plate (with the liquid's contact shadow) or the backdrop
+  if (tf < 1e8) {
+    vec3 pp = ro + rd * tf;
+    float r = length(pp.xz);
+    // satin steel: the room's glow and a soft sheen from the key light, no mirror images
+    float sheen = exp(-length(pp.xz - vec2(-0.9, -0.5) * R) * 1.2) * 0.12;
+    vec3 plate = uBg * 0.95 + uGlow * 0.12 + uKey * sheen;
+    float shadow = smoothstep(R * 1.1, R * 0.95, r);
+    plate = mix(plate, uLiquid * 0.6 + uBg * 0.25, shadow * 0.6);
+    float far = smoothstep(2.0, 6.0, tf - D * 0.6);
+    col = mix(plate, col, far);
   }
   if (hit) {
     // refine between the last two samples
     float a = tPrev, b = t;
-    for (int k = 0; k < 5; k++) { float m = 0.5 * (a + b); vec3 q = ro + rd * m; if (q.y - height(q.xz) > 0.0) a = m; else b = m; }
+    for (int k = 0; k < 6; k++) { float m = 0.5 * (a + b); vec3 q = ro + rd * m; if (q.y - height(q.xz) > 0.0) a = m; else b = m; }
     t = b;
     vec3 p = ro + rd * t;
     float e = 0.0035;
@@ -147,20 +166,10 @@ vec3 shade(vec2 sp) {
     float fres = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 refl = envLight(reflect(rd, n));
     float diff = max(dot(n, normalize(vec3(-0.5, 0.8, 0.3))), 0.0);
-    col = uLiquid * (0.25 + 0.6 * diff) + refl * mix(0.22, 1.0, fres);
+    vec3 lc = uLiquid * (0.25 + 0.6 * diff) + refl * mix(0.22, 1.0, fres);
     // the liquid darkens where it meets the plate
-    col *= 0.55 + 0.45 * smoothstep(0.0, 0.05, p.y);
-  } else if (tf < 1e8) {
-    vec3 p = ro + rd * tf;
-    float r = length(p.xz);
-    // brushed steel: a soft reflection of the room, a contact shadow under the liquid, fading into the sweep
-    // satin steel: the room's glow and a soft sheen from the key light, no mirror images
-    float sheen = exp(-length(p.xz - vec2(-0.9, -0.5) * R) * 1.2) * 0.12;
-    vec3 plate = uBg * 0.95 + uGlow * 0.12 + uKey * sheen;
-    float shadow = smoothstep(R * 1.1, R * 0.95, r);
-    plate = mix(plate, uLiquid * 0.6 + uBg * 0.25, shadow * 0.6);
-    float far = smoothstep(2.0, 6.0, tf - D * 0.6);
-    col = mix(plate, col, far);
+    lc *= 0.55 + 0.45 * smoothstep(0.0, 0.05, p.y);
+    col = mix(col, lc, cover);
   }
   return col / (1.0 + max(col - 0.8, 0.0) * 0.8);
 }
@@ -168,6 +177,7 @@ void main() {
   vec2 sp = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5);
   // two samples per pixel on a rotated grid: smooth silhouettes and spike edges
   vec2 px = vec2(dFdx(sp.x), dFdy(sp.y));
+  gPix = abs(px.y) / 1.9;
   vec3 col;
   if (uSS > 1) col = 0.5 * (shade(sp + px * vec2(0.25, -0.25)) + shade(sp + px * vec2(-0.25, 0.25)));
   else col = shade(sp);
