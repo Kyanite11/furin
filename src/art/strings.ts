@@ -116,7 +116,7 @@ class Strings extends FlowArt {
 export const strings: ArtworkDef = {
   id: 'strings',
   name: 'Strings',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'Resonant strings arranged as a harp, loom, fan or crossed weave. Each vibrates with its band; beats and bright hits pluck them.',
   palettes,
   roles: ['Background', 'Low strings', 'High strings'],

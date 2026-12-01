@@ -154,7 +154,7 @@ class Cymatics implements ArtworkInstance {
 export const cymatics: ArtworkDef = {
   id: 'cymatics',
   name: 'Cymatics',
-  collection: 'Signal',
+  collection: 'Flow',
   blurb: 'Sand on vibrating round, square, hexagonal or twin metal plates. Pitch selects the Chladni resonance; beats send ripples through the grains.',
   palettes,
   roles: ['Background', 'Plate', 'Rim', 'Sand'],

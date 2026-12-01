@@ -213,7 +213,7 @@ class Slipstream extends FlowArt {
 export const slipstream: ArtworkDef = {
   id: 'slipstream',
   name: 'Slipstream',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'Crisp vector lines racing forward into 3D perspective while you chase behind them, extruding a receding topographic wake of live waveforms.',
   palettes,
   roles: ['Background', 'Center lines', 'Outer lines'],

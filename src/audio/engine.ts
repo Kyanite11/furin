@@ -181,6 +181,15 @@ export class AudioEngine {
     return this.resumeMedia();
   }
 
+  /** Bring the output up gently from silence (the first start of a session), over `sec` seconds. */
+  fadeIn(sec: number) {
+    const ctx = this.ensureContext(), g = this.outGain!.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(0.0001, t);
+    g.exponentialRampToValueAtTime(0.05, t + sec * 0.25);
+    g.linearRampToValueAtTime(1, t + sec);
+  }
+
   private async resumeMedia() {
     this.set('starting');
     try {

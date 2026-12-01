@@ -21,6 +21,8 @@ type Surface = Drawer | Sheet;
 type ThemeMode = 'dark' | 'light';
 
 interface Preset { name: string; s: ArtSettings }
+/** Motion sliders that Evolve may wander: [id, shared key, low, high]. */
+const MOTION_EVOLVE: [string, 'lively' | 'speed', number, number][] = [['motion.lively', 'lively', 0.25, 0.9], ['motion.speed', 'speed', 0.6, 1.45]];
 
 export class App {
   audio = new AudioEngine();
@@ -49,7 +51,7 @@ export class App {
   private hint: HTMLElement | null = null;
   private tips = installTooltips();
   private veil: HTMLElement;
-  private meterHist = new Float32Array(48);
+  private meterHist = new Float32Array(38);
   wallpaper = false;
   private detailTimer = 0;
 
@@ -107,6 +109,7 @@ export class App {
     // returning visitors who last used the demo get it straight away if the browser allows
     if (this.wallpaper) return;
     if (prefs.get<InputKind>('input', 'demo') === 'demo' && !this.stage.ambient) {
+      this.audio.fadeIn(4);
       this.audio.playDemo().then((ok) => { if (ok) this.started = true; this.syncStartHint(); });
     }
     this.armIdle();
@@ -134,7 +137,7 @@ export class App {
     const last = prefs.get<InputKind>('input', 'demo');
     if (last === 'mic') this.useInput('mic');
     else if (last === 'tab' || last === 'system') this.toggle('input');
-    else this.useInput('demo');
+    else { this.audio.fadeIn(4); this.useInput('demo'); }
   }
 
   // ------------------------------------------------------------------ build
@@ -147,10 +150,10 @@ export class App {
     const bell = h('button', { class: 'ib bell-btn', type: 'button', 'aria-label': 'About Fūrin', 'data-tip': 'About Fūrin', html: bellGlyph(22), onclick: () => this.toggle('about') });
     const play = ib('play', 'Play', 'Play or pause', 'Space', () => this.togglePlay());
     const name = h('div', { class: 'art-name' }, this.art.name);
-    const meterCanvas = h('canvas', { class: 'meter', width: 112, height: 24, 'aria-hidden': 'true' });
+    const meterCanvas = h('canvas', { class: 'meter', width: 88, height: 24, 'aria-hidden': 'true' });
     const src = h('span', { class: 'src-name' }, '');
     const now = h('button', { class: 'now', type: 'button', 'aria-label': 'Choose music', 'data-tip': 'Choose what to listen to', 'data-key': 'I', onclick: () => this.toggle('input') },
-      name, h('div', { class: 'src-line' }, meterCanvas, src));
+      h('div', { class: 'now-top' }, name, meterCanvas), h('div', { class: 'src-line' }, src, h('span', { class: 'src-cue', 'aria-hidden': 'true' })));
     const gallery = ib('gallery', 'Gallery', 'Browse artworks', 'G', () => this.toggle('gallery'));
     const tune = ib('tune', 'Tune', 'Tune this artwork', 'T', () => this.toggle('tune'));
     const ambient = ib('ambient', 'Ambient', 'Ambient: drift without music', 'A', () => this.setAmbient(!this.stage.ambient));
@@ -208,6 +211,34 @@ export class App {
     { target: {}, next: {}, held: {}, pal: 0, saved: 0, clock: 0, dNext: 0, dT: 0 };
   /** The user just moved a control by hand: leave it where they put it for a while. */
   private evoHold(id: string) { this.evo.held[id] = this.evo.clock + 20; this.evo.target[id] = NaN; }
+  /** Whether a control evolves: everything except the Look does by default; camera controls only when opted in. */
+  private evolving(ev: NonNullable<ArtSettings['evolve']>, id: string, camera: boolean) {
+    return camera ? !!ev.incl?.includes(id) : !ev.off.includes(id);
+  }
+  /** The evolve toggle for one Tune row. */
+  private wanderToggle(row: HTMLElement, id: string, label: string, camera: boolean, st: ArtSettings) {
+    const ev = st.evolve;
+    if (!ev?.on) return;
+    const included = this.evolving(ev, id, camera);
+    const w = h('button', { class: 'wander', type: 'button', 'aria-pressed': String(included), 'aria-label': `Let ${label} evolve`, 'data-tip': included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve' });
+    w.append(svg(icons.shuffle));
+    w.addEventListener('click', () => {
+      if (camera) {
+        const s = new Set(ev.incl ?? []);
+        if (s.has(id)) s.delete(id); else s.add(id);
+        st.evolve = { ...ev, incl: [...s] };
+      } else {
+        const off = new Set(ev.off);
+        if (off.has(id)) off.delete(id); else off.add(id);
+        st.evolve = { ...ev, off: [...off] };
+      }
+      this.settings.set(this.art.id, st);
+      this.renderTune();
+    });
+    const head = row.querySelector('.sl-head')!;
+    head.insertBefore(w, head.lastChild === head.firstChild ? null : head.lastChild);
+    if (included) row.classList.add('wandering');
+  }
   /** Evolve: chosen controls drift toward new random values; palettes may cycle. */
   private evolve(f: Frame) {
     const a = this.art;
@@ -220,9 +251,21 @@ export class App {
     if (!this.stage.ambient && this.stage.conductor.playing < 0.5) return;
     const rnd = Math.random;
     if (ev.on) {
+      // Motion: Reactivity and Speed wander gently too (within a tasteful range)
+      for (const [id, key, lo, hi] of MOTION_EVOLVE) {
+        if (!this.evolving(ev, id, false) || (E.held[id] ?? 0) > E.clock) continue;
+        if (!(E.next[id] > E.clock) || !Number.isFinite(E.target[id])) {
+          E.target[id] = lo + (hi - lo) * rnd();
+          E.next[id] = E.clock + 12 + 16 * rnd();
+        }
+        const cur = st.shared[key];
+        const v = cur + (E.target[id] - cur) * (1 - Math.exp(-f.realDt * 0.1));
+        st.shared[key] = v;
+        this.tuneSliders[id]?.set(v);
+      }
       for (const c of a.controls) {
         // hidden controls are the piece's structure, owned by its variants: evolving them swapped whole forms
-        if (c.hidden || c.group === 'camera' || ev.off.includes(c.id)) continue;
+        if (c.hidden || !this.evolving(ev, c.id, c.group === 'camera')) continue;
         if ((E.held[c.id] ?? 0) > E.clock) continue;
         const span = c.max - c.min;
         const discrete = c.step === 1 && !!c.format && span <= 4;
@@ -314,7 +357,7 @@ export class App {
   }
 
   private drawMeter(f: Frame) {
-    const c = this.meter, W = 112, H = 24;
+    const c = this.meter, W = 88, H = 24;
     const hist = this.meterHist;
     hist.copyWithin(0, 1);
     const a = this.stage.ambient ? 0 : f.audio.energyFast * (1 - f.audio.silence);
@@ -648,7 +691,7 @@ export class App {
           h('div', { class: 'live-title' }, 'Live', h('span', { class: 'live-badge' }, anyLive ? 'Active' : 'Off')),
           h('div', { class: 'live-sub' }, 'Keep the artwork evolving while music plays')),
         h('div', { class: 'live-grid' },
-          pill('Evolve sliders', 'Artwork sliders drift smoothly while music plays', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
+          pill('Evolve sliders', 'Every slider except the Look drifts smoothly while music plays. Each slider has its own on/off', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
           pill('Drift colors', 'Colors slowly invent and glide to new schemes', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
           pill('Cycle palettes', 'Step smoothly through built-in palettes over time', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; }),
           pill('Auto tour', 'Switch to another artwork every few minutes on a big moment', tourOn, () => { prefs.set('tour', !tourOn); this.tourAt = 0; })),
@@ -671,7 +714,7 @@ export class App {
       else disc.append(svg(icons.plus));
       const id = p ? p.id : 'custom';
       const b = h('button', { class: `sw${isCustom ? ' custom' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(st.palette === id), 'aria-label': p ? p.name : 'Custom palette', 'data-tip': p ? p.name : 'Custom colors' }, disc);
-      b.addEventListener('pointerenter', () => { if (colors) this.stage.previewPalette(colors); });
+      b.addEventListener('pointerenter', () => { if (colors) this.stage.previewPalette(colors, p ? !!p.dark : undefined); });
       b.addEventListener('pointerleave', () => { this.stage.previewPalette(null); });
       b.addEventListener('click', () => {
         if (isCustom && !st.custom) st.custom = [...this.currentPalette().colors];
@@ -720,21 +763,7 @@ export class App {
         row = sl.el;
         this.tuneSliders[c.id] = sl;
       }
-      if (ev.on) {
-        const included = !ev.off.includes(c.id);
-        const w = h('button', { class: 'wander', type: 'button', 'aria-pressed': String(included), 'aria-label': `Let ${c.label} evolve`, 'data-tip': included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve' });
-        w.append(svg(icons.shuffle));
-        w.addEventListener('click', () => {
-          const off = new Set(ev.off);
-          if (off.has(c.id)) off.delete(c.id); else off.add(c.id);
-          st.evolve = { ...ev, off: [...off] };
-          save();
-          this.renderTune();
-        });
-        const head = row.querySelector('.sl-head')!;
-        head.insertBefore(w, head.lastChild === head.firstChild ? null : head.lastChild);
-        if (included) row.classList.add('wandering');
-      }
+      this.wanderToggle(row, c.id, c.label, c.group === 'camera', st);
       (c.group === 'camera' ? camBox : artBox).append(row);
     }
     if (adv && camBox.childElementCount) body.append(h('div', { class: 'section-label' }, a.draggable ? 'Camera · drag the artwork to turn it' : 'Camera'), camBox);
@@ -743,12 +772,18 @@ export class App {
     body.append(h('div', { class: 'section-label' }, 'Motion'));
     const pct = (v: number) => `${Math.round(v * 100)}`;
     const sh = st.shared;
+    const react = slider({ label: 'Reactivity', hint: 'How dramatically the artwork responds to beats and dynamics', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); this.evoHold('motion.lively'); } });
+    const speed = slider({ label: 'Speed', hint: 'How fast the picture moves on its own, music or not', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); this.evoHold('motion.speed'); } });
+    this.tuneSliders['motion.lively'] = react;
+    this.tuneSliders['motion.speed'] = speed;
+    this.wanderToggle(react.el, 'motion.lively', 'Reactivity', false, st);
+    this.wanderToggle(speed.el, 'motion.speed', 'Speed', false, st);
     if (!adv) {
-      body.append(slider({ label: 'Reactivity', hint: 'How dramatically the artwork responds to beats and dynamics', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el);
+      body.append(react.el);
     } else body.append(
       slider({ label: 'Input gain', hint: 'Boost quiet tracks or tame loud ones so visuals sit in the sweet spot', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
-      slider({ label: 'Reactivity', hint: 'How dramatically the artwork responds to beats and dynamics', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
-      slider({ label: 'Speed', hint: 'How fast the picture moves on its own, music or not', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
+      react.el,
+      speed.el,
       slider({ label: 'Detail', hint: 'Finer simulation and more particles. Lower it if the picture stutters', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => {
         sh.detail = v; save();
         clearTimeout(this.detailTimer);

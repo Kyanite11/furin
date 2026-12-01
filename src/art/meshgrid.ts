@@ -156,7 +156,7 @@ class Mesh extends FlowArt {
 export const mesh: ArtworkDef = {
   id: 'mesh',
   name: 'Mesh',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'An edge-to-edge horizon wireframe ocean sculpted by the music. Spectrum waves roll into the mist while beats send shockwaves across the grid.',
   palettes,
   roles: ['Background', 'Near waves', 'Horizon'],

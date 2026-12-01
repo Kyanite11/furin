@@ -18,7 +18,7 @@ export interface ArtSettings {
   /** Evolve: chosen controls wander on their own while music plays; palettes may cycle. */
   /** Index of the variant last applied (for highlighting). */
   variant?: number;
-  evolve?: { on: boolean; off: string[]; palettes: boolean; drift?: boolean; lock?: { colors?: boolean; colours?: boolean; artwork?: boolean; motion?: boolean } };
+  evolve?: { on: boolean; off: string[]; /** camera controls evolve only when opted in */ incl?: string[]; palettes: boolean; drift?: boolean; lock?: { colors?: boolean; colours?: boolean; artwork?: boolean; motion?: boolean } };
   /** Advanced: the viewer's adjustments to the finishing pass (multipliers on the artwork's own; crt 0..1). */
   look?: { grain?: number; bloom?: number; vignette?: number; crt?: number };
 }
@@ -71,6 +71,8 @@ export class Stage {
   private fadeIn = 1; // 1 = black, fades to 0 once ready
   baseTier: number;
   private paletteOverride: string[] | null = null;
+  /** The hovered palette's own light/dark nature (a cream paper palette must preview as paper). */
+  private paletteOverrideDark: boolean | undefined;
   private pxPerCss = 1;
   /** Called on every rendered frame (UI meter, logo sway). */
   onFrame: ((f: Frame) => void) | null = null;
@@ -224,7 +226,7 @@ export class Stage {
   private hoverRelease = false;
 
   /** Live palette preview (Tune swatch hover). */
-  previewPalette(colors: string[] | null) { this.paletteOverride = colors; }
+  previewPalette(colors: string[] | null, dark?: boolean) { this.paletteOverride = colors; this.paletteOverrideDark = colors ? dark : undefined; }
 
   get current() { return this.cur?.def ?? null; }
   get ready() { return !!this.cur?.ready; }
@@ -296,7 +298,8 @@ export class Stage {
     const tc = target.map(hex);
     if (s.palCur.length !== tc.length) s.palCur = tc;
     for (let i = 0; i < tc.length; i++) for (let j = 0; j < 3; j++) s.palCur[i][j] += (tc[i][j] - s.palCur[i][j]) * k;
-    const shown: Palette = { ...pal, colors: s.palCur.map(toHex) };
+    const overDark = s === this.cur && this.paletteOverride ? this.paletteOverrideDark : undefined;
+    const shown: Palette = { ...pal, colors: s.palCur.map(toHex), ...(overDark !== undefined ? { dark: overDark } : {}) };
     s.inst.setPalette?.(shown);
     const params: Record<string, number> = {};
     for (const c of s.def.controls) params[c.id] = st.params[c.id] ?? c.default;

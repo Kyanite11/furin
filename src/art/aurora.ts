@@ -126,7 +126,13 @@ void main() {
     // Spruces on the near shore framing the lake
     float edgeL = smoothstep(0.34, 0.02, p.x), edgeR = smoothstep(uAspect - 0.34, uAspect - 0.02, p.x);
     float edge = max(edgeL, edgeR);
-    float ground = smoothstep(0.03 + 0.02 * fbm(vec2(p.x * 4.0, 7.0), 2), 0.0, uv.y) * edge;
+    // a low bank of land under each stand of trees, sloping down into the lake
+    float bank = max(smoothstep(0.46, 0.0, p.x), smoothstep(uAspect - 0.46, uAspect, p.x));
+    bank = bank * bank * (0.052 + 0.02 * fbm(vec2(p.x * 4.0, 7.0), 2));
+    float aaB = fwidth(uv.y) * 1.2;
+    float ground = smoothstep(bank + aaB, bank - aaB, uv.y) * step(0.002, bank);
+    // the faintest sheen where the water meets the bank
+    c += sky * 0.1 * exp(-abs(uv.y - bank) * 420.0) * step(0.006, bank) * step(bank, uv.y);
     float back = 0.0, front = 0.0;
     for (int row = 0; row < 2; row++) {
       float dens = row == 0 ? 26.0 : 15.0;
@@ -139,7 +145,8 @@ void main() {
         float e = max(smoothstep(0.34, 0.02, cxp), smoothstep(uAspect - 0.34, uAspect - 0.02, cxp));
         float th = (0.35 + 0.65 * hash12(vec2(seed, 9.0))) * hmax * e;
         if (th < 0.02) continue;
-        float ty = (uv.y - 0.012) / th;
+        float tb = max(smoothstep(0.46, 0.0, cxp), smoothstep(uAspect - 0.46, uAspect, cxp));
+        float ty = (uv.y - tb * tb * 0.045 + 0.004) / th;
         if (ty < 0.0 || ty > 1.0) continue;
         float nt = 7.0 + floor(hash12(vec2(seed, 4.0)) * 4.0);
         float tier = fract(ty * nt);
@@ -152,7 +159,10 @@ void main() {
       }
     }
     c = mix(c, mix(uLand, sky, 0.35), back * 0.9);
-    c = mix(c, uLand * 0.55, max(front, ground));
+    // the bank is a touch lighter at its top edge, so it reads as ground rather than more forest
+    vec3 earth = mix(uLand * 0.45, uLand * 0.85 + sky * 0.07, smoothstep(0.0, max(bank, 1e-3), uv.y));
+    c = mix(c, earth, ground);
+    c = mix(c, uLand * 0.55, front);
   }
   c = c / (1.0 + max(c - 0.7, 0.0) * 0.9);
   fragColor = vec4(c, 1.0);
@@ -232,7 +242,7 @@ class Aurora extends FlowArt {
 export const aurora: ArtworkDef = {
   id: 'aurora',
   name: 'Aurora',
-  collection: 'Cosmos',
+  collection: 'Landscape',
   blurb: 'Curtains of light over a spruce lake, alpine fjord, open sea or overhead arctic crown. Each band of the spectrum rises and glows as it plays.',
   palettes,
   roles: ['Zenith', 'Curtain', 'Fringe', 'Horizon', 'Land'],

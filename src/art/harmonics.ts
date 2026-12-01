@@ -236,7 +236,7 @@ class Harmonics extends FlowArt {
 export const harmonics: ArtworkDef = {
   id: 'harmonics',
   name: 'Harmonics',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'One luminous curve woven from turning circles: bass draws the great circle, each band a faster harmonic, so the music grows lobes and ripples.',
   palettes,
   roles: ['Background', 'Curve start', 'Curve end', 'Machine'],

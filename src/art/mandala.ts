@@ -84,7 +84,7 @@ class Mandala extends FlowArt {
 export const mandala: ArtworkDef = {
   id: 'mandala',
   name: 'Mandala',
-  collection: 'Cosmos',
+  collection: 'Flow',
   blurb: 'The spectrum as a rosette of petals, bass at each heart, treble at each tip. The past sinks inward and turns.',
   palettes,
   roles: ['Background', 'Petals', 'Inner'],

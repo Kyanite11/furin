@@ -267,7 +267,7 @@ class Bounce extends FlowArt {
 export const bounce: ArtworkDef = {
   id: 'bounce',
   name: 'Bounce',
-  collection: 'Signal',
+  collection: 'Form',
   blurb: 'Rotating 3D spheres of spectrum slices colliding with the frame and each other, sparking harmonic ripples on every impact.',
   palettes,
   roles: ['Background', 'Ball 1', 'Ball 2', 'Ball 3'],

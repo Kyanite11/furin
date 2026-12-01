@@ -280,7 +280,7 @@ class Spectrum implements ArtworkInstance {
 export const spectrum: ArtworkDef = {
   id: 'spectrum',
   name: 'Spectrum',
-  collection: 'Signal',
+  collection: 'Meters',
   blurb: 'The classic analyzer, made with care: LED meters, smooth bars, a mirrored hall, a circle of petals, a risograph print, or a 3D skyline of the last seconds.',
   palettes,
   roles: ['Background', 'Low', 'Mid', 'High', 'Peak cap'],

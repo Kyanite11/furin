@@ -95,7 +95,7 @@ class Contours implements ArtworkInstance {
 export const contours: ArtworkDef = {
   id: 'contours',
   name: 'Contours',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'A topographic map in fine lines. A chain of hills runs bass to treble, left to right; each rises as its band plays.',
   palettes,
   roles: ['Paper', 'Low ink', 'High ink', 'Index lines'],

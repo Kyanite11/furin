@@ -89,7 +89,7 @@ class Scope extends FlowArt {
 export const scope: ArtworkDef = {
   id: 'scope',
   name: 'Scope',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'The sound wave itself, drawn in phosphor. Tones loop, chords knot, drums scribble.',
   palettes,
   roles: ['Background', 'Line', 'Line end'],

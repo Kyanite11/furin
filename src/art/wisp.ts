@@ -311,7 +311,7 @@ class Wisp extends FlowArt {
 export const wisp: ArtworkDef = {
   id: 'wisp',
   name: 'Wisp',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'Luminous ribbons racing forward through 3D space as a chase camera banks behind them. Loudness drives speed, beats spark swoops.',
   palettes,
   roles: ['Background', 'Wisp 1', 'Wisp 2', 'Wisp 3', 'Wisp 4', 'Wisp 5'],

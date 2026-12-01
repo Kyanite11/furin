@@ -196,6 +196,7 @@ interface Site {
   lastFloret: number;
   pend?: number;
   budAcc?: number;
+  charge?: number;         // blossoms: builds while the band plays; a bloom opens when it fills
 }
 
 const BANDS = 8;
@@ -477,7 +478,8 @@ class Watercolor implements ArtworkInstance {
     // a new composition when the form changes, or once the old one has bloomed and is fading
     const form = Math.round(f.params.form ?? 0);
     const allDone = this.sites.length > 0 && this.sites.every((s) => s.painted > -1e8 || (s.kind !== 'blossom' && s.grown >= 1));
-    if (form !== this.form || (allDone && this.t - this.composedAt > 150) || this.t - this.composedAt > 240) this.compose(f);
+    // the painting never stops: a fresh composition every minute and a half (the old one breathes out first)
+    if (form !== this.form || (allDone && this.t - this.composedAt > 75) || this.t - this.composedAt > 100) this.compose(f);
 
     // the music: eight bands, each with a fast level and a slow mean; a band "arrives" when it rises above its mean
     for (let k = 0; k < BANDS; k++) {
@@ -498,9 +500,13 @@ class Watercolor implements ArtworkInstance {
         // while its band plays, the site gathers small wet buds: you can watch the music feed each spot
         s.budAcc = (s.budAcc ?? 0) + f.dt * Math.max(0, lv - 0.12) * lively * 3.2;
         if (s.budAcc > 1) { s.budAcc = 0; this.bud(s, lv); }
-        // and when the band swells, a full blossom opens there (sites bloom again and cluster)
-        const fresh = s.painted < -1e8 || this.t - s.painted > 15;
-        if (fresh && this.cool[s.band] <= 0 && lv > 0.16 && (rise > 0.03 || a.onset && a.onsetStrength > 0.25)) {
+        // and a full blossom opens there when the band swells, or once it has played for a while:
+        // steady music keeps the branch flowering (sites bloom again and cluster)
+        s.charge = (s.charge ?? 0) + f.dt * Math.max(0, lv - 0.08) * lively * (rise > 0.03 ? 2.5 : 1);
+        const fresh = s.painted < -1e8 || this.t - s.painted > 5;
+        const ready = rise > 0.03 && lv > 0.16 || (a.onset && a.onsetStrength > 0.25 && lv > 0.14) || s.charge > 1.6;
+        if (fresh && this.cool[s.band] <= 0 && ready) {
+          s.charge = 0;
           const first = s.painted < -1e8;
           const c = first ? s : { ...s, x: s.x + this.rng.range(-0.045, 0.045), y: s.y + this.rng.range(-0.035, 0.04), scale: s.scale * this.rng.range(0.65, 0.9) };
           this.blossom(c, Math.min(1, lv * lively));
@@ -508,12 +514,13 @@ class Watercolor implements ArtworkInstance {
           this.cool[s.band] = 1.6;
         }
       } else if (s.kind === 'raceme') {
-        if (s.grown < 1 && lv > 0.15) this.florets(s, f, f.dt * lv * lively * 0.12 * (0.6 + 0.8 * (f.params.water ?? 1)));
-        if (s.grown >= 1 && this.t - s.lastFloret > 70) { s.grown = 0; s.lastFloret = this.t; }
+        if (s.grown < 1 && lv > 0.1) this.florets(s, f, f.dt * Math.max(lv, 0.2) * lively * 0.12 * (0.6 + 0.8 * (f.params.water ?? 1)));
+        // a finished raceme sheds and a new one starts beside it
+        if (s.grown >= 1 && this.t - s.lastFloret > 22) { s.grown = 0; s.lastFloret = this.t; s.x += this.rng.range(-0.025, 0.025); s.len *= this.rng.range(0.85, 1.1); }
         if (s.grown >= 1 && s.lastFloret === 0) s.lastFloret = this.t;
       } else if (s.kind === 'stem') {
-        if (s.grown < 1 && lv > 0.15) this.stem(s, f.dt * lv * lively * 0.1);
-        if (s.grown >= 1 && this.t - s.painted > 70) { s.grown = 0; s.x += this.rng.range(-0.03, 0.03); s.y = this.rng.range(0.05, 0.12); }
+        if (s.grown < 1 && lv > 0.1) this.stem(s, f.dt * Math.max(lv, 0.2) * lively * 0.1);
+        if (s.grown >= 1 && this.t - s.painted > 22) { s.grown = 0; s.x += this.rng.range(-0.03, 0.03); s.y = this.rng.range(0.05, 0.12); }
       }
     }
     // a big moment: every band that is playing blooms at once

@@ -387,7 +387,7 @@ class Fluid implements ArtworkInstance {
 export const fluid: ArtworkDef = {
   id: 'fluid',
   name: 'Fluid',
-  collection: 'Signal',
+  collection: 'Flow',
   blurb: 'Dye in moving water, a real fluid simulation the music stirs: nebula rings, colliding jets, incense smoke, orbiting pens, sinking ink drops, marbled paper.',
   palettes,
   roles: ['Water', 'Low', 'Mid', 'High'],

@@ -114,7 +114,7 @@ class Wave extends FlowArt {
 export const wave: ArtworkDef = {
   id: 'wave',
   name: 'Wave',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'The music as one line across the middle; every past moment drifts upward from it like ripples leaving a string, reflected below as if on still water.',
   palettes,
   roles: ['Background', 'Center line', 'Outer lines'],

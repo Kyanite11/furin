@@ -196,7 +196,7 @@ function smoothstep01(a: number, b: number, x: number) { const t = Math.min(1, M
 export const ridges: ArtworkDef = {
   id: 'ridges',
   name: 'Ridges',
-  collection: 'Signal',
+  collection: 'Line',
   blurb: 'The last few seconds of sound as ridgelines receding into the dusk. Bass in the middle, highs to the sides.',
   palettes,
   roles: ['Background', 'Near', 'Far'],

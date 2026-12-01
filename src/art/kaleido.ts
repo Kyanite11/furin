@@ -108,7 +108,7 @@ class Kaleido extends FlowArt {
 export const kaleido: ArtworkDef = {
   id: 'kaleido',
   name: 'Kaleidoscope',
-  collection: 'Cosmos',
+  collection: 'Flow',
   blurb: 'Mirrored wedges around the center. In one wedge the music draws its spectrum, its peaks and its wave; the mirrors make a mandala that flows outward.',
   palettes,
   roles: ['Background', 'Curve', 'Beads', 'Thread'],

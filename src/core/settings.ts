@@ -26,6 +26,15 @@ export class Settings {
       if (s) { s.params = { ...s.params, path: 2, shape: 2, size: 0.6, speed: 0.55 }; s.palette = 'cream'; s.variant = 0; this.save(); }
       prefs.set('migrated.slinkyHelix', true);
     }
+    // One-time (round 14): Orb opens on the Spiral shell; Singularity's zoom range was remapped (start pulled back)
+    if (!prefs.get('migrated.r14', false)) {
+      const o = this.all.orb;
+      if (o) { o.params = { ...o.params, form: 2, size: 0.95, trail: 0.5 }; o.palette = 'orchid'; o.variant = 0; }
+      const g = this.all.singularity;
+      if (g?.params) g.params.zoom = 0.35;
+      if (o || g) this.save();
+      prefs.set('migrated.r14', true);
+    }
   }
   defaults(id: string): ArtSettings {
     const d = this.defs.get(id);

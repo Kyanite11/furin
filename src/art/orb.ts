@@ -13,9 +13,9 @@ const MER = 12;
 
 const palettes: Palette[] = [
   // background, south (bass), north (treble)
+  { id: 'orchid', name: 'Orchid', colors: ['#09060b', '#c77dff', '#ffd6f0'], dark: true },
   { id: 'ember', name: 'Ember', colors: ['#0a0708', '#ff8a5c', '#ffe7c2'], dark: true },
   { id: 'glacier', name: 'Glacier', colors: ['#04070b', '#58a6ff', '#e9f6ff'], dark: true },
-  { id: 'orchid', name: 'Orchid', colors: ['#09060b', '#c77dff', '#ffd6f0'], dark: true },
   { id: 'gold', name: 'Gold', colors: ['#080705', '#c9a24a', '#fff4d1'], dark: true },
 ];
 
@@ -221,13 +221,13 @@ class Orb extends FlowArt {
 export const orb: ArtworkDef = {
   id: 'orb',
   name: 'Orb',
-  collection: 'Signal',
+  collection: 'Form',
   blurb: 'A turning wireframe sculpture in four kinetic forms: classic globe with waveform halo, counter-rotating gyroscope, spiral shell, or harmonic torus.',
   palettes,
   roles: ['Background', 'South (bass)', 'North (treble)'],
   tint: 1,
   controls: [
-    { id: 'form', label: 'Form', hint: '3D geometry of the wireframe sculpture', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Globe', 'Gyroscope', 'Spiral', 'Torus'][Math.round(v)] ?? '' },
+    { id: 'form', label: 'Form', hint: '3D geometry of the wireframe sculpture', min: 0, max: 3, step: 1, default: 2, hidden: true, format: (v) => ['Globe', 'Gyroscope', 'Spiral', 'Torus'][Math.round(v)] ?? '' },
     { id: 'size', label: 'Zoom', hint: 'Scale of the 3D sculpture', min: 0.55, max: 1.45, step: 0.01, default: 1, group: 'camera' },
     { id: 'trail', label: 'Trail', hint: 'How long its light lingers', min: 0, max: 1, step: 0.01, default: 0.4 },
   ],
@@ -236,9 +236,9 @@ export const orb: ArtworkDef = {
   create: (ctx) => new Orb(ctx),
   draggable: true,
   variants: [
+    { name: 'Spiral Shell', params: { form: 2, size: 0.95, trail: 0.5 }, palette: 'orchid' },
     { name: 'Classic Globe', params: { form: 0, size: 1.0, trail: 0.4 }, palette: 'ember' },
     { name: 'Gyroscope', params: { form: 1, size: 1.05, trail: 0.65 }, palette: 'glacier' },
-    { name: 'Spiral Shell', params: { form: 2, size: 0.95, trail: 0.5 }, palette: 'orchid' },
     { name: 'Harmonic Torus', params: { form: 3, size: 1.05, trail: 0.72 }, palette: 'gold' },
   ],
 };

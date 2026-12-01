@@ -56,18 +56,33 @@ body:not(.idle) .chrome { transition-duration: 160ms; }
 .bar .bell-btn { color: var(--fg); }
 .bar .bell .strip { transform-origin: 12px 10.2px; transform-box: view-box; }
 .bar .now {
-  display: flex; flex-direction: column; justify-content: center; gap: 5px;
-  min-width: 164px; max-width: 256px; padding: 0 14px 0 8px; height: 100%;
-  cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  min-width: 176px; max-width: 280px; padding: 0 12px; margin: 0 4px 0 2px; height: 42px;
+  cursor: pointer; text-align: left; border-radius: var(--r-control);
+  transition: background-color var(--t-fast) var(--ease-out);
 }
-.bar .now:hover .art-name { color: var(--fg); }
+.bar .now:hover { background: var(--wash); }
+.bar .now:active { background: var(--wash-strong); }
+.now-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .art-name {
   font: 300 18px/1 var(--font-display); letter-spacing: 0.01em; color: var(--fg);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
-.src-line { display: flex; align-items: center; gap: 8px; height: 12px; }
-.src-name { font-size: 11px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.01em; }
-canvas.meter { width: 56px; height: 12px; flex: none; }
+.src-line { display: flex; align-items: center; gap: 6px; height: 12px; min-width: 0; }
+.src-name {
+  font-size: 11px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.01em;
+  transition: color var(--t-fast) var(--ease-out);
+}
+.bar .now:hover .src-name { color: var(--fg-1); }
+/* a small caret says the music line opens the chooser; it firms up on hover */
+.src-cue {
+  flex: none; width: 5px; height: 5px; margin: 1px 0 0 1px;
+  border-right: 1.25px solid currentColor; border-bottom: 1.25px solid currentColor;
+  color: var(--fg-3); transform: rotate(-135deg) translate(-1px, -1px);
+  transition: color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+}
+.bar .now:hover .src-cue { color: var(--fg-1); transform: rotate(-135deg) translate(0, 0); }
+canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity: 0.9; }
 .bar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 5px; flex: none; }
 @media (max-width: 600px) {
   .bar { left: 12px; right: 12px; transform: none; justify-content: space-between; padding: 0 4px 0 6px; }
@@ -246,7 +261,8 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 .live-pill:hover { color: var(--fg); background: var(--wash-strong); }
 .live-pill[aria-pressed='true'] {
   color: var(--fg);
-  background: color-mix(in oklab, var(--accent) 24%, var(--wash));
+  background: color-mix(in oklab, var(--accent) 30%, var(--wash));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 50%, transparent);
 }
 .live-pill[aria-pressed='true']::before {
   background: var(--accent); box-shadow: none;
@@ -284,11 +300,22 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 }
 
 /* ---------- evolve wander icon ---------- */
-.wander { width: 22px; height: 22px; margin: -3px 6px -3px auto; border-radius: 6px; color: var(--fg-3); display: inline-grid; place-items: center; }
-.wander svg { width: 14px; height: 14px; }
-.wander:hover { color: var(--fg); background: var(--wash); }
-.wander[aria-pressed='true'] { color: var(--accent); }
+.wander {
+  width: 22px; height: 22px; margin: -3px 6px -3px auto; border-radius: 6px; color: var(--fg-3); display: inline-grid; place-items: center;
+  opacity: 0.6; transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+}
+.wander svg { width: 13px; height: 13px; }
+.wander:hover { color: var(--fg); background: var(--wash); opacity: 1; }
+/* evolving: the icon sits in a small lit well, clearly different from held-still */
+.wander[aria-pressed='true'] {
+  color: var(--accent); opacity: 1;
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent);
+}
 .sl.wandering .sl-fill { opacity: 0.65; }
+.sl.wandering .sl-label::after, .seg-row.wandering .sl-label::after {
+  content: 'evolving'; margin-left: 7px; font-size: 10px; letter-spacing: 0.04em; color: var(--accent); opacity: 0.85;
+}
 
 /* ---------- text buttons ---------- */
 .tb {
@@ -380,12 +407,12 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
 .tile-frame {
   position: relative; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden;
   isolation: isolate; transform: translateZ(0);
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.12);
 }
 .tile-frame::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit;
   pointer-events: none; z-index: 2;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 0 transparent;
   transition: box-shadow var(--t-fast) var(--ease-out);
 }
 .tile-frame canvas {

@@ -389,7 +389,7 @@ class Hallway implements ArtworkInstance {
 export const hallway: ArtworkDef = {
   id: 'hallway',
   name: 'Hallway',
-  collection: 'Signal',
+  collection: 'Form',
   blurb: 'An architectural corridor shaped by the music: glowing columns, light lanes, vaulted arches or monoliths receding into mist over a dark mirrored floor.',
   palettes,
   roles: ['Background', 'Low bands', 'High bands', 'Architecture'],

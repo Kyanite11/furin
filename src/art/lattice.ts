@@ -126,14 +126,16 @@ class Lattice implements ArtworkInstance {
           y = ly;
           tilt = 1.15;
         } else {
-          // 3: Mobius Weave — braided figure-eight infinity ribbon shell
-          const lx = Math.cos(th) * r * 0.48 + r * 0.46;
-          const ly = Math.sin(th) * r * 0.68;
-          const twist = phi * 0.5;
-          const rx = lx * Math.cos(twist) - ly * Math.sin(twist);
-          const ry = lx * Math.sin(twist) + ly * Math.cos(twist);
-          x = rx * Math.cos(phi); z = rx * Math.sin(phi); y = ry;
-          tilt = 0.35;
+          // 3: Möbius weave: each loop is a flat ellipse standing on a ring around the axis; going once
+          // round, the ellipses turn half a turn about their own centres, so together they trace a
+          // one-sided Möbius band (the loops never pass through the middle)
+          const u = Math.cos(th) * r * 0.36, w = Math.sin(th) * r * 0.1;
+          const tw = (phi - this.spin) * 0.5 + this.spin * 0.35;
+          const ru = u * Math.cos(tw) - w * Math.sin(tw);
+          const rv = u * Math.sin(tw) + w * Math.cos(tw);
+          const lx = r * 0.78 + ru;
+          x = lx * Math.cos(phi); z = lx * Math.sin(phi); y = rv;
+          tilt = 0.62;
         }
 
         const y2 = y * Math.cos(tilt) + z * Math.sin(tilt);

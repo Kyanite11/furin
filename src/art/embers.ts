@@ -155,7 +155,7 @@ class Embers extends FlowArt {
 export const embers: ArtworkDef = {
   id: 'embers',
   name: 'Embers',
-  collection: 'Cosmos',
+  collection: 'Flow',
   blurb: 'Sparks from a line of coals laid out like a keyboard, bass to treble. Each band throws sparks as loud as it plays; beats are updrafts.',
   palettes,
   roles: ['Background', 'Hot', 'Cooling'],

@@ -127,7 +127,7 @@ class LightFall extends FlowArt {
 export const lightfall: ArtworkDef = {
   id: 'lightfall',
   name: 'Light Fall',
-  collection: 'Cosmos',
+  collection: 'Flow',
   blurb: 'Luminous threads pouring as a waterfall, twin cascades, fountain or draped curtain. Each thread glows with its band and carries beat pulses.',
   palettes,
   roles: ['Background', 'Center (bass)', 'Edges (treble)', 'Pulses'],

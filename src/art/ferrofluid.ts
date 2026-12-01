@@ -272,7 +272,7 @@ class Ferrofluid implements ArtworkInstance {
 export const ferrofluid: ArtworkDef = {
   id: 'ferrofluid',
   name: 'Ferrofluid',
-  collection: 'Signal',
+  collection: 'Form',
   blurb: 'A drop of black magnetic liquid under studio lights. Every spike is a band: treble crowns the top, bass rises from below.',
   palettes,
   roles: ['Backdrop', 'Liquid', 'Key light', 'Rim light', 'Backdrop glow'],

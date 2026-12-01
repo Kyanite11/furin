@@ -44,18 +44,24 @@ import { watercolor } from './watercolor';
 import { bloom } from './bloom';
 
 // Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 → Tunnel), terrain (round 11 → Ridges Terrain Mesh), feathers (round 12: thin, and the music barely showed).
-// Gallery order: hypnotic, atmospheric eye-candy leads; technical analyzers follow cleanly below.
+// Gallery order: groups from the most loved and most alive down to the analyzers; favourites lead each group.
 export const ARTWORKS: ArtworkDef[] = [
+  // Flow
+  fluid, lightfall, kaleido, mandala, cymatics, embers,
+  // Line
+  harmonics, wisp, strings, slipstream, wave, ridges, contours, mesh, scope,
   // Cosmos
-  singularity, tunnel, kaleido, lightfall, binary, corona, warp, rings, mandala, aurora, embers,
-  // Signal
-  slipstream, wisp, harmonics, ferrofluid, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
+  tunnel, rings, singularity, binary, corona, warp,
+  // Form
+  orb, ferrofluid, bounce, hallway,
+  // Painterly
+  impression, nocturne, watercolor, wash, sumi, bloom,
+  // Landscape
+  horizon, aurora, caustics, nightdrive, rain,
   // Poster
   slinky, deco, solstice, orbits, lattice,
-  // Landscape
-  horizon, nightdrive, caustics, rain,
-  // Painterly
-  impression, nocturne, wash, watercolor, sumi, bloom,
+  // Meters
+  spectrum, studio,
 ];
-export const COLLECTIONS = ['Cosmos', 'Signal', 'Poster', 'Landscape', 'Painterly'] as const;
+export const COLLECTIONS = ['Flow', 'Line', 'Cosmos', 'Form', 'Painterly', 'Landscape', 'Poster', 'Meters'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);
