@@ -200,7 +200,7 @@ void main() {
   vLocal = c;
   vec3 col = scene(p);
   // each dash is mixed a little differently on the palette
-  float jv = (hh(vec2(id, uSeed + 9.0)) - 0.5) * 0.5;
+  float jv = (hh(vec2(id, uSeed + 9.0)) - 0.5) * 0.36;
   vec3 jh = (vec3(hh(vec2(id, 1.0 + uSeed)), hh(vec2(id, 2.0 + uSeed)), hh(vec2(id, 4.0 + uSeed))) - 0.5) * 0.16;
   vCol = max(col * (1.0 + jv) + jh * col, 0.0);
   vSeed = hh(vec2(id, uSeed * 2.0)) * 50.0;
@@ -325,7 +325,8 @@ class Nocturne implements ArtworkInstance {
     const scene = Math.round(f.params.scene ?? 0);
     if (scene !== this.lastScene) { this.primed = 0; this.placeStars(scene, A); }
     this.lastScene = scene;
-    this.time += f.dt * (0.5 + 1.2 * a.energySlow);
+    // the sky turns slowly; the music leans on it rather than shaking it
+    this.time += f.dt * (0.25 + 0.5 * a.energySlow);
     this.swirl = env(this.swirl, (0.35 + 0.9 * a.energySlow * lively) * (0.4 + 1.2 * (f.params.swirl ?? 0.5)), f.realDt, 1.5, 4);
     this.warm = env(this.warm, a.centroid, f.realDt, 1.5, 3);
     // stars: each listens to one band
@@ -333,17 +334,18 @@ class Nocturne implements ArtworkInstance {
       const k0 = Math.floor((i / STARS) * (SPEC_N - 8)), k1 = Math.floor(((i + 1) / STARS) * (SPEC_N - 8)) + 4;
       let v = 0;
       for (let k = k0; k < k1; k++) v = Math.max(v, a.spectrum[k]);
-      this.lv[i] = env(this.lv[i], v, f.realDt, 0.08, 0.7);
+      this.lv[i] = env(this.lv[i], v, f.realDt, 0.6, 2.2);   // halos swell and fade over seconds
       const [x, y] = this.home[i] ?? [0, 0];
       const lvl = Math.min(1, this.lv[i] * lively);
       this.stars.set([x, y, 0.0022 + 0.0075 * lvl * (f.params.halo ?? 0.6), lvl], i * 4);
     }
     const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
     this.kickPrev = a.kick;
-    this.moonHalo = Math.max(this.moonHalo * Math.exp(-f.realDt / 1.2), kickHit ? 0.6 + 0.4 * a.kick : 0);
+    this.moonHalo = Math.max(this.moonHalo * Math.exp(-f.realDt / 2.5), kickHit ? Math.min(1, this.moonHalo + 0.25 + 0.2 * a.kick) : 0);
 
     const ss = f.params.stroke ?? 0.6;
-    const pace = (0.1 + 1.5 * a.energyFast * lively) * (f.params.pace ?? 1) * f.motion;
+    // the painter works at the pace of the phrase, not of each hit
+    const pace = (0.15 + 1.1 * a.energySlow * lively) * (f.params.pace ?? 1) * f.motion;
     this.acc.bind();
     blendAlpha(gl);
     if (this.primed < 3) {
@@ -353,19 +355,20 @@ class Nocturne implements ArtworkInstance {
       this.strokes(f, scene, 9000 * A, 0.014 * ss, 1);
       this.primed++;
     }
-    this.strokes(f, scene, 30 * A * pace, 0.03 * ss, 0.9);
-    this.strokes(f, scene, 140 * A * pace, 0.017 * ss, 0.92);
+    // continuous repainting is a glaze: translucent strokes that settle in instead of popping
+    this.strokes(f, scene, 12 * A * pace, 0.03 * ss, 0.5);
+    this.strokes(f, scene, 60 * A * pace, 0.017 * ss, 0.55);
     // halos are repainted while their band plays: the music moves across the sky
     for (let i = 0; i < STARS; i++) {
       const s = this.stars.subarray(i * 4, i * 4 + 4);
-      const n = 70 * s[3] * s[3] * lively * f.dt * 60 / 4;
-      if (n >= 1) this.strokes(f, scene, n, 0.012 * ss, 0.95, [s[0], s[1], s[2] * 9 + 0.02]);
+      const n = 26 * s[3] * s[3] * lively * f.dt * 60 / 4;
+      if (n >= 1) this.strokes(f, scene, n, 0.012 * ss, 0.5, [s[0], s[1], s[2] * 9 + 0.02]);
     }
     if (this.moonHalo > 0.05) {
       const m = this.moonPos(scene, A);
-      this.strokes(f, scene, 60 * this.moonHalo, 0.014 * ss, 0.9, [m[0], m[1], 0.16]);
+      this.strokes(f, scene, 24 * this.moonHalo, 0.014 * ss, 0.5, [m[0], m[1], 0.16]);
     }
-    if (a.bigMoment) this.strokes(f, scene, 1200 * A, 0.02 * ss, 0.9);
+    if (a.bigMoment) this.strokes(f, scene, 500 * A, 0.02 * ss, 0.6);
     blendOff(gl);
     this.pShow.use().tex('uAcc', this.acc.tex).f('uPx', this.px);
     blit(gl, out);

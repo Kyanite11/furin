@@ -115,14 +115,28 @@ export class Stage {
     return true;
   }
 
+  private recoverIds: { cur?: ArtworkDef; next?: ArtworkDef } = {};
+  private recoverTries = 0;
   private recover() {
-    const ids = { cur: this.cur?.def, next: this.next?.def };
+    if (this.cur || this.next) this.recoverIds = { cur: this.cur?.def, next: this.next?.def };
+    const ids = this.recoverIds;
     this.cur = this.next = this.hover = null;
     const fresh = this.makeCanvas();
     this.canvas.replaceWith(fresh);
     this.canvas = fresh;
     this.readyFired = false;
-    if (!this.initGL()) return;
+    // after a GPU reset the browser may refuse new contexts for a while: keep trying for a minute
+    const r = createContext(this.canvas);
+    if (!r) {
+      if (this.recoverTries++ < 12) { this.lostTimer = window.setTimeout(() => this.recover(), 5000); return; }
+      this.onFail?.('webgl');
+      return;
+    }
+    this.recoverTries = 0;
+    this.gl = r.gl;
+    this.caps = r.caps;
+    this.allProgs = [];
+    this.finisher = new Finisher(this.gl, this.caps.floatRT, (n, s) => this.program(n, s, this.allProgs));
     if (ids.next || ids.cur) this.setArtwork((ids.next || ids.cur)!, true);
     this.start();
   }

@@ -18,6 +18,7 @@ const MAXN = 256;
 const FRAG = PRELUDE + `
 uniform sampler2D uH;     // spike heights, by lattice index
 uniform float uDome;
+uniform float uDome0;   // 1 when the spikes are a lattice (tips can glow)
 uniform vec4 uLobe[12];   // molten form: lobe direction, height
 uniform float uAspect, uTime, uN, uW, uSharp, uYaw, uTilt, uZoom, uBulge, uWobble, uHmax, uSteps;
 uniform vec3 uBg, uLiquid, uKey, uRim, uGlow;
@@ -55,6 +56,7 @@ vec3 toObj(vec3 p) {
   return vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
 }
 
+float gTip = 0.0;   // how high the spike under the last sample stands (0..1)
 float map(vec3 p, out float prof) {
   vec3 q = toObj(p);
   float r = length(q);
@@ -73,6 +75,7 @@ float map(vec3 p, out float prof) {
   float h = texelFetch(uH, ivec2(int(sf.x), 0), 0).r;
   float pr = clamp(1.0 - sf.y / uW, 0.0, 1.0);
   prof = pr;
+  gTip = clamp(h / max(uHmax, 1e-3), 0.0, 1.0);
   // spikes are concave cones; the molten form has soft domes instead
   float shape = mix(pow(pr, uSharp), pr * pr * (3.0 - 2.0 * pr), uDome);
   return r - (1.0 + uBulge + wob + h * shape);
@@ -119,14 +122,17 @@ void main() {
     float best = 1e9, bestT = t, prof = 0.0;
     bool hit = false;
     // the field is steep near spikes: take careful steps
+    // the surface lies wholly inside this shell, so a ray outside it may safely jump to it
+    float shell = 1.0 + uBulge + uWobble + uHmax + 0.03;
     for (int i = 0; i < 160 + uZero_; i++) {
       if (float(i) >= uSteps) break;
+      vec3 pos = ro + rd * t;
       float pr;
-      float d = map(ro + rd * t, pr);
+      float d = map(pos, pr);
       float ratio = d / t;
       if (ratio < best) { best = ratio; bestT = t; }
       if (d < 0.0012 * t) { hit = true; prof = pr; break; }
-      t += d * 0.32;
+      t += max(d * 0.32, length(pos) - shell);
       if (t > tEnd) break;
     }
     // silhouette anti-aliasing: a near miss still covers part of the pixel
@@ -136,7 +142,7 @@ void main() {
       float tt = hit ? t : bestT;
       vec3 pos = ro + rd * tt;
       vec3 n = normalAt(pos);
-      if (!hit) { float pr; map(pos, pr); prof = pr; }
+      { float pr; map(pos, pr); prof = pr; }   // (also refreshes gTip at the surface)
       float ndv = max(dot(n, -rd), 0.0);
       float fres = 0.06 + 0.94 * pow(1.0 - ndv, 5.0);
       vec3 refl = studio(reflect(rd, n));
@@ -144,6 +150,8 @@ void main() {
       float ao = 0.55 + 0.45 * smoothstep(0.0, 0.7, prof);
       float diff = max(dot(n, normalize(vec3(-0.55, 0.62, 0.56))), 0.0);
       vec3 s = uLiquid * (0.12 + 0.5 * diff) * ao + refl * mix(0.32, 1.0, fres) * mix(0.7, 1.0, ao);
+      // charged tips: a spike whose band is playing glows faintly at its point
+      s += uRim * pow(prof, 7.0) * gTip * gTip * 0.9 * uDome0;
       col = mix(col, s, cover);
     }
   }
@@ -169,6 +177,8 @@ class Ferrofluid implements ArtworkInstance {
   private waves: number[] = [];
   private kickPrev = 0;
   private bulge = 0;
+  private pulse = 0;
+  private ripple = 0;
   private jitter = new Float32Array(MAXN);
   private lobes = new Float32Array(48);
   constructor(private ctx: ArtContext) {
@@ -198,6 +208,10 @@ class Ferrofluid implements ArtworkInstance {
     const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
     this.kickPrev = a.kick;
     if (kickHit && this.waves.length < 3) this.waves.push(0);
+    // a magnetic pulse: each kick pulls the spikes in for a moment, and they spring back out
+    this.pulse = kickHit ? Math.min(1, this.pulse + 0.7 * a.kick + 0.2) : this.pulse * Math.exp(-f.realDt / 0.22);
+    // a slow ripple travels around the drop, so the field is never still
+    this.ripple += f.dt * (0.6 + 1.2 * a.energySlow) * f.motion;
     this.waves = this.waves.map((w) => w + f.dt * 0.9).filter((w) => w < 1.3);
     let bass = 0;
     for (let k = 0; k < 8; k++) bass += this.sm[k] / 8;
@@ -213,7 +227,10 @@ class Ferrofluid implements ArtworkInstance {
       // a beat climbs from the bottom
       let w = 0;
       for (const wv of this.waves) { const d = (1 - u) - wv; w += Math.exp(-d * d * 60) * (1 - wv / 1.3); }
-      let h = tall * (0.12 + 0.88 * Math.min(1.2, v * lively * 1.1)) * (0.85 + 0.3 * this.jitter[i]) + 0.07 * w;
+      // the lattice point's longitude, for the travelling ripple
+      const lon = ((i * 2.399963) % (Math.PI * 2));
+      const rip = 0.5 + 0.5 * Math.sin(lon * 3 - this.ripple * 1.4 + z * 2.5);
+      let h = (tall * (0.12 + 0.88 * Math.min(1.2, v * lively * 1.1)) * (0.75 + 0.3 * this.jitter[i] + 0.25 * rip) + 0.07 * w) * (1 - 0.6 * this.pulse);
       if (form === 3) h *= Math.exp(-z * z * 9) * 1.15 + 0.06;   // crown: spikes ring the equator
       this.h[i] = h;
       hmax = Math.max(hmax, h);
@@ -242,8 +259,8 @@ class Ferrofluid implements ArtworkInstance {
     const zoom = 0.7 + 0.8 * (f.params.zoom ?? 0.5);
     const c = this.pal.colors.map(lin);
     this.p.use().tex('uH', this.tex).f('uAspect', f.aspect).f('uTime', f.time)
-      .f('uN', N).f('uW', W).f('uSharp', sharp).f('uDome', form === 2 ? 1 : 0)
-      .f('uYaw', this.yaw + f.orbit.yaw).f('uTilt', 0.18 + 0.5 * ((f.params.tilt ?? 0.4) - 0.5) + 0.06 * Math.sin(f.time * 0.05) + f.orbit.pitch)
+      .f('uN', N).f('uW', W).f('uSharp', sharp).f('uDome', form === 2 ? 1 : 0).f('uDome0', form === 2 ? 0 : 1)
+      .f('uYaw', this.yaw + f.orbit.yaw).f('uTilt', 0.18 + 0.5 * ((f.params.tilt ?? 0.4) - 0.5) + 0.16 * Math.sin(f.time * 0.07) + f.orbit.pitch)
       .f('uZoom', zoom).f('uBulge', -0.04 + 0.08 * this.bulge).f('uWobble', form === 2 ? 0.07 + 0.05 * this.bulge : 0.02)
       .f('uHmax', hmax + 0.08).f('uSteps', this.ctx.tier >= 2 ? 150 : 96)
       .v3('uBg', c[0]).v3('uLiquid', c[1]).v3('uKey', c[2]).v3('uRim', c[3]).v3('uGlow', c[4]);
