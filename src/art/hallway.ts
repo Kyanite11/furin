@@ -12,7 +12,7 @@ const HIST = 128;
 const FRAG = PRELUDE + `
 uniform sampler2D uHist;
 uniform float uAspect, uHead, uScroll, uTravel, uTime;
-uniform float uSway, uEyeY, uHalfW, uEnergy, uReflect;
+uniform float uSway, uEyeY, uHalfW, uEnergy, uReflect, uFov;
 uniform int uStyle;
 uniform vec3 uBg, uLo, uHi, uEdge;
 
@@ -199,7 +199,7 @@ void main() {
   float Hf = -0.58;
   float Hc = 0.72;
   vec3 ro = vec3(uSway * 0.22 * W, uEyeY, 0.0);
-  vec3 rd = normalize(vec3(p.x, p.y + 0.03, 0.92));
+  vec3 rd = normalize(vec3(p.x, p.y + 0.03, uFov));
 
   // Distant atmospheric mist colour at the vanishing point (subtle, never flashing)
   vec3 mist = mix(uBg, mix(uLo, uHi, 0.45), 0.10 + 0.14 * uEnergy);
@@ -365,12 +365,13 @@ class Hallway implements ArtworkInstance {
     const width = 0.72 + 0.78 * (f.params.width ?? 0.5);
     const eyeY = -0.34 + 0.62 * (f.params.height ?? 0.45);
     const reflect = 0.25 + 1.1 * (f.params.reflect ?? 0.7);
+    const fov = 0.62 + 0.72 * (f.params.zoom ?? 0.42);
 
     const c = this.pal.colors.map(lin);
     this.p.use().tex('uHist', this.tex)
       .f('uAspect', f.aspect).f('uHead', this.head).f('uScroll', this.scroll).f('uTravel', travel).f('uTime', f.time)
       .f('uSway', (f.params.sway ?? 0.4) * Math.sin(this.sway))
-      .f('uEyeY', eyeY).f('uHalfW', width).f('uEnergy', Math.min(1, this.energy)).f('uReflect', reflect)
+      .f('uEyeY', eyeY).f('uHalfW', width).f('uEnergy', Math.min(1, this.energy)).f('uReflect', reflect).f('uFov', fov)
       .i('uStyle', style)
       .v3('uBg', c[0]).v3('uLo', c[1]).v3('uHi', c[2]).v3('uEdge', c[3]);
     blit(gl, out);
@@ -390,6 +391,7 @@ export const hallway: ArtworkDef = {
     { id: 'style', label: 'Architecture', hint: 'Structural form of the corridor', min: 0, max: 4, step: 1, default: 0, hidden: true, format: (v) => ['Columns', 'Light lanes', 'Tiles', 'Vault', 'Monoliths'][Math.round(v)] ?? '' },
     { id: 'speed', label: 'Speed', hint: 'How fast time streams down the hall', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'reflect', label: 'Reflection', hint: 'Gloss of the dark stone floor', min: 0, max: 1, step: 0.01, default: 0.7 },
+    { id: 'zoom', label: 'Zoom', hint: 'Wide dramatic perspective or deep telephoto corridor', min: 0, max: 1, step: 0.01, default: 0.42, group: 'camera' },
     { id: 'width', label: 'Width', hint: 'Intimate passage to grand cathedral', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
     { id: 'height', label: 'Eye height', hint: 'Low floor skim to gallery height', min: 0, max: 1, step: 0.01, default: 0.45, group: 'camera' },
     { id: 'sway', label: 'Sway', hint: 'Gentle camera drift and roll', min: 0, max: 1, step: 0.01, default: 0.4, group: 'camera' },

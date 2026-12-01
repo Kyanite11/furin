@@ -111,56 +111,76 @@ class Ridges extends FlowArt {
       blit(gl, this.fb.read);
     }
     const height = 0.22 + 0.26 * (f.params.height ?? 0.5);
+    const zoom = 0.72 + 0.65 * (f.params.zoom ?? 0.45);
+    const wire = (f.params.wire ?? 0) > 0.5;
     const near = this.col(1), far = this.col(2);
+    // Track longitudinal mesh vertices when Terrain Wireframe mode is enabled
+    const cols = 19;
+    const gridX = wire ? new Float32Array((LINES + 1) * cols) : null;
+    const gridY = wire ? new Float32Array((LINES + 1) * cols) : null;
+    const gridF = wire ? new Float32Array(LINES + 1) : null;
+
     // far to near, so nearer ridges cover the ones behind
     for (let j = LINES; j >= 0; j--) {
       const spec = j === 0 ? this.cur : this.hist[(this.head - (j - 1) + LINES * 2) % LINES];
       const d = j === 0 ? 0 : (j - 1 + frac) / LINES;     // 0 front .. 1 back
       const s = 1 / (1 + d * 2.6);
       const base = 0.86 - 0.78 * s;
-      const W = A * 1.35 * s;
+      const W = A * 1.35 * zoom * s;
       const pts = this.pts;
       pts.length = 0;
       const fill = this.fill;
       let o = 0;
       // the far ridges dissolve gradually into the dusk
       const fade = Math.pow(1 - d, 0.8) * (1 - smoothstep01(0.35, 1, d));
+      if (gridF) gridF[j] = fade;
       const hw = this.px * (j === 0 ? 1.6 : 1.0 + 0.4 * s);
       for (let i = 0; i < PTS; i++) {
         const u = i / (PTS - 1);
-        const m = Math.abs(u - 0.5) * 2;                    // 0 centre (bass) .. 1 edge (highs)
+        const m = Math.abs(u - 0.5) * 2;                    // 0 center (bass) .. 1 edge (highs)
         const fk = Math.pow(m, 1.25) * (SPEC_N - 1.001);
         // Catmull-Rom between bars: smooth peaks, no corners
         const k1 = Math.floor(fk), t = fk - k1;
         const p0 = spec[Math.max(0, k1 - 1)], p1 = spec[k1], p2 = spec[Math.min(SPEC_N - 1, k1 + 1)], p3 = spec[Math.min(SPEC_N - 1, k1 + 2)];
         let v = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
-        // contrast: a quiet floor with peaks that stand up out of it
         v = Math.max(0, v - 0.18) / 0.82;
         v = v * v * (1.6 - 0.6 * v);
-        // only the very ends flatten out, so the range sits in the frame
         const taper = Math.min(1, Math.sin(Math.PI * u) * 3);
         const x = cx + (u - 0.5) * W;
         const y = base + v * height * s * taper;
-        // peaks glow brighter than the valleys
         pts.push(x, y, hw, fade * (0.45 + 0.9 * Math.min(1, v * 1.3)));
         fill[o++] = x; fill[o++] = y;
         fill[o++] = x; fill[o++] = base - 0.002;
+        if (gridX && gridY && i % 5 === 0) {
+          const ci = i / 5;
+          if (ci < cols) { gridX[j * cols + ci] = x; gridY[j * cols + ci] = y; }
+        }
       }
-      // hide what's behind this ridge; the farthest ridges hide less and less, so
-      // they dissolve instead of vanishing
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(this.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fill, 0, o);
-      this.pFill.use().f('uAspect', A).f('uOcc', 1 - smoothstep01(0.5, 1, d));
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, o / 2);
-      gl.bindVertexArray(null);
-      // and draw the ridge itself
+      if (!wire) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bindVertexArray(this.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, fill, 0, o);
+        this.pFill.use().f('uAspect', A).f('uOcc', 1 - smoothstep01(0.5, 1, d));
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, o / 2);
+        gl.bindVertexArray(null);
+      }
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       const c = near.map((x, i) => x + (far[i] - x) * Math.min(1, d * 1.3));
-      this.line(pts, c, c, j === 0 ? 1.2 : 0.95, j === 0 ? 5 : 0, 0);
+      this.line(pts, c, c, j === 0 ? 1.2 : wire ? 0.65 : 0.95, j === 0 ? 5 : 0, 0);
+    }
+    // Longitudinal perspective survey lines in Terrain Mesh mode (silky smooth, zero stutter)
+    if (wire && gridX && gridY && gridF) {
+      for (let ci = 0; ci < cols; ci++) {
+        const pts = this.pts;
+        pts.length = 0;
+        for (let j = 0; j <= LINES; j++) {
+          pts.push(gridX[j * cols + ci], gridY[j * cols + ci], this.px * 0.75, gridF[j] * 0.55);
+        }
+        this.line(pts, near, far, 0.55, 0, 1.2);
+      }
     }
   }
   dispose() {
@@ -182,12 +202,19 @@ export const ridges: ArtworkDef = {
   roles: ['Background', 'Near', 'Far'],
   tint: 1,
   controls: [
+    { id: 'wire', label: 'Style', hint: 'Solid silhouetted ridges or wireframe terrain mesh', min: 0, max: 1, step: 1, default: 0, format: (v) => (v > 0.5 ? 'Terrain' : 'Ridges') },
     { id: 'speed', label: 'Speed', hint: 'How fast the ridges recede', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'height', label: 'Height', hint: 'How tall the peaks rise', min: 0, max: 1, step: 0.01, default: 0.65 },
     { id: 'moon', label: 'Moon', hint: 'A low moon behind the range', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'On' : 'Off') },
+    { id: 'zoom', label: 'Zoom', hint: 'Narrow range or wide panoramic terrain', min: 0, max: 1, step: 0.01, default: 0.45, group: 'camera' },
   ],
   finish: { grain: 0.05, bloom: 0.06, vignette: 0.2, lift: [0.004, 0.003, 0.005], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Ridges(ctx),
-  variants: [{ name: 'Dusk', palette: 'dusk' }, { name: 'Night paper', palette: 'paper', params: { height: 0.9 } }, { name: 'Sea', palette: 'sea', params: { speed: 0.8, moon: 0 } }, { name: 'Ember', palette: 'ember', params: { speed: 0.2, height: 0.5 } }],
+  variants: [
+    { name: 'Dusk Ridges', params: { wire: 0, speed: 0.5, height: 0.65, moon: 1, zoom: 0.45 }, palette: 'dusk' },
+    { name: 'Terrain Mesh', params: { wire: 1, speed: 0.55, height: 0.72, moon: 1, zoom: 0.72 }, palette: 'sea' },
+    { name: 'Night Paper', params: { wire: 0, speed: 0.45, height: 0.9, moon: 1, zoom: 0.5 }, palette: 'paper' },
+    { name: 'Ember Survey', params: { wire: 1, speed: 0.35, height: 0.6, moon: 0, zoom: 0.6 }, palette: 'ember' },
+  ],
 };

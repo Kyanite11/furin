@@ -4,6 +4,21 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Rounds 8–11 brief & running backlog (2026-11-30)
+
+**Done in rounds 8–11:**
+- [x] **UI / UX overhaul:** flat, borderless translucent frosted glass (`blur(22px) saturate(1.75)`), guaranteed contrast over white paper (`Sumi`), explicit Dark/Light toggle (`D`), persistent side-by-side Gallery + Tune with one-click canvas toggle, eye-candy Gallery order, crisp rounded tile hover, named Variants (no `1 2 3 4 5` or duplicate rows), widow-free Live card, `Input gain` / `Reactivity` labels, American English across the entire app.
+- [x] **Critical fixes:** Corona/Aurora/FlowArt Windows D3D11 `pow(<=0)` NaN black-pixel fix; Hallway continuous `uTravel` (no vibration); Fluid dark Nebula default + fixed light-mode ink absorption + 4 formations; Wisp live-centroid spawn + Catmull-Rom silk splines + 3D chase camera; Rings continuous 3D moon depth sorting + graceful orbit + ring shadow; Bounce 3D rotation + exact edge/ball contact + Impact control (`size: 0.3`, `impact: 0.1`); Horizon preserved as classic retro-futurist synthwave grid; Night Drive 3D perspective cars above wet asphalt; Solstice crisp Split Totem edges.
+- [x] **New artworks:** `Singularity` (Interstellar-inspired lensed black hole + tidal star stream + polar jets), `Slipstream` (chasing 3D vector lines), `Solstice` (mid-century Japanese / Bauhaus poster).
+- [x] **Upgraded & curated:** `Corridor` folded into `Tunnel` (`Square Corridor`), `Terrain` folded into `Ridges` (`Terrain Mesh`), `Zoom` added to `Singularity`, `Mesh`, `Rings`, `Hallway`, `Orb`, `Ridges`; structural 4-form variants on `Orb`, `Lattice`, `Strings`, `Slinky`, `Light Fall`, `Cymatics`, `Corona`, `Aurora`, `Fluid`, `Wisp`; true 4-scene Monet `Impression` (`Giverny Pond`, `Sunset Sea`, `River Poplars`, `Haystacks`).
+
+**Still open / prioritized next steps:**
+- [ ] **Painterly breakthrough:** rework `Watercolor`, `Sumi`, and `Wash` so music reactivity is unmistakable, fluid, and museum-grade (and explore a second flagship oil-painting piece inspired by `Impression`, e.g. nocturnal/impasto sky or expressive abstract expressionism).
+- [ ] **ProjectM-inspired engine upgrade:** true multi-scale Gaussian blur pyramid (`blur1`/`blur2`/`blur3`) in `FlowArt` for silky atmospheric bloom, plus phase-aligned waveform locking (`WaveformAligner`) for `Scope`, `Wave`, and `Slipstream`.
+- [ ] **Simple ↔ Advanced Tune mode + Camera/Post polish:** clean toggle for advanced audio/post/camera controls (optional CRT/phosphor finish, draggable 3D orbit cameras on `Singularity`, `Rings`, `Orb`, `Mesh`, `Zoom` on remaining 3D pieces).
+- [ ] **New visualizers to explore (portfolio-grade, tasteful):** Polar Curves / Spirograph harmonics, Dot Grid / Halftone relief, Particle Dance / flocking light murmuration, Textured/Refractive Glass Sphere, Audio-reactive Ferrofluid / Liquid Metal, plus more mid-century Poster & pure chasing-line studies.
+- [ ] **Final portfolio gallery curation:** elevate or cleanly retire parked/weak pieces (`Bloom`, `Feathers`, `Embers`, `Rain` polish) so every single artwork in the gallery meets a portfolio-piece bar.
+
 ## Round 7 brief (2026-11-30) — the full list, tick off as done
 
 The user's notes plus a long voice memo. Nothing here may be dropped.

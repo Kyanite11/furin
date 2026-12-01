@@ -113,38 +113,53 @@ void main() {
       }
     }
 
-    // Long-exposure photographic expressway light ribbons curving cleanly along the lanes
-    // (replaces awkward floating dots with moody Wong Kar-wai / midnight-highway light trails)
-    for (int i = 0; i < 6 + uZero_; i++) {
-      vec4 C = uCar[i];
-      if (C.w <= 0.0) continue;
-      float isOncoming = C.z;
-      vec3 lc = isOncoming < 0.5 ? vec3(1.0, 0.16, 0.11) : vec3(1.0, 0.92, 0.78);
-      // Ribbon extends smoothly in z along the lane from the car's z back along its path
-      float dz = isOncoming < 0.5 ? (C.y - z) : (z - C.y);
-      float trailLen = isOncoming < 0.5 ? 2.4 : 2.8;
-      if (dz >= -0.08 && dz <= trailLen) {
-        float along = smoothstep(-0.08, 0.05, dz) * exp(-max(dz, 0.0) / (trailLen * 0.42));
-        float distFade = smoothstep(15.0, 9.0, z) * smoothstep(0.25, 0.7, z);
-        // Subtle dark vehicle silhouette right at the head of the trail so light belongs to a real form
-        float headMask = exp(-dz * dz * 120.0);
-        float body = smoothstep(0.14, 0.08, abs(wx - C.x)) * headMask;
-        col = mix(col, uCity * 0.35, body * 0.65 * C.w * distFade);
-        // Twin sleek ribbon streaks + soft wet-asphalt reflection underneath
-        for (int s = 0; s < 2; s++) {
-          float lx = C.x + (s == 0 ? -0.075 : 0.075);
-          float dx = abs(wx - lx);
-          float ribbon = exp(-dx * dx * 1600.0) * 1.15 + exp(-dx * dx * 180.0) * 0.28;
-          col += lc * C.w * distFade * along * ribbon * (0.65 + 0.85 * headMask) * road;
-        }
-      }
-    }
-
     // Wet-road specular shimmer of the distant spectrum city skyline
     float sx0 = cx + bend(11.0);
     float refl = spec(clamp(abs(p.x - sx0) / (uAspect * 0.5), 0.0, 1.0));
     col += uLight * (0.07 + 0.06 * wetNoise) * refl * exp(-d * 9.0) * road;
     col = mix(col, mix(uSkyLo, uLight, 0.18) * 0.52, exp(-d * 48.0) * 0.68);
+  }
+
+  // True 3D perspective distant vehicles standing ABOVE the road with clean taillights & wet road reflections
+  for (int i = 0; i < 6 + uZero_; i++) {
+    vec4 C = uCar[i];
+    if (C.w <= 0.0) continue;
+    float cz = C.y;
+    float carX = cx + C.x / cz + bend(cz);
+    float baseY = hz - 0.095 / cz;
+    float halfW = 0.125 / cz;
+    float bodyH = 0.068 / cz;
+    float cabW = 0.082 / cz;
+    float cabH = 0.044 / cz;
+    float distFade = C.w * smoothstep(14.5, 9.5, cz) * smoothstep(0.65, 1.4, cz);
+    if (distFade <= 0.001) continue;
+
+    // Dark silhouetted car chassis + upper greenhouse standing vertically on the asphalt
+    float dx = abs(p.x - carX);
+    float inBody = smoothstep(halfW + 0.0015, halfW - 0.0015, dx) * smoothstep(baseY - 0.001, baseY + 0.002, p.y) * smoothstep(baseY + bodyH + 0.002, baseY + bodyH - 0.001, p.y);
+    float inCab = smoothstep(cabW + 0.0015, cabW - 0.0015, dx) * smoothstep(baseY + bodyH - 0.002, baseY + bodyH + 0.001, p.y) * smoothstep(baseY + bodyH + cabH + 0.002, baseY + bodyH + cabH - 0.001, p.y);
+    float carMask = clamp(inBody + inCab, 0.0, 1.0);
+    // Subtle moonlit roof rim so silhouette reads cleanly as a real car
+    float roofRim = smoothstep(cabW, cabW * 0.85, dx) * smoothstep(0.0025, 0.0, abs(p.y - (baseY + bodyH + cabH)));
+    vec3 carCol = uCity * 0.42 + uMoon * roofRim * 0.18;
+    col = mix(col, carCol, carMask * 0.92 * distFade);
+
+    // Twin lights mounted on the bumper at real 3D height + vertical reflection shimmering down onto wet asphalt
+    vec3 lc = C.z < 0.5 ? vec3(1.0, 0.14, 0.10) : vec3(1.0, 0.94, 0.82);
+    float lampY = baseY + bodyH * 0.54;
+    for (int s = 0; s < 2; s++) {
+      float lx = carX + (s == 0 ? -halfW * 0.72 : halfW * 0.72);
+      vec2 lp = vec2(lx, lampY);
+      float r = length(p - lp);
+      float lSize = 0.0022 + 0.0075 / cz;
+      col += lc * distFade * (smoothstep(lSize, 0.0, r) * 1.45 + exp(-r / (lSize * 4.5)) * 0.28);
+      // Soft wet-asphalt reflection strictly BELOW the road contact line (baseY)
+      if (p.y < baseY) {
+        float ry = baseY - p.y;
+        float rStretch = 0.025 + 0.14 / cz;
+        col += lc * distFade * 0.14 * exp(-abs(p.x - lx) / (lSize * 1.8)) * exp(-ry / rStretch);
+      }
+    }
   }
 
   // Overhead highway lamp arches gliding smoothly past in perspective
@@ -268,16 +283,16 @@ export const nightdrive: ArtworkDef = {
   tint: 4,
   controls: [
     { id: 'speed', label: 'Speed', hint: 'How fast you cruise down the expressway', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'traffic', label: 'Light trails', hint: 'Density of long-exposure expressway traffic ribbons', min: 0, max: 1, step: 0.01, default: 0.55 },
+    { id: 'traffic', label: 'Traffic', hint: 'Distant cars ahead and oncoming along the highway', min: 0, max: 1, step: 0.01, default: 0.35 },
     { id: 'bends', label: 'Curves', hint: 'How smoothly the highway bends toward the skyline', min: 0, max: 1, step: 0.01, default: 0.6, group: 'camera' },
   ],
   finish: { grain: 0.06, bloom: 0.08, vignette: 0.22, lift: [0.006, 0.004, 0.008], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.92 },
   ambientFps: 30,
   create: (ctx) => new NightDrive(ctx),
   variants: [
-    { name: 'Dusk Highway', params: { speed: 0.5, traffic: 0.55, bends: 0.6 }, palette: 'dusk' },
-    { name: 'Midnight Rush', params: { speed: 0.78, traffic: 0.9, bends: 0.75 }, palette: 'neon' },
-    { name: 'Rain Curves', params: { speed: 0.55, traffic: 0.5, bends: 1.0 }, palette: 'teal' },
-    { name: 'Empty Noir', params: { speed: 0.45, traffic: 0.0, bends: 0.3 }, palette: 'mono' },
+    { name: 'Empty Dusk', params: { speed: 0.5, traffic: 0.0, bends: 0.6 }, palette: 'dusk' },
+    { name: 'Midnight Traffic', params: { speed: 0.72, traffic: 0.7, bends: 0.65 }, palette: 'neon' },
+    { name: 'Rain Curves', params: { speed: 0.55, traffic: 0.35, bends: 1.0 }, palette: 'teal' },
+    { name: 'Lonely Noir', params: { speed: 0.45, traffic: 0.0, bends: 0.35 }, palette: 'mono' },
   ],
 };

@@ -1,5 +1,19 @@
 # Fūrin — Night log
 
+## Round 11 (2026-11-30, Gemini): Real frosted glass blur + contrast, Horizon revert, Zoom, 3D Night Drive, Ridges+Terrain, Orb/Lattice/Impression upgrades
+
+- **Frosted glass & contrast (`base.css`, `ui.css`, `app.ts`):** removed `@media (prefers-reduced-transparency)` `--blur: none` override that prevented blur from showing on Windows; applied `backdrop-filter: blur(22px) saturate(1.75)` directly on `.glass`, raised opacity (`0.52`/`0.56` dark, `0.64`/`0.70` light), lifted dark accent luminance, and kept active dock icons & tile titles crisp `--fg` so everything stays legible even over bright paper (`Sumi`).
+- **Horizon (`src/art/horizon.ts`):** reverted cleanly to the classic retro-futurist synthwave perspective grid + cut sun + mountain silhouette (retaining D3D11 `pow()` safety guards).
+- **Night Drive (`src/art/nightdrive.ts`):** removed flat asphalt car streaks and rebuilt optional traffic as vertical 3D perspective vehicle silhouettes + bumper taillights standing above the road with vertical reflections below (`Empty Dusk` default).
+- **Bounce & Solstice (`bounce.ts`, `solstice.ts`):** tuned Bounce defaults to `size: 0.3`, `impact: 0.1`; fixed Solstice Split Totem's center axis line with razor-sharp `box()` edges.
+- **Camera Zoom:** added `Zoom` camera sliders to `Singularity`, `Mesh`, `Rings`, `Hallway`, `Orb`, and `Ridges`.
+- **Ridges + Terrain (`waterfall.ts`, `registry.ts`):** added silky-smooth wireframe `Terrain Mesh` mode & variants to `Ridges` and retired standalone `Terrain`.
+- **Structural upgrades:**
+  - `Orb`: 4 kinetic 3D forms (`Classic Globe` + waveform halo, `Gyroscope`, `Spiral Shell`, `Harmonic Torus`).
+  - `Lattice`: 4 woven retro-futurist sculptures (`Woven Bowl`, `Hourglass Spire`, `Crown Halo`, `Mobius Weave`).
+  - `Impression`: 4 genuine Monet-inspired painted worlds (`Giverny Pond`, `Sunset Sea`, `River Poplars`, `Haystacks`) with scene-specific brushwork flow angles.
+- **Verified:** `npm.cmd run build` clean (137 ms) and live Windows WebGL2 verification (0 console/shader/network errors), including visual blur & contrast verification over `Sumi`.
+
 ## Round 10 (2026-11-30, Gemini): Singularity, Slipstream, Solstice, flat frosted glass UI, and polish
 
 - **New artworks (3):**

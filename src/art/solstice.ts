@@ -102,8 +102,8 @@ void main() {
       col = mix(col, dCol, m);
       col = mix(col, uPaper, ring(p, vec2(splitX - shift * 0.6, cy), r * 0.72, 0.0016) * 0.85);
     }
-    // Crisp central meridian axis
-    col = mix(col, uInk, smoothstep(0.0018, 0.0005, abs(p.x - splitX)) * smoothstep(0.06, 0.09, p.y) * smoothstep(0.94, 0.91, p.y));
+    // Crisp razor-edged central meridian axis (clean square ends, zero top/bottom blur)
+    col = mix(col, uInk, box(p, vec2(splitX, 0.5), vec2(0.0014, 0.43)));
   } else if (uMode == 2) {
     // 2: PHASE GRID — Swiss typographic grid of lunar phase circles reacting to 16 spectrum bands
     col = uField;

@@ -195,7 +195,8 @@ class Rings implements ArtworkInstance {
     this.cam += f.dt * (0.16 + 0.42 * orbit);
     this.azim += f.dt * (0.06 + 0.34 * orbit);
 
-    const zoom = 1.0 + (0.05 + 0.22 * orbit) * Math.sin(this.cam * 0.72) + 0.04 * Math.sin(this.cam * 0.31 + 1);
+    const userZoom = 0.62 + 0.86 * (f.params.zoom ?? 0.45);
+    const zoom = userZoom * (1.0 + (0.05 + 0.20 * orbit) * Math.sin(this.cam * 0.72) + 0.04 * Math.sin(this.cam * 0.31 + 1));
     const roll = -0.18 + (0.05 + 0.36 * orbit) * Math.sin(this.cam * 0.48);
     const panX = orbit * 0.11 * f.aspect * Math.sin(this.cam * 0.36 + 1.2);
     const panY = orbit * 0.065 * Math.cos(this.cam * 0.41);
@@ -227,6 +228,7 @@ export const rings: ArtworkDef = {
   roles: ['Space', 'Planet', 'Bands', 'Inner ring', 'Outer ring', 'Sunlight'],
   tint: 3,
   controls: [
+    { id: 'zoom', label: 'Zoom', hint: 'Pull back to frame both moons, or zoom close into the rings', min: 0, max: 1, step: 0.01, default: 0.45, group: 'camera' },
     { id: 'orbit', label: 'Orbit', hint: 'How actively the camera orbits around and across the ring plane', min: 0, max: 1, step: 0.01, default: 0.55, group: 'camera' },
     { id: 'tilt', label: 'Tilt', group: 'camera', hint: 'How open the rings are to your view', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],

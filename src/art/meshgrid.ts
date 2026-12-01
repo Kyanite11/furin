@@ -91,7 +91,7 @@ class Mesh extends FlowArt {
     }
 
     const A = this.aspect;
-    const fov = 0.96;
+    const fov = 0.58 + 0.92 * (f.params.zoom ?? 0.48);
     const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
     const horizonY = 0.58 + 0.16 * pitch;
@@ -176,6 +176,7 @@ export const mesh: ArtworkDef = {
     { id: 'height', label: 'Height', hint: 'How high the music lifts the waves', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'cross', label: 'Weave', hint: 'Horizon waves only, or full perspective grid', min: 0, max: 1, step: 1, default: 1, format: (v) => (v > 0.5 ? 'Grid' : 'Waves') },
     { id: 'trail', label: 'Trail', hint: 'How much the glowing lines linger', min: 0, max: 1, step: 0.01, default: 0.3 },
+    { id: 'zoom', label: 'Zoom', hint: 'Pull back for a vast panoramic horizon or zoom close into the waves', min: 0, max: 1, step: 0.01, default: 0.48, group: 'camera' },
     { id: 'orbit', label: 'Drift', hint: 'How much the camera sways across the horizon', min: 0, max: 1, step: 0.01, default: 0.45, group: 'camera' },
     { id: 'pitch', label: 'Altitude', hint: 'Low wave-skimming flight to high overlook', min: 0, max: 1, step: 0.01, default: 0.45, group: 'camera' },
   ],

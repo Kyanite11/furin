@@ -406,27 +406,27 @@ export class App {
     document.documentElement.dataset.theme = this.themeMode;
     const ti = this.art.tint ?? Math.min(2, pal.colors.length - 1);
     const rawTint = pal.colors[ti] ?? '#a8432f';
-    // Keep the accent lush and readable in both dark and light modes
+    // Keep the accent luminous and high-contrast in both dark and light modes (never muddy midtones)
     const [hh, ss, ll] = rgbToHsl(rawTint);
-    const adjL = this.themeMode === 'dark' ? Math.max(0.56, Math.min(0.76, ll)) : Math.max(0.26, Math.min(0.46, ll));
-    const adjS = Math.max(0.28, Math.min(0.88, ss));
+    const adjL = this.themeMode === 'dark' ? Math.max(0.72, Math.min(0.84, ll + 0.16)) : Math.max(0.24, Math.min(0.38, ll));
+    const adjS = Math.max(0.32, Math.min(0.88, ss));
     const safeTint = hslToHex(hh, adjS, adjL);
     const [tr, tg, tb] = hex(safeTint);
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--tint', safeTint);
-    // Subtle artwork-tinted flat frosted glass (alpha strictly 0.34..0.40 dark, 0.48..0.56 light so blur shines through!)
+    // Calibrated frosted glass opacity: unmistakably translucent + blurred, yet readable over white paper
     if (this.themeMode === 'dark') {
-      const br = Math.round(14 * 0.86 + tr * 255 * 0.14);
-      const bg = Math.round(13 * 0.86 + tg * 255 * 0.14);
-      const bb = Math.round(12 * 0.86 + tb * 255 * 0.14);
-      rootStyle.setProperty('--surface', `rgba(${br}, ${bg}, ${bb}, 0.34)`);
-      rootStyle.setProperty('--surface-strong', `rgba(${br}, ${bg}, ${bb}, 0.40)`);
-    } else {
-      const br = Math.round(248 * 0.90 + tr * 255 * 0.10);
-      const bg = Math.round(244 * 0.90 + tg * 255 * 0.10);
-      const bb = Math.round(238 * 0.90 + tb * 255 * 0.10);
-      rootStyle.setProperty('--surface', `rgba(${br}, ${bg}, ${bb}, 0.48)`);
+      const br = Math.round(14 * 0.90 + tr * 255 * 0.10);
+      const bg = Math.round(13 * 0.90 + tg * 255 * 0.10);
+      const bb = Math.round(12 * 0.90 + tb * 255 * 0.10);
+      rootStyle.setProperty('--surface', `rgba(${br}, ${bg}, ${bb}, 0.52)`);
       rootStyle.setProperty('--surface-strong', `rgba(${br}, ${bg}, ${bb}, 0.56)`);
+    } else {
+      const br = Math.round(248 * 0.92 + tr * 255 * 0.08);
+      const bg = Math.round(245 * 0.92 + tg * 255 * 0.08);
+      const bb = Math.round(240 * 0.92 + tb * 255 * 0.08);
+      rootStyle.setProperty('--surface', `rgba(${br}, ${bg}, ${bb}, 0.64)`);
+      rootStyle.setProperty('--surface-strong', `rgba(${br}, ${bg}, ${bb}, 0.70)`);
     }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', this.themeMode === 'dark' ? '#161412' : '#f1ece3');
   }

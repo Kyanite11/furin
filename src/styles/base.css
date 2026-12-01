@@ -1,14 +1,12 @@
 /* Fūrin tokens. Flat, borderless frosted glass (dark lacquer or light washi)
-   with unmistakable translucency and crisp contrast over living art. */
+   with real backdrop blur, calibrated translucency, and guaranteed contrast
+   even over bright white paper artworks. */
 :root {
   --ink-0: #0d0c0b;
   --ink-1: #161412;
   --paper-0: #f1ece3;
-  --tint: #a8432f;
-  --tint-r: 168;
-  --tint-g: 67;
-  --tint-b: 47;
-  --danger: #d4654a;
+  --tint: #e89b7c;
+  --danger: #e26d52;
   --hair: 1px;
   --r-surface: 14px;
   --r-control: 8px;
@@ -21,51 +19,48 @@
   --t-panel: 260ms;
   --font-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Spectral', 'Iowan Old Style', Georgia, serif;
-  /* True visible frosted glass: medium-crisp blur + high saturation lets living art breathe behind the UI */
-  --blur: blur(18px) saturate(1.85);
+  /* Genuine frosted-glass backdrop blur */
+  --blur: blur(22px) saturate(1.75);
 
-  /* dark theme (default): flat translucent frosted glass, high-legibility warm ink */
-  --fg: #f7f3ec;
-  --fg-1: rgba(247, 243, 236, 0.84);
-  --fg-2: rgba(247, 243, 236, 0.62);
-  --fg-3: rgba(247, 243, 236, 0.44);
-  --line: rgba(247, 243, 236, 0.11);
-  --line-strong: rgba(247, 243, 236, 0.22);
-  --wash: rgba(247, 243, 236, 0.08);
-  --wash-strong: rgba(247, 243, 236, 0.16);
-  --surface: rgba(14, 13, 12, 0.34);
-  --surface-strong: rgba(14, 13, 12, 0.40);
+  /* dark theme (default): rich frosted obsidian glass — legible even over pure white paper */
+  --fg: #faf6ef;
+  --fg-1: rgba(250, 246, 239, 0.88);
+  --fg-2: rgba(250, 246, 239, 0.68);
+  --fg-3: rgba(250, 246, 239, 0.50);
+  --line: rgba(250, 246, 239, 0.12);
+  --line-strong: rgba(250, 246, 239, 0.24);
+  --wash: rgba(250, 246, 239, 0.09);
+  --wash-strong: rgba(250, 246, 239, 0.18);
+  --surface: rgba(14, 13, 12, 0.52);
+  --surface-strong: rgba(14, 13, 12, 0.56);
   --surface-solid: #1b1916;
-  --tip: rgba(14, 13, 11, 0.88);
-  --tip-fg: #f7f3ec;
-  --accent: color-mix(in oklab, var(--tint) 68%, #f7f3ec);
+  --tip: rgba(14, 13, 11, 0.92);
+  --tip-fg: #faf6ef;
+  --accent: color-mix(in oklab, var(--tint) 70%, #ffffff);
   --lift: 0 20px 54px -22px rgba(0, 0, 0, 0.55);
-  --legibility-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --legibility-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
   color-scheme: dark;
 }
 :root[data-theme='light'] {
-  --fg: #161412;
-  --fg-1: rgba(22, 20, 18, 0.82);
-  --fg-2: rgba(22, 20, 18, 0.60);
-  --fg-3: rgba(22, 20, 18, 0.44);
-  --line: rgba(22, 20, 18, 0.10);
-  --line-strong: rgba(22, 20, 18, 0.20);
-  --wash: rgba(22, 20, 18, 0.065);
-  --wash-strong: rgba(22, 20, 18, 0.13);
-  --surface: rgba(248, 244, 238, 0.48);
-  --surface-strong: rgba(248, 244, 238, 0.56);
+  --fg: #141210;
+  --fg-1: rgba(20, 18, 16, 0.84);
+  --fg-2: rgba(20, 18, 16, 0.62);
+  --fg-3: rgba(20, 18, 16, 0.48);
+  --line: rgba(20, 18, 16, 0.11);
+  --line-strong: rgba(20, 18, 16, 0.22);
+  --wash: rgba(20, 18, 16, 0.07);
+  --wash-strong: rgba(20, 18, 16, 0.14);
+  --surface: rgba(248, 245, 240, 0.64);
+  --surface-strong: rgba(248, 245, 240, 0.70);
   --surface-solid: #f3eee5;
-  --tip: rgba(22, 20, 18, 0.90);
-  --tip-fg: #f7f3ec;
-  --accent: color-mix(in oklab, var(--tint) 82%, #161412);
-  --lift: 0 18px 46px -22px rgba(24, 18, 12, 0.25);
+  --tip: rgba(20, 18, 16, 0.92);
+  --tip-fg: #faf6ef;
+  --accent: color-mix(in oklab, var(--tint) 82%, #141210);
+  --lift: 0 18px 46px -22px rgba(24, 18, 12, 0.26);
   --legibility-shadow: 0 1px 1px rgba(255, 255, 255, 0.45);
   color-scheme: light;
 }
 @media (min-resolution: 2dppx) { :root { --hair: 0.5px; } }
-@media (prefers-reduced-transparency: reduce) {
-  :root, :root[data-theme='light'] { --surface: var(--surface-solid); --surface-strong: var(--surface-solid); --blur: none; }
-}
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root, :root[data-theme='light'] { --surface: var(--surface-solid); --surface-strong: var(--surface-solid); }
 }

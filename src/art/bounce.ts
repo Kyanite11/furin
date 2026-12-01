@@ -85,9 +85,9 @@ class Bounce extends FlowArt {
     const dt = Math.min(f.dt, 0.05) * f.motion;
     const kickHit = a.kick > 0.35 && a.kick > this.kickPrev + 0.1;
     this.kickPrev = a.kick;
-    const R = (0.115 + 0.095 * (f.params.size ?? 0.5)) * (n === 1 ? 1.45 : n === 2 ? 1.08 : 0.88);
+    const R = (0.115 + 0.095 * (f.params.size ?? 0.3)) * (n === 1 ? 1.45 : n === 2 ? 1.08 : 0.88);
     const speed = (0.75 + 1.35 * a.energySlow * lively) * (0.45 + (f.params.speed ?? 0.5) * 1.25);
-    const impactAmt = f.params.impact ?? 0.65;
+    const impactAmt = f.params.impact ?? 0.1;
     const A = this.aspect;
 
     // 1. Update ball motion, 3D tumble rotation, and exact edge contact
@@ -274,18 +274,18 @@ export const bounce: ArtworkDef = {
   tint: 1,
   controls: [
     { id: 'count', label: 'Balls', hint: 'How many spheres bounce and collide', min: 1, max: 3, step: 1, default: 2, format: (v) => String(Math.round(v)) },
-    { id: 'size', label: 'Size', hint: 'Size of the spheres', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'size', label: 'Size', hint: 'Size of the spheres', min: 0, max: 1, step: 0.01, default: 0.3 },
     { id: 'speed', label: 'Speed', hint: 'How fast they travel and spin', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'impact', label: 'Impact', hint: 'Strength and scale of collision shockwave ripples', min: 0, max: 1, step: 0.01, default: 0.65 },
+    { id: 'impact', label: 'Impact', hint: 'Strength and scale of collision shockwave ripples', min: 0, max: 1, step: 0.01, default: 0.1 },
     { id: 'trail', label: 'Trail', hint: 'Long-exposure light echo behind the spheres', min: 0, max: 1, step: 0.01, default: 0.25 },
   ],
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.2, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Bounce(ctx),
   variants: [
-    { name: 'Colliding Pair', params: { count: 2, size: 0.52, speed: 0.55, trail: 0.25 }, palette: 'paper' },
-    { name: 'Solo Globe', params: { count: 1, size: 0.72, speed: 0.45, trail: 0.15 }, palette: 'mint' },
-    { name: 'Ricochet Trio', params: { count: 3, size: 0.48, speed: 0.75, trail: 0.55 }, palette: 'deco' },
-    { name: 'Long Exposure', params: { count: 2, size: 0.5, speed: 0.45, trail: 0.92 }, palette: 'rose' },
+    { name: 'Colliding Pair', params: { count: 2, size: 0.3, speed: 0.5, impact: 0.1, trail: 0.25 }, palette: 'paper' },
+    { name: 'Solo Globe', params: { count: 1, size: 0.55, speed: 0.45, impact: 0.12, trail: 0.15 }, palette: 'mint' },
+    { name: 'Ricochet Trio', params: { count: 3, size: 0.3, speed: 0.72, impact: 0.28, trail: 0.5 }, palette: 'deco' },
+    { name: 'Long Exposure', params: { count: 2, size: 0.32, speed: 0.45, impact: 0.15, trail: 0.9 }, palette: 'rose' },
   ],
 };

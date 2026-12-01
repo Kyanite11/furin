@@ -211,7 +211,8 @@ class Singularity implements ArtworkInstance {
     const orbit = f.params.orbit ?? 0.45;
     const tilt = baseTilt + orbit * 0.18 * Math.sin(this.cam * 0.7);
     const roll = -0.14 + orbit * 0.22 * Math.sin(this.cam * 0.45 + 1.1);
-    const zoom = 1.0 + orbit * 0.14 * Math.sin(this.cam * 0.52);
+    const userZoom = 0.55 + 1.0 * (f.params.zoom ?? 0.48);
+    const zoom = userZoom * (1.0 + orbit * 0.12 * Math.sin(this.cam * 0.52));
 
     const c = this.pal.colors.map(lin);
     this.p.use()
@@ -238,6 +239,7 @@ export const singularity: ArtworkDef = {
     { id: 'feast', label: 'Star stream', hint: 'Luminous tidal stream pulled off the orbiting companion star', min: 0, max: 1, step: 0.01, default: 0.85 },
     { id: 'jet', label: 'Polar jets', hint: 'Relativistic plasma jets erupting from the poles', min: 0, max: 1, step: 0.01, default: 0 },
     { id: 'spin', label: 'Spin', hint: 'Rotation speed of the glowing accretion disk', min: 0, max: 1, step: 0.01, default: 0.55 },
+    { id: 'zoom', label: 'Zoom', hint: 'Pull back to see the full companion star, or push into the photon ring', min: 0, max: 1, step: 0.01, default: 0.48, group: 'camera' },
     { id: 'tilt', label: 'Elevation', hint: 'Viewing angle above the accretion disk plane', min: 0, max: 1, step: 0.01, default: 0.24, group: 'camera' },
     { id: 'orbit', label: 'Drift', hint: 'Gentle orbital camera drift around the horizon', min: 0, max: 1, step: 0.01, default: 0.45, group: 'camera' },
   ],

@@ -1,8 +1,7 @@
-// Lattice — after the deco posters with woven shells of crossing circles. A
-// ring of circles, each tilted a little further round an axis, weaves a
-// lattice shell in front of a flat disc. Every circle is a band of the music:
-// it swells as its band plays, so the weave bulges where the sound is. Small
-// planets ride thin orbits around it, as fast as the music moves.
+// Lattice — mid-century retro-futurist poster sculptures of crossing woven
+// circles above a flat solar disc. Four structural forms: Woven Bowl,
+// Hourglass Spire, Crown Halo, and Double Helix Weave. Each circle belongs
+// to a band of the spectrum and swells as it plays.
 
 import { PRELUDE, blit, type Program, type Target } from '../gl/core';
 import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame, type Palette } from './types';
@@ -13,23 +12,19 @@ const CIRCLES = 36;
 
 const BG = PRELUDE + `
 uniform float uAspect, uDiscR;
-uniform vec2 uDisc;
+uniform vec2 uDisc, uOrbC;
 uniform vec3 uBg, uDiscC, uLine;
 uniform vec4 uOrb;     // two orbit angles, two radii
 float ring(vec2 p, vec2 c, float r, float w) { return smoothstep(w + 0.0012, w - 0.0012, abs(length(p - c) - r)); }
 void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
   vec3 col = uBg * (0.97 + 0.05 * fbm(p * 6.0, 3));
-  vec2 c = vec2(uAspect * 0.5, 0.5);
-  // the flat disc behind the shell, slightly below centre as in the poster
   col = mix(col, uDiscC * (0.96 + 0.06 * fbm(p * 8.0 + 2.0, 3)), smoothstep(uDiscR + 0.0015, uDiscR - 0.0015, length(p - uDisc)));
-  // thin orbits with their planets
   for (int i = 0; i < 2; i++) {
     float r = i == 0 ? uOrb.z : uOrb.w;
     float a = i == 0 ? uOrb.x : uOrb.y;
-    vec2 oc = c + vec2(0.0, 0.08);
-    col = mix(col, uLine, ring(p, oc, r, 0.0008) * 0.8);
-    vec2 pp = oc + vec2(cos(a), sin(a)) * r;
+    col = mix(col, uLine, ring(p, uOrbC, r, 0.0008) * 0.8);
+    vec2 pp = uOrbC + vec2(cos(a), sin(a)) * r;
     col = mix(col, i == 0 ? uLine : uDiscC, smoothstep(0.011, 0.009, length(p - pp)));
   }
   fragColor = vec4(col, 1.0);
@@ -67,39 +62,83 @@ class Lattice implements ArtworkInstance {
     const a = f.audio;
     const lively = 0.4 + f.shared.lively * 1.2;
     for (let i = 0; i < CIRCLES; i++) {
-      const m = i < CIRCLES / 2 ? i / (CIRCLES / 2) : (CIRCLES - i) / (CIRCLES / 2);   // mirrored around the shell
+      const m = i < CIRCLES / 2 ? i / (CIRCLES / 2) : (CIRCLES - i) / (CIRCLES / 2);
       const k = Math.min(SPEC_N - 2, Math.floor(m * (SPEC_N - 2)));
       this.lv[i] = env(this.lv[i], (a.spectrum[k] + a.spectrum[k + 1]) * 0.5, f.realDt, 0.04, 0.25);
     }
     this.spin += f.dt * (0.06 + 0.25 * a.energySlow * lively) * f.motion;
     this.orbA += f.dt * (0.1 + 0.6 * a.bands[1] * lively);
     this.orbB -= f.dt * (0.07 + 0.5 * a.bands[4] * lively);
-    const A = f.aspect, cx = A / 2, cy = 0.6;
+
+    const form = Math.round(f.params.form ?? 0);
+    const A = f.aspect, cx = A / 2;
+    const cy = form === 0 ? 0.6 : 0.5;
+    const discY = form === 0 ? 0.33 : 0.5;
+    const orbCY = form === 0 ? 0.58 : 0.5;
     const c = this.pal.colors.map(lin);
-    const discR = 0.2 * (0.95 + 0.12 * (a.bands[0] + a.bands[1]) * 0.5 * lively);
-    this.pB.use().f('uAspect', A).f('uDiscR', discR).f('uDisc', cx, 0.33)
-      .v3('uBg', c[0]).v3('uDiscC', c[1]).v3('uLine', c[3]).f('uOrb', this.orbA, this.orbB, 0.34, 0.27);
+    const discR = (form === 2 ? 0.16 : 0.20) * (0.95 + 0.12 * (a.bands[0] + a.bands[1]) * 0.5 * lively);
+
+    this.pB.use().f('uAspect', A).f('uDiscR', discR).f('uDisc', cx, discY).f('uOrbC', cx, orbCY)
+      .v3('uBg', c[0]).v3('uDiscC', c[1]).v3('uLine', c[3]).f('uOrb', this.orbA, this.orbB, 0.38, 0.29);
     blit(gl, out);
+
     out.bind();
     blendAlpha(gl);
     const px = 1 / Math.max(1, this.h);
-    const R = 0.3 * (0.8 + 0.4 * (f.params.size ?? 0.5));
-    // each circle is the same ring turned a little further about a tilted axis:
-    // together they weave a lattice bowl, as in the poster
-    for (let i = 0; i < CIRCLES; i++) {
-      const phi = this.spin + (i / CIRCLES) * Math.PI * 2;
-      const r = R * (0.9 + 0.35 * this.lv[i] * lively);
+    const R = 0.3 * (0.75 + 0.5 * (f.params.size ?? 0.5));
+    const count = form === 2 ? 42 : CIRCLES;
+
+    for (let i = 0; i < count; i++) {
+      const phi = this.spin + (i / count) * Math.PI * 2;
+      const v = this.lv[i % CIRCLES];
+      const r = R * (0.88 + 0.36 * v * lively);
       const pts = this.pts;
       pts.length = 0;
+
       for (let k = 0; k <= 96; k++) {
         const th = (k / 96) * Math.PI * 2;
-        // a small circle on the bowl's rim, standing at 60 degrees, swept around the vertical axis
-        const lx = Math.cos(th) * r * 0.55 + r * 0.5, ly = Math.sin(th) * r * 0.55;
-        const x = lx * Math.cos(phi), z = lx * Math.sin(phi), y = ly - r * 0.2;
-        // we look at the bowl from a little above: tilt the whole thing toward us
-        const tilt = 0.45;
-        const y2 = y * Math.cos(tilt) + z * Math.sin(tilt), z2 = -y * Math.sin(tilt) + z * Math.cos(tilt);
-        pts.push(cx + x, cy + y2, px * 0.9, 0.45 + 0.55 * (z2 / r * 0.5 + 0.5));
+        let x = 0, y = 0, z = 0;
+        let tilt = 0.45;
+
+        if (form === 0) {
+          // 0: Woven Bowl (classic tilted shell above the solar disc)
+          const lx = Math.cos(th) * r * 0.55 + r * 0.5;
+          const ly = Math.sin(th) * r * 0.55;
+          x = lx * Math.cos(phi); z = lx * Math.sin(phi); y = ly - r * 0.2;
+          tilt = 0.45;
+        } else if (form === 1) {
+          // 1: Hourglass Spire — vertical pinched hyperbolic weave flaring top & bottom
+          const h = Math.sin(th) * r * 1.12;
+          const waist = 0.22 + 0.68 * Math.pow(Math.abs(Math.sin(th)), 1.35);
+          const lx = Math.cos(th) * r * waist;
+          const twist = phi + Math.sin(th) * 0.85;
+          x = lx * Math.cos(twist); z = lx * Math.sin(twist); y = h;
+          tilt = 0.22;
+        } else if (form === 2) {
+          // 2: Crown Halo — wide circular eclipse wreath of tilted rings framing the central disc
+          const ringR = r * 0.42;
+          const ringOff = r * 0.72;
+          const lx = ringOff + Math.cos(th) * ringR * 0.62;
+          const ly = Math.sin(th) * ringR;
+          const lz = Math.cos(th) * ringR * 0.78;
+          x = lx * Math.cos(phi) - lz * Math.sin(phi);
+          z = lx * Math.sin(phi) + lz * Math.cos(phi);
+          y = ly;
+          tilt = 1.15;
+        } else {
+          // 3: Mobius Weave — braided figure-eight infinity ribbon shell
+          const lx = Math.cos(th) * r * 0.48 + r * 0.46;
+          const ly = Math.sin(th) * r * 0.68;
+          const twist = phi * 0.5;
+          const rx = lx * Math.cos(twist) - ly * Math.sin(twist);
+          const ry = lx * Math.sin(twist) + ly * Math.cos(twist);
+          x = rx * Math.cos(phi); z = rx * Math.sin(phi); y = ry;
+          tilt = 0.35;
+        }
+
+        const y2 = y * Math.cos(tilt) + z * Math.sin(tilt);
+        const z2 = -y * Math.sin(tilt) + z * Math.cos(tilt);
+        pts.push(cx + x, cy + y2, px * 0.9, 0.42 + 0.58 * Math.max(0, Math.min(1, z2 / (r * 1.2) * 0.5 + 0.5)));
       }
       this.ribbon.reset();
       this.ribbon.line(pts, px, 0);
@@ -115,15 +154,21 @@ export const lattice: ArtworkDef = {
   id: 'lattice',
   name: 'Lattice',
   collection: 'Poster',
-  blurb: 'A woven shell of crossing circles above a flat disc. Each circle is a band and swells as it plays; small planets ride the orbits.',
+  blurb: 'Retro-futurist woven sculptures of crossing circles above a flat solar disc: Woven Bowl, Hourglass Spire, Crown Halo, or Mobius Weave.',
   palettes,
   roles: ['Background', 'Disc', 'Lattice', 'Orbits'],
   tint: 1,
   controls: [
-    { id: 'size', label: 'Size', hint: 'Size of the shell', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'form', label: 'Sculpture', hint: 'Woven geometric structure', min: 0, max: 3, step: 1, default: 0, hidden: true, format: (v) => ['Bowl', 'Hourglass', 'Crown', 'Mobius'][Math.round(v)] ?? '' },
+    { id: 'size', label: 'Scale', hint: 'Size of the woven sculpture', min: 0, max: 1, step: 0.01, default: 0.5 },
   ],
   finish: { grain: 0.07, bloom: 0, vignette: 0.14, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Lattice(ctx),
-  variants: [{ name: 'Dusk', palette: 'dusk' }, { name: 'Deco', palette: 'deco' }, { name: 'Navy', palette: 'navy', params: { size: 0.8 } }, { name: 'Rose', palette: 'rose', params: { size: 0.3 } }],
+  variants: [
+    { name: 'Woven Bowl', params: { form: 0, size: 0.5 }, palette: 'dusk' },
+    { name: 'Hourglass Spire', params: { form: 1, size: 0.55 }, palette: 'deco' },
+    { name: 'Crown Halo', params: { form: 2, size: 0.62 }, palette: 'navy' },
+    { name: 'Mobius Weave', params: { form: 3, size: 0.52 }, palette: 'rose' },
+  ],
 };

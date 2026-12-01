@@ -41,39 +41,36 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `NIGHT-LOG.md`: a detailed log for each round.
   - `BRIEF.md`: the original brief.
 
-## Current state (end of round 10)
-- There are 40 active artworks (`Cosmos` 11, `Signal` 15, `Poster` 4, `Landscape` 4, `Painterly` 6); `Corridor` was retired from `Poster` and folded into `Tunnel`'s `Square Corridor` variant.
-- **New & upgraded in round 10:**
-  - **Three new showstopper artworks:**
-    - `Singularity` (`src/art/singularity.ts`, Cosmos #1): *Interstellar*-inspired gravitationally lensed black hole with warped top/bottom accretion halo, Einstein photon ring, relativistic Doppler beaming, companion star being tidally consumed via a spiral Roche stream, and optional polar jets (*Gargantua*, *Tidal Feast*, *Quasar Jet*, *Edge-On*).
-    - `Slipstream` (`src/art/slipstream.ts`, Signal #1): true chasing-lines perspective vector line art — delicate leading threads carving sweeping 3D curves ahead while extruding a receding topographic wake of live waveforms & spectrum echoes (*Vector Chase*, *Ribbon Channel*, *Topographic*, *Split Canyon*).
-    - `Solstice` (`src/art/solstice.ts`, Poster #1): mid-century Japanese / Bauhaus graphic poster brought to life (*Rising Sun*, *Split Totem*, *Phase Grid*, *Orbital Arch*).
-  - **Flat, borderless frosted glass UI & studio toggle** (`src/styles/base.css`, `src/styles/ui.css`, `src/app.ts`):
-    - Removed all skeuomorphic 3D top gradients and outer panel strokes; calibrated true visible frosted glass (`rgba(..., 0.34–0.40)` dark / `0.48–0.56` light + `blur(18px) saturate(1.85)` + crisp text legibility).
-    - One-click canvas toggle: clicking the open canvas hides open panels, and clicking again summons both **Gallery** + **Tune** together.
-    - Renamed confusing Motion controls to **Input gain** and **Reactivity**; added one-time `Fluid` dark-default migration in `src/core/settings.ts`.
-  - **Targeted bug fixes & visual polish:**
-    - `Binary`: removed the connecting bridge line between the twin orbiting stars.
-    - `Rings`: replaced discontinuous `st`-clamped moon sorting with continuous true-3D `sin(uTilt)`/`cos(uTilt)` moon coordinates + smooth edge-on knife-edge ring sheen so moons never pop or disappear.
-    - `Wisp`: added velocity-damped calligraphic steering + 3× Catmull-Rom spline subdivision + slender tapered silk widths so ribbons are silky-smooth instead of blocky.
-    - `Bounce`: added an **Impact** slider in Tune for collision shockwave strength and deepened sculptural per-slice spectrum reactivity.
-    - `Horizon`: elevated with a 3rd distant alpine range, upper-sky harmonic veil, and a shimmering reflected mirror lake (`Hybrid` / `Lake` / `Grid`).
-    - `Night Drive`: upgraded to parabolic highway curves, rain-slicked reflections, guardrail reflectors, and moody long-exposure taillight ribbons instead of floating dot pairs.
-    - `Watercolor` & `Impression`: fixed D3D11 `pow()` hazard in `Watercolor`, boosted responsive wet blooms, and added named variants (`Garden Wet`, `Sea Bleed`, `Dusk Dry`, `Ochre Wash`); added named variants to `Orbits`.
-- Production build (`npm.cmd run build`) and live Windows WebGL2 verification across all 10 new/upgraded artworks and UI changes pass with 0 console/shader/network errors.
+## Current state (end of round 11)
+- There are 39 active artworks (`Cosmos` 11, `Signal` 15, `Poster` 4, `Landscape` 3, `Painterly` 6); `Corridor` was folded into `Tunnel` (`Square Corridor`) and `Terrain` was folded into `Ridges` (`Terrain Mesh`).
+- **Fixed & upgraded in round 11:**
+  - **Real frosted glass blur + contrast fix** (`src/styles/base.css`, `src/styles/ui.css`, `src/app.ts`): removed `@media (prefers-reduced-transparency)` `--blur: none` override that prevented blur from rendering on Windows; applied `backdrop-filter: blur(22px) saturate(1.75)` directly on `.glass`, raised opacity (`0.52`/`0.56` dark, `0.64`/`0.70` light), lifted dark accent luminance, and kept active dock icons & tile titles crisp `--fg` so text stays effortlessly readable even over white paper (`Sumi`).
+  - **Horizon restored** (`src/art/horizon.ts`): reverted cleanly to the classic retro-futurist synthwave perspective grid + cut sun + mountain range (retaining D3D11 `pow()` safety guards).
+  - **Night Drive 3D cars** (`src/art/nightdrive.ts`): removed flat asphalt streaks and rebuilt optional traffic as vertical 3D perspective silhouettes + bumper taillights standing above the wet road with vertical reflections below (`Empty Dusk` default variant).
+  - **Bounce defaults & Solstice edge fix** (`src/art/bounce.ts`, `src/art/solstice.ts`): set Bounce defaults to `size: 0.3`, `impact: 0.1`; sharpened Solstice Split Totem's center axis line with crisp `box()` caps.
+  - **Camera Zoom sliders:** added `Zoom` under Camera in Tune for `Singularity`, `Mesh`, `Rings`, `Hallway`, `Orb`, and `Ridges`.
+  - **Ridges + Terrain consolidation** (`src/art/waterfall.ts`, `src/art/registry.ts`): added silky-smooth longitudinal wireframe `Terrain Mesh` mode & variants to `Ridges` and retired choppy standalone `Terrain`.
+  - **Structural upgrades:**
+    - `Orb` (`src/art/orb.ts`): 4 kinetic 3D forms (*Classic Globe* + waveform halo, *Gyroscope*, *Spiral Shell*, *Harmonic Torus*).
+    - `Lattice` (`src/art/lattice.ts`): 4 woven retro-futurist sculptures (*Woven Bowl*, *Hourglass Spire*, *Crown Halo*, *Mobius Weave*).
+    - `Impression` (`src/art/impression.ts`): 4 genuine Monet-inspired painted worlds (*Giverny Pond*, *Sunset Sea*, *River Poplars*, *Haystacks*) with scene-specific brushwork flow angles.
+- Updated `WISHLIST.md`, `HANDOFF.md`, and `NIGHT-LOG.md`.
+- Production build (`npm.cmd run build`) and live Windows WebGL2 verification (including visual blur & contrast check over `Sumi`) pass with 0 console/shader/network errors.
 
 ## Open next steps (details in WISHLIST.md)
-1. Explore deeper ProjectM/MilkDrop techniques: multi-scale blur pyramid (`blur1`/`blur2`/`blur3` in `FlowArt`) and phase-locked `WaveformAligner` for zero-jitter oscilloscope pieces (`Scope`, `Wave`, `Slipstream`).
-2. Simple ↔ Advanced controls mode toggle in Tune + optional CRT/phosphor post effect & draggable 3D cameras (`Rings`, `Singularity`, `Mesh`).
-3. Remaining structural-variants audit & polish on `Orb`, `Lattice`, `Embers`, `Rain`, `Ridges`, `Impression` (more Monet scenes), and `Sumi` — plus deciding fate of `Bloom`/`Feathers`.
-4. Additional VIZZ-style / Poster pieces (Dot Grid, Particle Dance, Textured Sphere, Polar Curves, Nostalgia) if desired.
+1. **Painterly breakthrough:** rework `Watercolor`, `Sumi`, and `Wash` so music interaction is unmistakable and fluid; explore a second flagship oil-painting piece inspired by `Impression`.
+2. **ProjectM engine upgrades:** true multi-scale Gaussian blur pyramid (`blur1`/`blur2`/`blur3`) in `FlowArt` for silky atmospheric glow, plus phase-aligned waveform locking (`WaveformAligner`) for `Scope`, `Wave`, and `Slipstream`.
+3. **Simple ↔ Advanced Tune mode + Interactive 3D cameras + CRT/phosphor post option** (draggable orbit on `Singularity`, `Rings`, `Orb`, `Mesh`).
+4. **Portfolio-grade new artworks:** Ferrofluid / Liquid Metal, Polar Curves / Harmonic Spirograph, Refractive Glass Sphere, Dot Grid / Halftone relief, plus more chasing-line & retro-futurist Poster studies.
+5. **Final gallery curation:** polish or retire remaining weaker pieces (`Bloom`, `Feathers`, `Embers`, `Rain` audit) so every single piece meets a portfolio bar.
 
 ## Latest session
-- **2026-11-30 · Gemini (Antigravity, local):** Round 10 — built 3 brand-new artworks (`Singularity` black hole, `Slipstream` chasing perspective line art, `Solstice` retro-futurist poster), retired `Corridor` into `Tunnel`'s `Square Corridor` variant, overhauled UI into pure flat borderless translucent frosted glass (`blur(18px) saturate(1.85)`) with one-click canvas toggle and clearer `Input gain`/`Reactivity` labels, fixed `Rings` moon plane-crossing jank, smoothed `Wisp` with Catmull-Rom silk splines, removed `Binary`'s connecting line, added `Bounce` Impact control + stronger spectrum sculpting, and elevated `Horizon`, `Night Drive`, `Watercolor`, and `Orbits`. Verified live on Windows WebGL2 (0 console/shader/network errors) + clean production build. Next: user live review of Round 10 + ProjectM multi-scale blur pyramid / Simple↔Advanced Tune / next creative direction.
+- **2026-11-30 · Gemini (Antigravity, local):** Round 11 — fixed real frosted-glass `backdrop-filter: blur(22px)` (removed `prefers-reduced-transparency` kill-switch), boosted glass opacity + guaranteed high-contrast text/icons over bright paper (`Sumi`), reverted `Horizon` to its classic retro-futurist grid, rebuilt `Night Drive` with true 3D vertical cars above wet asphalt, tuned `Bounce` defaults (`size: 0.3`, `impact: 0.1`), sharpened `Solstice` Split Totem, added camera `Zoom` to `Singularity`/`Mesh`/`Rings`/`Hallway`/`Orb`/`Ridges`, folded `Terrain` into `Ridges` (`Terrain Mesh`), and upgraded `Orb` (4 kinetic 3D forms), `Lattice` (4 woven poster sculptures), and `Impression` (4 true Monet oil scenes). Updated `WISHLIST.md`, verified live on Windows WebGL2 (0 errors), built & pushed. Next: Painterly rework (`Watercolor`/`Sumi`/`Wash`), ProjectM multi-scale blur pyramid + phase-locked waveforms, or new portfolio-grade artworks / Simple↔Advanced UI.
 
 <!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
 
 ## History
+- **2026-11-30 · Gemini (Antigravity, local):** Round 10 — built 3 brand-new artworks (`Singularity` black hole, `Slipstream` chasing perspective line art, `Solstice` retro-futurist poster), folded `Corridor` into `Tunnel`, removed 3D gradients & panel borders, added one-click canvas toggle and `Input gain`/`Reactivity` labels, fixed `Rings` moons, smoothed `Wisp` with Catmull-Rom silk splines, removed `Binary`'s connecting line, added `Bounce` Impact control, and upgraded `Watercolor`/`Orbits`.
 - **2026-11-30 · Gemini (Antigravity, local):** Round 9 — fixed Corona's D3D11 `pow()` NaN black-pixel plague + hardened `FlowArt`/`Aurora`, fixed Hallway's scroll-reset vibration (`uTravel`), fixed Fluid's blank light-mode ink + added 4 emitter modes, fixed Wisp's behind-camera spawn bug, fixed Rings' frozen orbit, polished Bounce/Mesh/Binary/Warp/Wash, and overhauled Gallery/Tune/Live card/Dark-Light toggle/American English.
 - **2026-11-30 · Gemini (Antigravity, local):** Switched Antigravity workflow from Cloud Project to local workspace (`D:\AI VIBE CODING\Furin`), fast-forward pulled Round 8 (`b4792a1`), verified local build & GitHub push, and synced cross-agent handoff docs.
 - **2026-11-30 · Gemini (Antigravity, cloud):** Round 8 — added cross-agent `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` sync rules, fixed Vite `allowedHosts` for live previews, rebuilt `Hallway` from scratch (5 architectural forms + true Fresnel reflections), upgraded `FlowArt` with ProjectM-inspired warp fields & soft atmospheric glow, elevated `Tunnel`, and replaced color-only variants with real structural geometry/modes across `Strings`, `Corridor`, `Slinky`, `Light Fall`, `Cymatics`, `Corona`, and `Aurora`. Verified all shaders & renders in headless Chrome + clean production build.

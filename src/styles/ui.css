@@ -1,8 +1,9 @@
-/* ---------- shared surfaces (pure flat frosted glass, zero 3D gradients, zero outer strokes) ---------- */
+/* ---------- shared surfaces (pure flat frosted glass, real backdrop blur, zero 3D gradients, zero outer strokes) ---------- */
 .glass {
   background: var(--surface);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: blur(22px) saturate(1.75);
+  backdrop-filter: blur(22px) saturate(1.75);
+  will-change: backdrop-filter;
   box-shadow: var(--lift);
   border-radius: var(--r-surface);
   text-shadow: var(--legibility-shadow);
@@ -36,10 +37,10 @@ body:not(.idle) .chrome { transition-duration: 160ms; }
 }
 .ib:hover { color: var(--fg); background: var(--wash); }
 .ib:active { background: var(--wash-strong); }
-.ib[aria-pressed='true'] { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.ib[aria-pressed='true'] { color: var(--fg); background: var(--wash-strong); }
 .ib[aria-pressed='true']::after {
-  content: ''; position: absolute; bottom: 4px; left: 50%; width: 3.5px; height: 3.5px; margin-left: -1.75px;
-  border-radius: 50%; background: currentColor;
+  content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: var(--accent);
 }
 @media (pointer: coarse) { .ib { width: 44px; height: 44px; } }
 
@@ -402,7 +403,7 @@ canvas.meter { width: 56px; height: 12px; flex: none; }
   transition: color var(--t-fast) var(--ease-out);
 }
 .tile:hover .tile-name, .tile[aria-current='true'] .tile-name { color: var(--fg); }
-.tile[aria-current='true'] .tile-name { color: var(--accent); }
+.tile[aria-current='true'] .tile-name { font-weight: 500; }
 .tile-blurb {
   font-size: 11.5px; line-height: 1.38; color: var(--fg-2); padding: 0 2px;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

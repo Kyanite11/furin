@@ -14,7 +14,6 @@ import { orbits } from './orbits';
 import { slinky } from './slinky';
 import { lattice } from './lattice';
 import { solstice } from './solstice';
-import { terrain } from './terrain';
 import { wash } from './wash';
 import { orb } from './orb';
 import { cymatics } from './cymatics';
@@ -40,7 +39,7 @@ import { watercolor } from './watercolor';
 import { bloom } from './bloom';
 import { feathers } from './feathers';
 
-// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 — folded into Tunnel's Square Corridor variant).
+// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 → Tunnel), terrain (round 11 → Ridges Terrain Mesh).
 // Gallery order: hypnotic, atmospheric eye-candy leads; technical analyzers follow cleanly below.
 export const ARTWORKS: ArtworkDef[] = [
   // Cosmos
@@ -50,7 +49,7 @@ export const ARTWORKS: ArtworkDef[] = [
   // Poster
   solstice, slinky, orbits, lattice,
   // Landscape
-  horizon, nightdrive, terrain, rain,
+  horizon, nightdrive, rain,
   // Painterly
   impression, wash, watercolor, sumi, bloom, feathers,
 ];
