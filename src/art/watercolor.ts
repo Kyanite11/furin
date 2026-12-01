@@ -195,6 +195,7 @@ interface Site {
   scale: number;
   lastFloret: number;
   pend?: number;
+  budAcc?: number;
 }
 
 const BANDS = 8;
@@ -309,7 +310,7 @@ class Watercolor implements ArtworkInstance {
         ang += this.side * (noise1(i * 0.07 + this.seed, 5) - 0.5) * 0.11;
         x += Math.cos(ang) * A * 0.85 / N; y += Math.sin(ang) * 0.85 / N;
       }
-      this.structure = this.job(pts, this.wood(1.7), 0.55, 50, 1.5, 0.2);
+      this.structure = this.job(pts, this.wood(1.7), 0.6, 50, 1.5, 0);
       // twigs and sites
       let band = 0;
       const twigAt = [30, 52, 72, 94];
@@ -320,7 +321,7 @@ class Watercolor implements ArtworkInstance {
         const tl = r.range(0.1, 0.2);
         const tw: number[][] = [];
         for (let i = 0; i <= 20; i++) { const t = i / 20; tw.push([bx + Math.cos(tang + this.side * 0.3 * t) * tl * t, by + Math.sin(tang + this.side * 0.3 * t) * tl * t, 0.005 * (1 - 0.7 * t) + 0.0015, 1]); }
-        this.job(tw, this.wood(1.5), 0.5, 45, 1.5 + ti / 45 + 1.5, 0.25);
+        this.job(tw, this.wood(1.5), 0.55, 45, 1.5 + ti / 45 + 1.5, 0);
         // leaves along the twig
         for (let k = 0; k < 2; k++) {
           const lp = tw[7 + k * 6];
@@ -394,6 +395,14 @@ class Watercolor implements ArtworkInstance {
   }
 
   /** Paint a blossom at a site, sized by how strongly its band arrived. */
+  /** A small bud near a site: a dab of the blossom pigment, wet, so it softens into its neighbours. */
+  private bud(s: Site, lv: number) {
+    const r = this.rng;
+    const a = r.range(0, Math.PI * 2), d = r.range(0.01, 0.05) * this.sizeK;
+    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+    const rad = (0.004 + 0.007 * lv) * this.sizeK;
+    this.job([[x, y, rad, 1], [x + 0.001, y + 0.001, rad, 1]], this.pigment(r.chance(0.7) ? 1 : 4, r.range(0.5, 0.9)), 1.1, 40, 0);
+  }
   private blossom(s: Site, strength: number) {
     const r = this.rng;
     const petals = this.form === 0 && this.pal.id === 'plum' ? 5 : r.pick([5, 5, 6]);
@@ -486,11 +495,17 @@ class Watercolor implements ArtworkInstance {
       if (!gateOk(s) || silent) continue;
       const lv = this.lv[s.band], rise = lv - this.slow[s.band] * 1.05;
       if (s.kind === 'blossom') {
-        const fresh = s.painted < -1e8 || this.t - s.painted > 55;
-        if (fresh && this.cool[s.band] <= 0 && lv > 0.22 && (rise > 0.06 || a.onset && a.onsetStrength > 0.3)) {
-          this.blossom(s, Math.min(1, lv * lively));
+        // while its band plays, the site gathers small wet buds: you can watch the music feed each spot
+        s.budAcc = (s.budAcc ?? 0) + f.dt * Math.max(0, lv - 0.12) * lively * 3.2;
+        if (s.budAcc > 1) { s.budAcc = 0; this.bud(s, lv); }
+        // and when the band swells, a full blossom opens there (sites bloom again and cluster)
+        const fresh = s.painted < -1e8 || this.t - s.painted > 15;
+        if (fresh && this.cool[s.band] <= 0 && lv > 0.16 && (rise > 0.03 || a.onset && a.onsetStrength > 0.25)) {
+          const first = s.painted < -1e8;
+          const c = first ? s : { ...s, x: s.x + this.rng.range(-0.045, 0.045), y: s.y + this.rng.range(-0.035, 0.04), scale: s.scale * this.rng.range(0.65, 0.9) };
+          this.blossom(c, Math.min(1, lv * lively));
           s.painted = this.t;
-          this.cool[s.band] = 2.5;
+          this.cool[s.band] = 1.6;
         }
       } else if (s.kind === 'raceme') {
         if (s.grown < 1 && lv > 0.15) this.florets(s, f, f.dt * lv * lively * 0.12 * (0.6 + 0.8 * (f.params.water ?? 1)));

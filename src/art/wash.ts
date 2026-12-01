@@ -27,10 +27,12 @@ void main() {
 const FADE = PRELUDE + `
 uniform float uK;
 void main() { fragColor = vec4(vec3(uK), 1.0); }`;
+const RIDGE_N = 24;
 const SHOW = PRELUDE + paperGlsl(0) + `
 uniform sampler2D uD;
 uniform vec3 uPaper;
-uniform float uPx;
+uniform float uPx, uAspect, uPencil, uLineW;
+uniform float uRidge[${RIDGE_N}];
 void main() {
   vec3 d = texture(uD, vUv).rgb;
   vec2 q = gl_FragCoord.xy / uPx;
@@ -38,6 +40,15 @@ void main() {
   // pigment settles deeper into the hollows of cold-press paper
   vec3 dens = d * (0.82 + 0.38 * (1.0 - tex.r));
   vec3 col = uPaper * (0.955 + 0.07 * tex.r) * exp(-dens);
+  // the pencil underdrawing: where the next hill will go, moving live with the spectrum;
+  // on the next note the painter lays the wash along it
+  float fx = clamp((vUv.x * uAspect + 0.05) / (uAspect + 0.1), 0.0, 1.0) * ${(RIDGE_N - 1).toFixed(1)};
+  int i = int(min(fx, ${(RIDGE_N - 2).toFixed(1)}));
+  float t = fx - float(i);
+  float ry = mix(uRidge[i], uRidge[i + 1], t * t * (3.0 - 2.0 * t));
+  float dist = abs(vUv.y - ry);
+  float graphite = (0.55 + 0.45 * vnoise(q * 0.35)) * smoothstep(0.25, 0.7, vnoise(vec2(vUv.x * 40.0, 3.0)));
+  col *= 1.0 - uPencil * 0.42 * graphite * (1.0 - smoothstep(uLineW * 0.4, uLineW * 1.4, dist));
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -69,6 +80,8 @@ class Wash implements ArtworkInstance {
   private rng = new Rng();
   private jobs: Job[] = [];
   private stage = 0;
+  private ridge = new Float32Array(RIDGE_N);
+  private nextShape = Math.random() * 10;
   private wait = 0.15;
   private glazeAcc = 0;
   private sm = new Float32Array(SPEC_N);
@@ -140,7 +153,9 @@ class Wash implements ArtworkInstance {
     const A = this.aspect;
     const pts: number[] = [];
     const N = 14;
-    const shape = this.rng.next() * 10;
+    // the ridge follows the pencil line that has been tracing the music
+    const shape = this.nextShape;
+    this.nextShape = this.rng.next() * 10;
     for (let i = 0; i <= N; i++) {
       const u = i / N;
       const k = Math.min(SPEC_N - 1, Math.floor(u * (SPEC_N - 1)));
@@ -264,7 +279,17 @@ class Wash implements ArtworkInstance {
     }
 
     gl.disable(gl.BLEND);
-    this.pS.use().tex('uD', this.acc.tex).v3('uPaper', lin(this.pal.colors[0])).f('uPx', this.px);
+    // the pencil line for the next hill
+    const ns = this.stage >= 1 && this.stage <= 3 ? this.stage : 1;
+    const [ry, rh] = ns === 1 ? [0.42, 0.12] : ns === 2 ? [0.29, 0.1] : [0.13, 0.08];
+    const livelyK = 0.4 + f.shared.lively * 1.2;
+    for (let i = 0; i < RIDGE_N; i++) {
+      const u = i / (RIDGE_N - 1);
+      const k = Math.min(SPEC_N - 1, Math.floor(u * (SPEC_N - 1)));
+      this.ridge[i] = ry + rh * livelyK * (0.35 + 0.65 * this.sm[k]) * (0.6 + 0.4 * Math.sin(u * 5 + this.nextShape));
+    }
+    this.pS.use().tex('uD', this.acc.tex).v3('uPaper', lin(this.pal.colors[0])).f('uPx', this.px)
+      .f('uAspect', this.aspect).fv('uRidge', this.ridge).f('uPencil', a.silence > 0.6 ? 0 : 1).f('uLineW', 2.2 / Math.max(1, this.h));
     blit(gl, out);
   }
   dispose() {
