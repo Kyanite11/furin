@@ -1,5 +1,26 @@
 # Fūrin — Night log
 
+## Round 10 (2026-11-30, Gemini): Singularity, Slipstream, Solstice, flat frosted glass UI, and polish
+
+- **New artworks (3):**
+  - `Singularity` (`src/art/singularity.ts`, Cosmos #1): gravitationally lensed *Interstellar*-inspired black hole consuming a companion star — warped top/bottom accretion halo, Einstein photon ring, Doppler beaming, tidal plasma stream, and optional polar jets (*Gargantua*, *Tidal Feast*, *Quasar Jet*, *Edge-On*).
+  - `Slipstream` (`src/art/slipstream.ts`, Signal #1): true chasing-lines perspective vector art — delicate leading threads carving 3D curves ahead while extruding a receding topographic wake of live waveforms & spectrum echoes (*Vector Chase*, *Ribbon Channel*, *Topographic*, *Split Canyon*).
+  - `Solstice` (`src/art/solstice.ts`, Poster #1): mid-century Japanese & Bauhaus retro-futurist graphic poster (*Rising Sun*, *Split Totem*, *Phase Grid*, *Orbital Arch*).
+- **Gallery curation:** retired `Corridor` from `Poster` and folded it into `Tunnel`'s `Square Corridor` variant; added named variants to `Orbits` and `Watercolor`.
+- **Flat, borderless frosted glass UI (`base.css`, `ui.css`, `app.ts`, `settings.ts`):**
+  - Removed all 3D top gradients and outer hairline strokes on panels/dock; calibrated unmistakable translucent frosted glass (`rgba(..., 0.34–0.40)` dark / `0.48–0.56` light + `blur(18px) saturate(1.85)`).
+  - One-click canvas toggle: clicking open canvas hides open panels, clicking again opens Gallery + Tune together.
+  - Renamed Motion sliders to **Input gain** and **Reactivity**; added one-time dark default migration for `Fluid`.
+- **Targeted fixes & visual polish:**
+  - `Binary`: removed the connecting bridge line between the twin orbiting stars.
+  - `Rings`: continuous true-3D `sin(uTilt)`/`cos(uTilt)` moon depth sorting + edge-on ring knife-edge sheen (zero moon popping/disappearing).
+  - `Wisp`: velocity-damped steering + 3× Catmull-Rom spline subdivision + tapered slender silk widths (zero blockiness).
+  - `Bounce`: added **Impact** control in Tune + stronger per-slice spectrum displacement & glow.
+  - `Horizon`: 3 parallax mountain ranges, upper-sky harmonic veil, and shimmering mirror lake (`Hybrid` / `Lake` / `Grid`).
+  - `Night Drive`: parabolic highway curves, guardrail reflectors, and moody long-exposure expressway taillight ribbons.
+  - `Watercolor`: fixed D3D11 `pow(<=0)` hazard, boosted wet blooms, added named variants.
+- **Verified:** `npm.cmd run build` clean (133 ms) and full live Windows WebGL2 browser verification across all 10 new/updated pieces + glass UI + canvas toggle (0 console/shader/network errors).
+
 ## Round 9 (2026-11-30, Gemini): Critical Windows D3D11/motion bug fixes, artwork polish, and UI/UX overhaul
 
 - **Critical bug fixes:**

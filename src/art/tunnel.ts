@@ -164,6 +164,6 @@ export const tunnel: ArtworkDef = {
     { name: 'Web', params: { shape: 2, warp: 0, sides: 9, twist: 0.12, trail: 0.42 }, palette: 'jade' },
     { name: 'Harmonic', params: { shape: 5, warp: 2, twist: 0.04, speed: 0.45, trail: 0.68 }, palette: 'dusk' },
     { name: 'Pulse dots', params: { shape: 3, warp: 3, twist: -0.1, trail: 0.45 }, palette: 'deep' },
-    { name: 'Triangle rush', params: { shape: 1, warp: 2, sides: 3, twist: -0.22, size: 0.7, speed: 0.75 }, palette: 'ember' },
+    { name: 'Square Corridor', params: { shape: 1, warp: 0, sides: 4, twist: 0, size: 0.58, speed: 0.55, trail: 0.68 }, palette: 'gold' },
   ],
 };

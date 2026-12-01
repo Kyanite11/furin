@@ -12,6 +12,14 @@ export class Settings {
   constructor(defs: ArtworkDef[]) {
     for (const d of defs) this.defs.set(d.id, d);
     try { this.all = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { this.all = {}; }
+    // One-time migration: ensure Fluid starts on dark Nebula if old Round 7 cached 'ink' default
+    if (!prefs.get('migrated.fluidDark', false)) {
+      if (this.all.fluid && this.all.fluid.palette === 'ink' && this.all.fluid.variant === undefined) {
+        this.all.fluid.palette = 'night';
+        this.save();
+      }
+      prefs.set('migrated.fluidDark', true);
+    }
   }
   defaults(id: string): ArtSettings {
     const d = this.defs.get(id);

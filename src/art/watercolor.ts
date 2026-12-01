@@ -53,7 +53,7 @@ void main() {
     vec4 n = texelFetch(uWet, jp, 0);
     float wgt = (kx != 0 && ky != 0) ? 0.5 : 1.0;
     float wa = 0.5 * (n.a + w.a);
-    float mob = pow(clamp(wa / 0.3, 0.0, 1.6), 1.7);
+    float mob = pow(max(clamp(wa / 0.3, 0.0, 1.6), 1e-4), 1.7);
     float k2 = min(0.155, uDiff * wgt * perm * mob);
     float flow = k2 * (n.a - w.a);
     dW += flow;
@@ -290,9 +290,9 @@ class Watercolor implements ArtworkInstance {
     const lively = 0.4 + f.shared.lively * 1.2;
     const kickHit = a.kick > 0.4 && a.kick > this.kickPrev + 0.12;
     this.kickPrev = a.kick;
-    if (!this.painting && a.silence < 0.6 && (a.onset || kickHit || a.bigMoment) && this.wait > 0.5 / lively) this.begin(f, a.bigMoment);
+    if (!this.painting && a.silence < 0.7 && (a.onset || kickHit || a.bigMoment || this.wait > 0.35) && this.wait > 0.25 / lively) this.begin(f, a.bigMoment);
     if (this.painting) { this.stroke(f); this.wait = 0; }
-    if (a.bigMoment && this.painting) { this.drop(f); this.drop(f); }
+    if ((a.bigMoment || kickHit) && this.painting) { this.drop(f); if (a.bigMoment) this.drop(f); }
 
     const steps = this.ctx.preview ? 3 : 5;
     const stepDt = f.dt / steps;
@@ -350,4 +350,10 @@ export const watercolor: ArtworkDef = {
   finish: { grain: 0.03, bloom: 0, vignette: 0.12, lift: [0.004, 0.0035, 0.003], gain: [1, 0.995, 0.985], gamma: 1, saturation: 0.97 },
   ambientFps: 30,
   create: (ctx) => new Watercolor(ctx),
+  variants: [
+    { name: 'Garden Wet', params: { water: 1.15, granulation: 0.5, size: 1.9 }, palette: 'garden' },
+    { name: 'Sea Bleed', params: { water: 1.5, granulation: 0.35, size: 2.4 }, palette: 'sea' },
+    { name: 'Dusk Dry', params: { water: 0.55, granulation: 0.85, size: 1.5 }, palette: 'dusk' },
+    { name: 'Ochre Wash', params: { water: 1.25, granulation: 0.65, size: 2.1 }, palette: 'ochre' },
+  ],
 };

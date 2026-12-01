@@ -162,10 +162,14 @@ class Wisp extends FlowArt {
         leadZ = (Math.sin(t * 0.7 + s) * 0.45) + (v - 0.3) * 0.4;
       }
 
-      const spring = 1 - Math.exp(-dt * 4.5);
-      w.ox += (tx - w.ox) * spring;
-      w.oy += (ty - w.oy) * spring;
-      w.oz += (leadZ - w.oz) * spring;
+      // Smoothly velocity-damped calligraphic steering (eliminates jerky polygonal bends)
+      const kSpring = 14.0;
+      const kDamp = 6.2;
+      w.vx += ((tx - w.ox) * kSpring - w.vx * kDamp) * dt;
+      w.vy += ((ty - w.oy) * kSpring - w.vy * kDamp) * dt;
+      w.ox += w.vx * dt;
+      w.oy += w.vy * dt;
+      w.oz += (leadZ - w.oz) * (1 - Math.exp(-dt * 3.0));
 
       const wz = this.zHead + w.oz;
       const [px, py] = this.pathAt(wz);
@@ -255,25 +259,47 @@ class Wisp extends FlowArt {
       this.motes.draw(mCount);
     }
 
-    // 2. Luminous ribbons racing ahead and trailing past the camera
-    const glowAmt = 4 + 7 * (f.params.glow ?? 0.5);
+    // 2. Delicate Catmull-Rom subdivided silk ribbons (mathematically C1 smooth, zero blockiness)
+    const glowAmt = 3.5 + 6.5 * (f.params.glow ?? 0.5);
+    const catmull = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+      const t2 = t * t, t3 = t2 * t;
+      return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    };
+    const SUB = 3;
     this.ws.forEach((w, wi) => {
+      const tl = w.tail;
+      const nT = tl.length;
+      if (nT < 4) return;
       const pts = this.pts;
       pts.length = 0;
-      for (let i = 0; i < w.tail.length; i++) {
-        const q = w.tail[i];
-        const [sx, sy, cz] = project(q[0], q[1], q[2]);
-        if (cz < 0.22) continue;
-        const near = Math.min(1, (cz - 0.22) / 0.75);
-        const fade = 1 - i / w.tail.length;
-        const headBoost = i < 6 ? 1 + (6 - i) * 0.16 : 1;
-        const width = Math.min(0.016, (0.0032 + 0.0075 * q[3] * lively) * headBoost / cz);
-        pts.push(sx, sy, Math.max(this.px * 0.85, width * (0.25 + 0.75 * fade)), fade * fade * near * (0.55 + 0.9 * q[3]));
+      const totalSub = (nT - 1) * SUB;
+      for (let i = 0; i < nT - 1; i++) {
+        const q0 = tl[Math.max(0, i - 1)];
+        const q1 = tl[i];
+        const q2 = tl[i + 1];
+        const q3 = tl[Math.min(nT - 1, i + 2)];
+        const steps = i === nT - 2 ? SUB + 1 : SUB;
+        for (let s = 0; s < steps; s++) {
+          const u = s / SUB;
+          const wx = catmull(q0[0], q1[0], q2[0], q3[0], u);
+          const wy = catmull(q0[1], q1[1], q2[1], q3[1], u);
+          const wz = catmull(q0[2], q1[2], q2[2], q3[2], u);
+          const wv = q1[3] + (q2[3] - q1[3]) * u;
+          const [sx, sy, cz] = project(wx, wy, wz);
+          if (cz < 0.32) continue;
+          const near = Math.min(1, (cz - 0.32) / 0.85);
+          const frac = (i * SUB + s) / totalSub;
+          const fade = 1 - frac;
+          // Graceful calligraphic taper: pointed leading tip, slender silk body, gossamer tail
+          const tipTaper = Math.sin(Math.min(1, frac * 18) * Math.PI * 0.5);
+          const width = Math.min(0.0052, (0.0014 + 0.0036 * wv * lively) / cz);
+          pts.push(sx, sy, Math.max(this.px * 0.65, width * (0.2 + 0.8 * fade) * (0.55 + 0.45 * tipTaper)), fade * fade * near * (0.5 + 0.9 * wv));
+        }
       }
       if (pts.length < 8) return;
       const cA = this.col(1 + (wi % 5));
       const cB = this.col(1 + ((wi + 1) % 5));
-      this.line(pts, cA, cB, 0.85, glowAmt, 0.65);
+      this.line(pts, cA, cB, 0.82, glowAmt, 0.65);
     });
   }
   dispose() {

@@ -3,6 +3,7 @@ import { scope } from './scope';
 import { strings } from './strings';
 import { wave } from './wave';
 import { wisp } from './wisp';
+import { slipstream } from './slipstream';
 import { bounce } from './bounce';
 import { fluid } from './fluid';
 import { mesh } from './meshgrid';
@@ -10,15 +11,16 @@ import { hallway } from './hallway';
 import { spectrum } from './spectrum';
 import { studio } from './studio';
 import { orbits } from './orbits';
-import { corridor } from './corridor';
 import { slinky } from './slinky';
 import { lattice } from './lattice';
+import { solstice } from './solstice';
 import { terrain } from './terrain';
 import { wash } from './wash';
 import { orb } from './orb';
 import { cymatics } from './cymatics';
 import { contours } from './contours';
 import { tunnel } from './tunnel';
+import { singularity } from './singularity';
 import { ridges } from './waterfall';
 import { rain } from './rain';
 import { aurora } from './aurora';
@@ -38,17 +40,17 @@ import { watercolor } from './watercolor';
 import { bloom } from './bloom';
 import { feathers } from './feathers';
 
-// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5).
+// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 — folded into Tunnel's Square Corridor variant).
 // Gallery order: hypnotic, atmospheric eye-candy leads; technical analyzers follow cleanly below.
 export const ARTWORKS: ArtworkDef[] = [
   // Cosmos
-  tunnel, kaleido, lightfall, binary, corona, warp, rings, mandala, aurora, embers, orbits,
+  singularity, tunnel, kaleido, lightfall, binary, corona, warp, rings, mandala, aurora, embers,
   // Signal
-  wisp, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
+  slipstream, wisp, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
   // Poster
-  slinky, lattice, corridor,
+  solstice, slinky, orbits, lattice,
   // Landscape
-  terrain, horizon, nightdrive, rain,
+  horizon, nightdrive, terrain, rain,
   // Painterly
   impression, wash, watercolor, sumi, bloom, feathers,
 ];

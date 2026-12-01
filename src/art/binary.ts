@@ -109,22 +109,7 @@ class Binary extends FlowArt {
     const c1 = this.col(1), c2 = this.col(2);
     const half = SPEC_N / 2;
 
-    // 1. Delicate luminous gravitational filament arcing softly between the orbiting pair
-    const bridgePts = this.pts;
-    bridgePts.length = 0;
-    const BSEG = 32;
-    const midBend = (0.025 + 0.03 * a.energySlow) * Math.sin(this.t * 1.2);
-    const nx = -(by - ay), ny = bx - ax;
-    for (let i = 0; i <= BSEG; i++) {
-      const u = i / BSEG;
-      const arch = Math.sin(u * Math.PI);
-      const px = ax + (bx - ax) * u + nx * midBend * arch;
-      const py = ay + (by - ay) * u + ny * midBend * arch;
-      bridgePts.push(px, py, this.px * (0.6 + 1.1 * arch), arch * (0.14 + 0.22 * a.energyFast));
-    }
-    this.line(bridgePts, c1, c2, 0.5, 4.5, 1.0);
-
-    // 2. Continuous, buttery-smooth harmonic wave emission every frame (eliminates 80ms pop-in stutter)
+    // 1. Continuous, buttery-smooth harmonic wave emission every frame (eliminates 80ms pop-in stutter)
     const dtScale = Math.min(1.5, Math.max(0.25, f.dt * 60));
     const baseGainA = (0.16 + 0.34 * this.hitA + 0.14 * a.bands[1]) * dtScale;
     const baseGainB = (0.15 + 0.32 * this.hitB + 0.14 * a.bands[4]) * dtScale;

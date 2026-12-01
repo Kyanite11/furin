@@ -411,7 +411,23 @@ export class App {
     const adjL = this.themeMode === 'dark' ? Math.max(0.56, Math.min(0.76, ll)) : Math.max(0.26, Math.min(0.46, ll));
     const adjS = Math.max(0.28, Math.min(0.88, ss));
     const safeTint = hslToHex(hh, adjS, adjL);
-    document.documentElement.style.setProperty('--tint', safeTint);
+    const [tr, tg, tb] = hex(safeTint);
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--tint', safeTint);
+    // Subtle artwork-tinted flat frosted glass (alpha strictly 0.34..0.40 dark, 0.48..0.56 light so blur shines through!)
+    if (this.themeMode === 'dark') {
+      const br = Math.round(14 * 0.86 + tr * 255 * 0.14);
+      const bg = Math.round(13 * 0.86 + tg * 255 * 0.14);
+      const bb = Math.round(12 * 0.86 + tb * 255 * 0.14);
+      rootStyle.setProperty('--surface', `rgba(${br}, ${bg}, ${bb}, 0.34)`);
+      rootStyle.setProperty('--surface-strong', `rgba(${br}, ${bg}, ${bb}, 0.40)`);
+    } else {
+      const br = Math.round(248 * 0.90 + tr * 255 * 0.10);
+      const bg = Math.round(244 * 0.90 + tg * 255 * 0.10);
+      const bb = Math.round(238 * 0.90 + tb * 255 * 0.10);
+      rootStyle.setProperty('--surface', `rgba(${br}, ${bg}, ${bb}, 0.48)`);
+      rootStyle.setProperty('--surface-strong', `rgba(${br}, ${bg}, ${bb}, 0.56)`);
+    }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', this.themeMode === 'dark' ? '#161412' : '#f1ece3');
   }
 
@@ -505,7 +521,7 @@ export class App {
   private makeGallery() {
     const el = h('section', { class: 'gallery glass pop from-left', role: 'dialog', 'aria-label': 'Gallery', hidden: true });
     const body = h('div', { class: 'gallery-body' });
-    el.append(this.head('Gallery', 'Hover to preview. Click to select — click canvas to hide.', () => this.closeSurface('gallery')), body);
+    el.append(this.head('Gallery', 'Hover to preview · Click canvas to toggle panels', () => this.closeSurface('gallery')), body);
     this.previews = new PreviewRenderer(() => (this.stage.conductor.playing > 0.5 ? this.stage.conductor.out : this.stage.conductor.ambient.f), (id) => this.settings.get(id), (d, st) => this.stage.resolvePalette(d, st));
     const tiles: HTMLButtonElement[] = [];
     for (const coll of COLLECTIONS) {
@@ -709,8 +725,8 @@ export class App {
     const pct = (v: number) => `${Math.round(v * 100)}`;
     const sh = st.shared;
     body.append(
-      slider({ label: 'Sensitivity', hint: 'Quiet music: raise it. Loud music that overwhelms the picture: lower it', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
-      slider({ label: 'Calm ↔ Lively', hint: 'How strongly the picture answers the music: low is gentle, high is dramatic', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
+      slider({ label: 'Input gain', hint: 'Boost quiet tracks or tame loud ones so visuals sit in the sweet spot', min: 0, max: 1, step: 0.01, value: sh.sensitivity, def: 0.5, format: pct, onInput: (v) => { sh.sensitivity = v; this.audio.extractor.opts.sensitivity = v; save(); } }).el,
+      slider({ label: 'Reactivity', hint: 'How dramatically the artwork responds to beats and dynamics', min: 0, max: 1, step: 0.01, value: sh.lively, def: 0.5, format: pct, onInput: (v) => { sh.lively = v; save(); } }).el,
       slider({ label: 'Speed', hint: 'How fast the picture moves on its own, music or not', min: 0.25, max: 2, step: 0.01, value: sh.speed, def: 1, format: (v) => `${v.toFixed(2)}×`, onInput: (v) => { sh.speed = v; save(); } }).el,
       slider({ label: 'Detail', hint: 'Finer simulation and more particles. Lower it if the picture stutters', min: 0, max: 1, step: 0.01, value: sh.detail, def: 0.5, format: pct, onInput: (v) => {
         sh.detail = v; save();
@@ -979,8 +995,13 @@ export class App {
       if (e.button !== 0) return;
       if (this.menuEl) { this.closeMenu(); return; }
       if (!this.started && !this.stage.ambient) { this.startListening(); return; }
-      // Clicking the open canvas cleanly dismisses any open drawer(s) or sheet
-      if (this.hasOpenSurface) this.close();
+      // Fluid one-click studio toggle: clicking open canvas hides open panels, or summons Gallery + Tune together
+      if (this.hasOpenSurface) {
+        this.close();
+      } else {
+        this.openSurface('gallery');
+        if (window.innerWidth >= 860) this.openSurface('tune');
+      }
     };
     this.root.addEventListener('pointerdown', (e) => { if (e.target === this.stage.canvas) canvasClick(e); });
     this.root.addEventListener('contextmenu', (e) => { if (e.target === this.stage.canvas) { e.preventDefault(); this.canvasMenu(e); } });

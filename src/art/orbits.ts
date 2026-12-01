@@ -166,4 +166,10 @@ export const orbits: ArtworkDef = {
   finish: { grain: 0.07, bloom: 0, vignette: 0.12, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Orbits(ctx),
+  variants: [
+    { name: 'Deco Print', palette: 'deco' },
+    { name: 'Dusk Gold', palette: 'dusk' },
+    { name: 'Mars Nocturne', palette: 'mars' },
+    { name: 'Swiss Poster', palette: 'swiss' },
+  ],
 };

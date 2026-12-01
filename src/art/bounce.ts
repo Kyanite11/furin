@@ -87,6 +87,7 @@ class Bounce extends FlowArt {
     this.kickPrev = a.kick;
     const R = (0.115 + 0.095 * (f.params.size ?? 0.5)) * (n === 1 ? 1.45 : n === 2 ? 1.08 : 0.88);
     const speed = (0.75 + 1.35 * a.energySlow * lively) * (0.45 + (f.params.speed ?? 0.5) * 1.25);
+    const impactAmt = f.params.impact ?? 0.65;
     const A = this.aspect;
 
     // 1. Update ball motion, 3D tumble rotation, and exact edge contact
@@ -178,56 +179,55 @@ class Bounce extends FlowArt {
       }
     }
 
-    // 3. Draw music-reactive harmonic collision rings & contact arcs
-    for (let idx = this.impacts.length - 1; idx >= 0; idx--) {
-      const imp = this.impacts[idx];
-      imp.age += dt;
-      if (imp.age >= imp.life) { this.impacts.splice(idx, 1); continue; }
-      const u = imp.age / imp.life;
-      const ease = 1 - Math.pow(1 - u, 3);
-      const fade = (1 - u) * (1 - u) * imp.strength;
-      const baseR = (0.015 + ease * (imp.wall ? 0.14 : 0.22)) * (0.85 + 0.4 * a.energyFast * lively);
-      const pts = this.pts;
-      pts.length = 0;
-      const steps = 40;
-      if (imp.wall) {
-        // Semicircular acoustic ripple radiating inward from the wall contact point
-        const baseAng = Math.atan2(imp.ny, imp.nx);
-        for (let k = 0; k <= steps; k++) {
-          const frac = k / steps - 0.5;
-          const th = baseAng + frac * Math.PI * 0.96;
-          const specV = a.spectrum[Math.min(SPEC_N - 1, Math.floor(Math.abs(frac * 2) * 32))];
-          const rr = baseR * (1 + 0.12 * specV * Math.sin(frac * 18 + imp.age * 16));
-          const arcFade = Math.cos(frac * Math.PI);
-          pts.push(imp.x + Math.cos(th) * rr, imp.y + Math.sin(th) * rr, this.px * (1.4 - 0.8 * u), fade * arcFade * 0.85);
+    // 3. Draw music-reactive harmonic collision rings & contact arcs (scaled by Impact control)
+    if (impactAmt > 0.02) {
+      for (let idx = this.impacts.length - 1; idx >= 0; idx--) {
+        const imp = this.impacts[idx];
+        imp.age += dt;
+        if (imp.age >= imp.life) { this.impacts.splice(idx, 1); continue; }
+        const u = imp.age / imp.life;
+        const ease = 1 - Math.pow(1 - u, 3);
+        const fade = (1 - u) * (1 - u) * imp.strength * (0.35 + 1.15 * impactAmt);
+        const baseR = (0.015 + ease * (imp.wall ? 0.14 : 0.24) * (0.4 + 1.2 * impactAmt)) * (0.85 + 0.45 * a.energyFast * lively);
+        const pts = this.pts;
+        pts.length = 0;
+        const steps = 48;
+        if (imp.wall) {
+          const baseAng = Math.atan2(imp.ny, imp.nx);
+          for (let k = 0; k <= steps; k++) {
+            const frac = k / steps - 0.5;
+            const th = baseAng + frac * Math.PI * 0.96;
+            const specV = a.spectrum[Math.min(SPEC_N - 1, Math.floor(Math.abs(frac * 2) * 32))];
+            const rr = baseR * (1 + 0.18 * specV * Math.sin(frac * 18 + imp.age * 16));
+            const arcFade = Math.cos(frac * Math.PI);
+            pts.push(imp.x + Math.cos(th) * rr, imp.y + Math.sin(th) * rr, this.px * (1.5 - 0.85 * u), fade * arcFade * 0.9);
+          }
+        } else {
+          for (let k = 0; k <= steps; k++) {
+            const th = (k / steps) * Math.PI * 2;
+            const specV = a.spectrum[Math.min(SPEC_N - 1, Math.floor((k / steps) * 40))];
+            const rr = baseR * (1 + 0.22 * specV * Math.sin(th * 6 + imp.age * 14));
+            pts.push(imp.x + Math.cos(th) * rr, imp.y + Math.sin(th) * rr, this.px * (1.9 - 1.1 * u), fade);
+          }
         }
-      } else {
-        // Full glowing harmonic shockwave ring expanding from the ball-to-ball contact point
-        for (let k = 0; k <= steps; k++) {
-          const th = (k / steps) * Math.PI * 2;
-          const specV = a.spectrum[Math.min(SPEC_N - 1, Math.floor((k / steps) * 40))];
-          const rr = baseR * (1 + 0.16 * specV * Math.sin(th * 6 + imp.age * 14));
-          pts.push(imp.x + Math.cos(th) * rr, imp.y + Math.sin(th) * rr, this.px * (1.8 - 1.1 * u), fade * 0.95);
-        }
+        this.line(pts, imp.col, [1, 0.96, 0.9], 0.78, 4.8, 0.5);
       }
-      this.line(pts, imp.col, [1, 0.96, 0.9], 0.72, 4.5, 0.5);
+    } else {
+      this.impacts.length = 0;
     }
 
-    // 4. Render truly 3D-rotated spheres of spectrum-reactive slices
+    // 4. Render truly 3D-rotated spheres with vivid, unmistakable spectrum sculpting
     this.balls.forEach((b, bi) => {
       const c = this.col(1 + (bi % 3));
+      const cHi = this.col(1 + ((bi + 1) % 3));
       const cx = Math.cos(b.rx), sx = Math.sin(b.rx);
       const cy = Math.cos(b.ry), sy = Math.sin(b.ry);
       const cz = Math.cos(b.rz), sz = Math.sin(b.rz);
-      // 3D Euler rotation matrix (Rz * Rx * Ry)
       const rot = (x: number, y: number, z: number): [number, number, number] => {
-        // Ry
         const x1 = x * cy + z * sy;
         const z1 = -x * sy + z * cy;
-        // Rx
         const y2 = y * cx - z1 * sx;
         const z2 = y * sx + z1 * cx;
-        // Rz
         const x3 = x1 * cz - y2 * sz;
         const y3 = x1 * sz + y2 * cz;
         return [x3, y3, z2];
@@ -237,23 +237,28 @@ class Bounce extends FlowArt {
         const u = (s + 0.5) / SLICES;
         const lat = -Math.PI / 2 + u * Math.PI;
         const v = b.lv[s];
-        const swell = 1 + 0.24 * v * v * lively;
+        // Sculptural music reactivity: each slice breathes outward dramatically with its own frequency band
+        const swell = 1 + 0.44 * v * (0.4 + 0.6 * v) * lively;
         const rSlice = Math.cos(lat) * R * swell;
-        const yLat = Math.sin(lat) * R;
+        const yLat = Math.sin(lat) * R * (1 + 0.08 * a.kick * lively);
         const pts = this.pts;
         pts.length = 0;
         for (let i = 0; i <= SEG; i++) {
           const th = (i / SEG) * Math.PI * 2;
-          const rip = 1 + 0.055 * v * Math.sin(th * (3 + (s % 4)) + b.ry * 2.5);
-          const lx = Math.cos(th) * rSlice * rip;
-          const lz = Math.sin(th) * rSlice * rip;
+          const wave = 1 + 0.11 * v * lively * Math.sin(th * (3 + (s % 5)) + b.ry * 3.0);
+          const lx = Math.cos(th) * rSlice * wave;
+          const lz = Math.sin(th) * rSlice * wave;
           const [wx, wy, wz] = rot(lx, yLat, lz);
-          // Depth shading: front hemisphere bright & crisp, far side recedes softly
-          const zn = Math.max(-1, Math.min(1, wz / Math.max(R * 1.3, 1e-4)));
-          const front = Math.pow(0.5 + 0.5 * zn, 1.45);
-          pts.push(b.x + wx, b.y + wy, this.px * (0.85 + 0.65 * v + 0.45 * b.flash), (0.14 + 0.86 * front) * (1 + 0.35 * b.flash));
+          const zn = Math.max(-1, Math.min(1, wz / Math.max(R * 1.45, 1e-4)));
+          const front = Math.pow(0.5 + 0.5 * zn, 1.35);
+          pts.push(b.x + wx, b.y + wy, this.px * (0.85 + 1.35 * v + 0.5 * b.flash), (0.14 + 0.86 * front) * (0.55 + 1.15 * v + 0.4 * b.flash));
         }
-        this.line(pts, c, c, 0.24 + 0.62 * v + 0.18 * b.flash, 1.8, 0);
+        const sliceCol = [
+          c[0] + (cHi[0] - c[0]) * v * 0.45,
+          c[1] + (cHi[1] - c[1]) * v * 0.45,
+          c[2] + (cHi[2] - c[2]) * v * 0.45,
+        ];
+        this.line(pts, sliceCol, sliceCol, 0.2 + 0.85 * v + 0.2 * b.flash, 1.8 + 2.2 * v, 0);
       }
     });
   }
@@ -271,6 +276,7 @@ export const bounce: ArtworkDef = {
     { id: 'count', label: 'Balls', hint: 'How many spheres bounce and collide', min: 1, max: 3, step: 1, default: 2, format: (v) => String(Math.round(v)) },
     { id: 'size', label: 'Size', hint: 'Size of the spheres', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'speed', label: 'Speed', hint: 'How fast they travel and spin', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { id: 'impact', label: 'Impact', hint: 'Strength and scale of collision shockwave ripples', min: 0, max: 1, step: 0.01, default: 0.65 },
     { id: 'trail', label: 'Trail', hint: 'Long-exposure light echo behind the spheres', min: 0, max: 1, step: 0.01, default: 0.25 },
   ],
   finish: { grain: 0.05, bloom: 0.08, vignette: 0.2, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },

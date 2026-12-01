@@ -48,21 +48,25 @@ vec4 ringAt(float r, float az) {
   return vec4(col * dens, clamp(dens * 1.4, 0.0, 0.95));
 }
 
-// Render one sunlit orbiting shepherd moon (returns alpha-blended color)
-vec3 drawMoon(vec3 col, vec2 q, float ang, float orbitR, float mRad, float st, vec3 L, float frontPass) {
-  vec2 mp = vec2(cos(ang) * orbitR, sin(ang) * orbitR * st);
-  float isFront = sin(ang) * sign(st) < 0.0 ? 1.0 : 0.0;
+// Render one sunlit orbiting shepherd moon using true continuous 3D coordinates (zero plane-crossing pop)
+vec3 drawMoon(vec3 col, vec2 q, float ang, float orbitR, float mRad, float sinT, float cosT, vec3 L, float frontPass) {
+  float mx = cos(ang) * orbitR;
+  float sy = sin(ang) * orbitR;
+  float my = sy * sinT;
+  float mz = sy * cosT; // positive = toward viewer (in front of planet), negative = behind planet
+  float isFront = mz >= 0.0 ? 1.0 : 0.0;
   if (abs(isFront - frontPass) > 0.5) return col;
+  vec2 mp = vec2(mx, my);
   vec2 dq = (q - mp) / mRad;
   float md = length(dq);
-  // Soft atmospheric halo around moon
-  col += uSun * exp(-md * 2.4) * 0.06;
+  // Subtle distance-scaled atmospheric halo
+  col += uSun * exp(-md * 2.6) * 0.055;
   if (md < 1.0) {
-    float mz = sqrt(max(1.0 - md * md, 0.0));
-    vec3 mn = vec3(dq, mz);
+    float zSphere = sqrt(max(1.0 - md * md, 0.0));
+    vec3 mn = vec3(dq, zSphere);
     float lam = max(dot(mn, L), 0.0);
-    float limb = smoothstep(1.0, 0.82, md);
-    vec3 mc = mix(uPlanet, uSun, 0.42) * (0.06 + 1.15 * lam);
+    float limb = smoothstep(1.0, 0.80, md);
+    vec3 mc = mix(uPlanet, uSun, 0.45) * (0.06 + 1.18 * lam);
     col = mix(col, mc, limb);
   }
   return col;
@@ -89,29 +93,31 @@ void main() {
   vec3 L = normalize(vec3(-0.76 * cos(uAzim * 0.35) - 0.25 * sin(uAzim * 0.35), 0.42, 0.55));
   vec2 sunDir = normalize(L.xy);
 
-  // Ring plane coordinates: foreshortened disc, safely handling ring-plane crossings
-  float st0 = sin(uTilt);
-  float st = (st0 >= 0.0 ? 1.0 : -1.0) * max(abs(st0), 0.032);
+  // Ring plane coordinates: smooth continuous plane crossing with glowing edge-on knife-edge
+  float sinT = sin(uTilt);
+  float cosT = cos(uTilt);
+  float st = (sinT >= 0.0 ? 1.0 : -1.0) * max(abs(sinT), 0.024);
   vec2 rp = vec2(q.x, q.y / st);
   float r = length(rp);
   float az = atan(rp.y, rp.x) + uAzim;
   vec4 ring = ringAt(r, az);
+  float edgeFade = smoothstep(0.014, 0.055, abs(sinT));
+  ring.a *= edgeFade;
 
   // Planet's shadow cast across the rings
   float along = dot(rp, -sunDir);
   float perp = abs(rp.x * sunDir.y - rp.y * sunDir.x);
   float inShadow = step(0.0, along) * (1.0 - smoothstep(0.96, 1.04, perp));
   ring.rgb *= 1.0 - 0.86 * inShadow;
-  bool front = q.y / st < 0.0;
+  bool front = (q.y * sinT) < 0.0;
 
-  // 1. Back moons & back half of the ring (behind the planet)
-  col = drawMoon(col, q, uMoons.x, uMoons.y, 0.075, st, L, 0.0);
-  col = drawMoon(col, q, uMoons.z, uMoons.w, 0.052, st, L, 0.0);
+  // 1. Back half of the ring, then back-hemisphere moons (behind the planet)
   if (!front) col = mix(col, ring.rgb / max(ring.a, 1e-3), ring.a);
+  col = drawMoon(col, q, uMoons.x, uMoons.y, 0.075, sinT, cosT, L, 0.0);
+  col = drawMoon(col, q, uMoons.z, uMoons.w, 0.052, sinT, cosT, L, 0.0);
 
   // 2. The planet sphere: cloud bands, ring shadow on clouds, and sunlit atmospheric rim
   float pd = length(q);
-  // Subtle atmospheric halo just outside the sunlit limb
   float halo = exp(-max(pd - 0.98, 0.0) * 14.0) * max(dot(normalize(q + 1e-5), L.xy), 0.0);
   col += mix(uRingHi, uSun, 0.4) * halo * 0.22;
 
@@ -125,10 +131,10 @@ void main() {
     float bands = 0.5 + 0.5 * sin(lat * 17.0 + turb);
     vec3 surf = mix(uPlanet, uBand, bands * 0.62);
 
-    // Ring shadow cast across the planet's sunlit hemisphere
-    float ringY = q.y + 0.28 * sign(st) * (0.45 + 0.55 * abs(st));
-    float shadowBand = smoothstep(0.0, 0.09, abs(ringY)) * 0.45 + 0.55;
-    float shadowMask = mix(1.0, shadowBand, smoothstep(0.08, 0.45, abs(st)) * smoothstep(0.1, 0.6, lam));
+    // Smooth continuous ring shadow cast across the planet's sunlit hemisphere
+    float ringY = q.y + 0.28 * sinT;
+    float shadowBand = smoothstep(0.0, 0.085, abs(ringY)) * 0.48 + 0.52;
+    float shadowMask = mix(1.0, shadowBand, smoothstep(0.06, 0.38, abs(sinT)) * smoothstep(0.1, 0.6, lam));
 
     float specHit = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 1e-4), 22.0);
     float fresnel = pow(max(1.0 - z, 1e-4), 3.2) * (0.25 + 0.75 * lam);
@@ -137,10 +143,12 @@ void main() {
     col = mix(col, pc, limb);
   }
 
-  // 3. Front half of the ring & front moons (passing in front of the planet)
+  // 3. Front half of the ring (plus crisp edge-on knife-edge sheen when crossing ring plane) & front moons
   if (front) col = mix(col, ring.rgb / max(ring.a, 1e-3), ring.a);
-  col = drawMoon(col, q, uMoons.x, uMoons.y, 0.075, st, L, 1.0);
-  col = drawMoon(col, q, uMoons.z, uMoons.w, 0.052, st, L, 1.0);
+  float knife = (1.0 - edgeFade) * exp(-abs(q.y) * 90.0) * smoothstep(2.65, 1.15, abs(q.x)) * (pd > 0.98 ? 1.0 : 0.75);
+  col += mix(uRingLo, uSun, 0.5) * knife * (0.45 + 0.6 * spec(clamp((abs(q.x) - 1.2) / 1.4, 0.0, 1.0)));
+  col = drawMoon(col, q, uMoons.x, uMoons.y, 0.075, sinT, cosT, L, 1.0);
+  col = drawMoon(col, q, uMoons.z, uMoons.w, 0.052, sinT, cosT, L, 1.0);
 
   col = col / (1.0 + max(col - 0.85, 0.0) * 0.6);
   fragColor = vec4(col, 1.0);
