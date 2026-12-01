@@ -411,6 +411,15 @@ class Sumi implements ArtworkInstance {
       this.splatCool = 2.5;
       if (amt > 0.08) for (const s of M.splatter(this.rng, this.lastPos.x + this.rng.gauss() * 0.05, this.lastPos.y + this.rng.gauss() * 0.05, amt, f.params.brush ?? 1, f.params.ink ?? 1)) this.live.push(new LiveStroke(s));
     }
+    // the beat: a kick lets a small drop of ink fall near the brush, where it bleeds into the paper
+    this.dropCool -= f.realDt;
+    const kickHit = a.kick > 0.45 && a.kick > this.kickPrev + 0.12;
+    this.kickPrev = a.kick;
+    if (kickHit && this.dropCool <= 0 && a.silence < 0.5) {
+      this.dropCool = 1.1;
+      const x = this.lastPos.x + this.rng.gauss() * 0.09, y = this.lastPos.y + this.rng.gauss() * 0.07;
+      for (const s of M.splatter(this.rng, x, y, 0.12 + 0.25 * a.kick, f.params.brush ?? 1, (f.params.ink ?? 1) * 0.9).slice(0, 3)) this.live.push(new LiveStroke(s));
+    }
     // one brush: next stroke starts when the previous ends, on an onset (or after a breath)
     const busy = this.live.some((l) => !l.done && l.spec.duration > 0.1);
     if (busy) return;
@@ -454,6 +463,8 @@ class Sumi implements ArtworkInstance {
   }
 
   private splatCool = 0;
+  private dropCool = 0;
+  private kickPrev = 0;
   render(f: Frame, out: Target) {
     const gl = this.ctx.gl;
     this.time += f.dt;

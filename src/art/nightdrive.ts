@@ -14,6 +14,7 @@ uniform float uAspect, uTime, uScroll;
 uniform float uSpec[${SPEC_N}];
 uniform float uLamp[${MAXL}];   // lamp distances (0 = none)
 uniform vec4 uCar[6];          // lane X, distance z, kind (0 tail ribbon, 1 oncoming ribbon), alpha
+uniform float uInvH;
 uniform float uCurve;          // smooth parabolic road curvature
 uniform vec2 uPlane;           // aircraft crossing high sky (x, blink)
 uniform vec3 uSkyHi, uSkyLo, uMoon, uCity, uLight, uRoad;
@@ -120,67 +121,100 @@ void main() {
     col = mix(col, mix(uSkyLo, uLight, 0.18) * 0.52, exp(-d * 48.0) * 0.68);
   }
 
-  // True 3D perspective distant vehicles standing ABOVE the road with clean taillights & wet road reflections
+  // Cars, seen from behind (taillights) or coming toward us (headlamps). Drawn in each car's own
+  // units (1 unit = the car's scale at its distance), with smooth anti-aliased shapes.
   for (int i = 0; i < 6 + uZero_; i++) {
     vec4 C = uCar[i];
     if (C.w <= 0.0) continue;
     float cz = C.y;
     float carX = cx + C.x / cz + bend(cz);
     float baseY = hz - 0.095 / cz;
-    float halfW = 0.125 / cz;
-    float bodyH = 0.068 / cz;
-    float cabW = 0.082 / cz;
-    float cabH = 0.044 / cz;
     float distFade = C.w * smoothstep(14.5, 9.5, cz) * smoothstep(0.65, 1.4, cz);
     if (distFade <= 0.001) continue;
-
-    // Dark silhouetted car chassis + upper greenhouse standing vertically on the asphalt
-    float dx = abs(p.x - carX);
-    float inBody = smoothstep(halfW + 0.0015, halfW - 0.0015, dx) * smoothstep(baseY - 0.001, baseY + 0.002, p.y) * smoothstep(baseY + bodyH + 0.002, baseY + bodyH - 0.001, p.y);
-    float inCab = smoothstep(cabW + 0.0015, cabW - 0.0015, dx) * smoothstep(baseY + bodyH - 0.002, baseY + bodyH + 0.001, p.y) * smoothstep(baseY + bodyH + cabH + 0.002, baseY + bodyH + cabH - 0.001, p.y);
-    float carMask = clamp(inBody + inCab, 0.0, 1.0);
-    // Subtle moonlit roof rim so silhouette reads cleanly as a real car
-    float roofRim = smoothstep(cabW, cabW * 0.85, dx) * smoothstep(0.0025, 0.0, abs(p.y - (baseY + bodyH + cabH)));
-    vec3 carCol = uCity * 0.42 + uMoon * roofRim * 0.18;
-    col = mix(col, carCol, carMask * 0.92 * distFade);
-
-    // Twin lights mounted on the bumper at real 3D height + vertical reflection shimmering down onto wet asphalt
-    vec3 lc = C.z < 0.5 ? vec3(1.0, 0.14, 0.10) : vec3(1.0, 0.94, 0.82);
-    float lampY = baseY + bodyH * 0.54;
-    for (int s = 0; s < 2; s++) {
-      float lx = carX + (s == 0 ? -halfW * 0.72 : halfW * 0.72);
-      vec2 lp = vec2(lx, lampY);
-      float r = length(p - lp);
-      float lSize = 0.0022 + 0.0075 / cz;
-      col += lc * distFade * (smoothstep(lSize, 0.0, r) * 1.45 + exp(-r / (lSize * 4.5)) * 0.28);
-      // Soft wet-asphalt reflection strictly BELOW the road contact line (baseY)
-      if (p.y < baseY) {
-        float ry = baseY - p.y;
-        float rStretch = 0.025 + 0.14 / cz;
-        col += lc * distFade * 0.14 * exp(-abs(p.x - lx) / (lSize * 1.8)) * exp(-ry / rStretch);
-      }
+    vec2 q = vec2(p.x - carX, p.y - baseY) * cz;          // car-local
+    if (abs(q.x) > 0.4 || q.y > 0.3 || q.y < -0.45) continue;
+    float aa = 1.2 * cz * uInvH;   // one pixel in car units
+    bool tail = C.z < 0.5;
+    // contact shadow on the wet road
+    float sh = length(q / vec2(0.16, 0.014)) - 1.0;
+    col *= 1.0 - 0.55 * distFade * (1.0 - smoothstep(-0.4, 0.3, sh));
+    // tyres just visible under the body
+    vec2 tq = vec2(abs(q.x) - 0.094, q.y - 0.012);
+    float tyre = length(max(abs(tq) - vec2(0.02, 0.012), 0.0)) - 0.004;
+    // lower body: a rounded box, a little narrower at the top
+    float wB = 0.126 - 0.008 * clamp(q.y / 0.06, 0.0, 1.0);
+    vec2 bq = vec2(abs(q.x) - wB + 0.014, q.y - 0.04);
+    float body = length(max(vec2(bq.x, abs(bq.y) - 0.024), 0.0)) - 0.014;
+    // cabin: a trapezoid sloping in toward the roof
+    float ct = clamp((q.y - 0.064) / 0.042, 0.0, 1.0);
+    float cabin = max(abs(q.y - 0.085) - 0.021, abs(q.x) - mix(0.1, 0.07, ct));
+    float glass = max(abs(q.y - 0.086) - 0.015, abs(q.x) - mix(0.088, 0.064, clamp((q.y - 0.071) / 0.03, 0.0, 1.0)));
+    float car = min(min(body, cabin), tyre);
+    vec3 paint = uCity * 0.5 + uMoon * 0.05 * smoothstep(0.03, 0.06, q.y);
+    vec3 carCol = tyre < 0.0 ? uCity * 0.25 : paint;
+    // the rear (or front) glass catches the sky and city glow
+    carCol = mix(carCol, mix(uSkyLo, uLight, 0.12) * 0.42 + uMoon * 0.04, 1.0 - smoothstep(-aa, aa, glass));
+    // a cool rim along the roof
+    carCol += uMoon * 0.16 * (1.0 - smoothstep(0.0, 0.004, abs(q.y - 0.106))) * step(abs(q.x), 0.07);
+    col = mix(col, carCol, (1.0 - smoothstep(-aa, aa, car)) * 0.95 * distFade);
+    vec3 lc = tail ? vec3(1.0, 0.13, 0.09) : vec3(1.0, 0.93, 0.8);
+    float glow = 0.0, core = 0.0;
+    if (tail) {
+      // light bars across each corner and a small high brake light
+      vec2 lq = vec2(abs(q.x) - 0.09, q.y - 0.05);
+      float bar = length(max(abs(lq) - vec2(0.028, 0.0045), 0.0));
+      core = 1.0 - smoothstep(0.0, aa * 1.5, bar);
+      glow = exp(-bar * 55.0) * 0.55;
+      float brake = length(max(abs(q - vec2(0.0, 0.103)) - vec2(0.018, 0.002), 0.0));
+      core = max(core, (1.0 - smoothstep(0.0, aa * 1.5, brake)) * 0.8);
+    } else {
+      // headlamps, with a soft horizontal glare
+      vec2 hq = vec2(abs(q.x) - 0.085, q.y - 0.046);
+      float hl = length(hq / vec2(1.0, 0.7)) - 0.012;
+      core = 1.0 - smoothstep(0.0, aa * 1.5, hl);
+      glow = exp(-max(hl, 0.0) * 30.0) * 0.6 + exp(-abs(q.y - 0.046) * 90.0 - abs(q.x) * 6.0) * 0.25;
+    }
+    col += lc * distFade * (core * 1.4 + glow);
+    // their reflections run down the wet road
+    if (q.y < 0.0) {
+      float lx = abs(abs(q.x) - (tail ? 0.09 : 0.085));
+      col += lc * distFade * (tail ? 0.16 : 0.22) * exp(-lx * 70.0) * exp(q.y * (tail ? 5.0 : 3.0));
     }
   }
 
-  // Overhead highway lamp arches gliding smoothly past in perspective
+  // Street lamps: tapered poles, an arm curving out over the road, a lamp head and a faint cone
   for (int i = 0; i < ${MAXL} + uZero_; i++) {
     float lz = uLamp[i];
     if (lz <= 0.0) continue;
     float fa = smoothstep(13.0, 8.0, lz) * smoothstep(0.32, 0.9, lz);
     for (int s = 0; s < 2; s++) {
       float sx = s == 0 ? -0.88 : 0.88;
-      float px = cx + sx / lz + bend(lz);
-      float baseY = hz - 0.095 / lz;
-      float topY = baseY + 0.37 / lz;
-      float w = 0.0055 / lz + 0.0005;
-      float pole = step(abs(p.x - px), w) * step(baseY, p.y) * step(p.y, topY);
-      col = mix(col, uCity * 0.55, pole * 0.88 * fa);
-      vec2 lp = vec2(cx + sx * 0.64 / lz + bend(lz), topY);
-      float arm = step(min(px, lp.x), p.x) * step(p.x, max(px, lp.x)) * step(abs(p.y - topY), w * 0.65);
-      col = mix(col, uCity * 0.55, arm * 0.88 * fa);
-      float r = length(p - lp);
-      // Soft atmospheric mist halo around each sodium lamp
-      col += uLight * fa * (smoothstep(0.006 / lz + 0.002, 0.0, r) * 0.65 + exp(-r * lz * 14.0) * 0.12 + exp(-r * lz * 5.0) * 0.035);
+      float sgn = s == 0 ? 1.0 : -1.0;                     // the arm reaches toward the road
+      vec2 base = vec2(cx + sx / lz + bend(lz), hz - 0.095 / lz);
+      vec2 q = (p - base) * lz;                            // lamp-local units
+      if (abs(q.x) > 0.5 || q.y < -0.02 || q.y > 0.48) continue;
+      float aa = 1.2 * lz * uInvH;
+      // pole, slimmer toward the top
+      float pole = abs(q.x) - mix(0.0075, 0.0045, clamp(q.y / 0.38, 0.0, 1.0));
+      pole = max(pole, max(-q.y, q.y - 0.38));
+      // arm: a gentle curve from the pole top out over the road
+      float ax = q.x * sgn;
+      float t = clamp(ax / 0.26, 0.0, 1.0);
+      float ay = 0.38 + 0.035 * sin(t * 3.14159) * (1.0 - t * 0.4);
+      float arm = max(abs(q.y - ay) - 0.004, max(-ax, ax - 0.26));
+      // the lamp head: a slim capsule hanging at the arm's end, lit underneath
+      vec2 hq = vec2(ax - 0.26, q.y - 0.372);
+      float head = length(max(abs(hq) - vec2(0.03, 0.004), 0.0)) - 0.006;
+      float m = 1.0 - smoothstep(-aa, aa, min(min(pole, arm), head));
+      col = mix(col, uCity * 0.5, m * 0.9 * fa);
+      float lens = 1.0 - smoothstep(-aa, aa, max(abs(hq.y + 0.008) - 0.003, abs(hq.x) - 0.026));
+      col += uLight * fa * (lens * 1.3 + exp(-length(hq * vec2(0.7, 1.4)) * 32.0) * 0.32);
+      // a faint cone of light falling toward the road
+      float below = 0.364 - q.y;
+      if (below > 0.0) {
+        float spread = 0.03 + below * 0.42;
+        col += uLight * fa * 0.05 * exp(-abs(hq.x) / spread) * exp(-below * 2.2);
+      }
     }
   }
   col = col / (1.0 + max(col - 0.85, 0.0) * 0.65);
@@ -263,7 +297,7 @@ class NightDrive implements ArtworkInstance {
     if (this.plane >= 0) { this.plane += f.dt * 0.025; if (this.plane > 1.1) this.plane = -1; }
 
     const c = this.pal.colors.map(lin);
-    this.p.use().v4('uCar', this.cars).f('uCurve', this.curve)
+    this.p.use().f('uInvH', 1 / Math.max(1, f.height)).v4('uCar', this.cars).f('uCurve', this.curve)
       .f('uPlane', this.plane < 0 ? -10 : this.plane * f.aspect * 1.2 - 0.1, this.plane >= 0 && (f.time % 1.4) < 0.15 ? 1 : 0)
       .f('uAspect', f.aspect).f('uTime', f.time).f('uScroll', this.scroll / 0.09 * 0.6)
       .fv('uSpec', this.sm).fv('uLamp', this.lamps)
