@@ -65,7 +65,7 @@ export class App {
       this.settings.set(shared.art, { ...cur, ...shared.settings, shared: { ...cur.shared, ...shared.settings.shared }, params: { ...cur.params, ...shared.settings.params } });
       history.replaceState(null, '', location.pathname);
     }
-    this.art = byId(shared?.art ?? prefs.get('artwork', 'tunnel')) ?? ARTWORKS[0];
+    this.art = byId(shared?.art ?? prefs.get('artwork', 'fluid')) ?? ARTWORKS[0];
     this.stage = new Stage(this.root, this.audio, (id) => this.settings.get(id));
     if (!this.stage.gl) { this.unsupported(); return; }
     this.stage.onFail = (m) => { if (m === 'webgl') this.unsupported(); else this.notice('This artwork couldn’t start on this device.', true); };

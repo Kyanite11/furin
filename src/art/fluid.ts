@@ -143,6 +143,8 @@ const palettes: Palette[] = [
   { id: 'aurora', name: 'Aurora', colors: ['#03070a', '#33ffb0', '#3a7bff', '#c86bff'], dark: true },
   { id: 'washi', name: 'Suminagashi', colors: ['#ece6d8', '#1b1b1f', '#2c3f6b', '#7a2a2a'] },
   { id: 'rose', name: 'Rose quartz', colors: ['#0d080b', '#ff9ab0', '#ffd7c2', '#b07cff'], dark: true },
+  { id: 'indigo', name: 'Indigo', colors: ['#efe9dc', '#16224f', '#2f5596', '#0c1530'] },
+  { id: 'cosmos', name: 'Cosmos', colors: ['#04030a', '#ffe2a8', '#ff7ad9', '#6a5cff'], dark: true },
 ];
 
 class Fluid implements ArtworkInstance {
@@ -162,6 +164,8 @@ class Fluid implements ArtworkInstance {
   // ink drops: each a bead of dye sinking through the water
   private drops: { x: number; y: number; vx: number; vy: number; life: number; m: number; s: number }[] = [];
   private dropWait = 0;
+  private blotWait = 0;
+  private blots: { x: number; y: number; life: number; m: number; s: number; a: number }[] = [];
   private lastMode = -1;
   constructor(private ctx: ArtContext) {
     this.pA = ctx.program('fluid.advect', ADVECT);
@@ -213,7 +217,7 @@ class Fluid implements ArtworkInstance {
 
     const mode = Math.round(f.params.mode ?? 0);
     // a new current starts in clear water
-    if (mode !== this.lastMode) { if (this.lastMode >= 0) { this.dye.clear(); this.vel.clear(); } this.lastMode = mode; this.drops = []; }
+    if (mode !== this.lastMode) { if (this.lastMode >= 0) { this.dye.clear(); this.vel.clear(); } this.lastMode = mode; this.drops = []; this.blots = []; }
     const inkParam = f.params.ink ?? 0.5;
     // ink drops: notes release beads of dye near the top that sink and bloom into plumes
     if (mode === 6) {
@@ -225,6 +229,16 @@ class Fluid implements ArtworkInstance {
       }
       for (const d of this.drops) { d.life += dt; d.x += d.vx * dt * 0.1; d.y += d.vy * dt * 0.1; }
       this.drops = this.drops.filter((d) => d.life < 1.6 && d.y > 0.05);
+    }
+    // inkblots: a beat presses a new blot (two at most at once)
+    if (mode === 9) {
+      this.blotWait -= dt;
+      if ((kickHit || (a.onset && a.onsetStrength > 0.35)) && this.blots.length < 2 && this.blotWait <= 0) {
+        this.blotWait = 0.9;
+        this.blots.push({ x: 0.2 + 0.24 * Math.random(), y: 0.22 + 0.56 * Math.random(), life: 0, m: Math.min(0.999, Math.random()), s: 0.7 + 0.6 * Math.max(a.kick, a.onsetStrength), a: Math.random() * 6.28 });
+      }
+      for (const b of this.blots) b.life += dt;
+      this.blots = this.blots.filter((b) => b.life < 0.5);
     }
     for (let i = 0; i < NE; i++) {
       const u = i / NE;
@@ -313,6 +327,59 @@ class Fluid implements ArtworkInstance {
           vFloor = v;
           rad = 0.55;
         }
+      } else if (mode === 8) {
+        // 8: Galaxy: two spiral arms wind out from a bright core, bass at the heart, treble at the arm tips
+        const arm = i % 2, j = Math.floor(i / 2);
+        m = j / 7;
+        k0 = Math.min(SPEC_N - 4, Math.floor(m * (SPEC_N - 4)));
+        v = (this.sm[k0] + this.sm[k0 + 1] + this.sm[k0 + 2] + this.sm[k0 + 3]) / 4;
+        const r = 0.035 + j * 0.03;
+        const th = this.spin * 1.1 + arm * Math.PI + r * 8.5;
+        x = 0.5 + Math.cos(th) * r / this.aspect;
+        y = 0.5 + Math.sin(th) * r;
+        vx = -Math.sin(th) * 0.95 + Math.cos(th) * 0.12;
+        vy = Math.cos(th) * 0.95 + Math.sin(th) * 0.12;
+        rad = 0.4;
+      } else if (mode === 9) {
+        // 9: Inkblot: each beat presses a blot of ink into the paper, mirrored left and right like a folded sheet
+        const b = this.blots[i >> 3];
+        const k = i & 7;
+        if (!b) on = 0;
+        else {
+          const th = ((k & 3) / 4) * Math.PI * 2 + b.a;
+          const mir = k >= 4;
+          const px = b.x + Math.cos(th) * 0.018 / this.aspect;
+          x = mir ? 1 - px : px;
+          y = b.y + Math.sin(th) * 0.018;
+          vx = Math.cos(th) * (mir ? -1 : 1) * 0.35; vy = Math.sin(th) * 0.35 - 0.05;
+          m = b.m;
+          v = b.s * Math.max(0, 1 - b.life / 0.5);
+          vFloor = v * 0.6;
+          rad = 0.7;
+        }
+      } else if (mode === 10) {
+        // 10: Fountain: jets fan up from the floor and fall back, bass in the middle, treble at the sides
+        m = Math.abs(u - 0.5) * 2;
+        k0 = Math.min(SPEC_N - 4, Math.floor(m * (SPEC_N - 4)));
+        v = (this.sm[k0] + this.sm[k0 + 1] + this.sm[k0 + 2] + this.sm[k0 + 3]) / 4;
+        const ang = Math.PI / 2 + (u - 0.5) * (1.2 + 0.35 * Math.sin(this.spin * 0.9));
+        x = 0.5 + (u - 0.5) * 0.16 / this.aspect;
+        y = 0.04;
+        vx = Math.cos(ang) * 1.6; vy = Math.sin(ang) * 1.5;
+        rad = 0.8;
+      } else if (mode === 11) {
+        // 11: Curtain: the spectrum along the floor, bass at the left and treble at the right; each
+        // emitter pours upward as its band plays, so the music rises as a curtain of dye
+        const lu = (i + 0.5) / NE;
+        m = lu;
+        k0 = Math.min(SPEC_N - 4, Math.floor(lu * (SPEC_N - 4)));
+        v = (this.sm[k0] + this.sm[k0 + 1] + this.sm[k0 + 2] + this.sm[k0 + 3]) / 4;
+        vFloor = 0.05 + v;
+        x = 0.04 + 0.92 * lu;
+        y = 0.03;
+        vx = 0.25 * Math.sin(this.spin * 1.7 + lu * 9);
+        vy = 1.1;
+        rad = 0.7;
       } else {
         // 7: Pulse: the heart bursts outward on every beat, gently breathing between
         const th = u * Math.PI * 2 + this.spin * 0.6;
@@ -323,7 +390,7 @@ class Fluid implements ArtworkInstance {
         rad = 0.5;
       }
 
-      const force = on * (vFloor * vFloor * 1.9 + (kickHit && mode !== 7 ? 1.45 * a.kick : 0)) * lively * 8500;
+      const force = on * (vFloor * vFloor * 1.9 + (kickHit && mode !== 7 && mode !== 9 ? 1.45 * a.kick : 0)) * lively * 8500;
       this.pv.set([x, y, 0.00055 * rad, on], i * 4);
       this.cv.set([vx * force * dt, vy * force * dt, 0, 0], i * 4);
 
@@ -335,7 +402,7 @@ class Fluid implements ArtworkInstance {
       const dyeRgb = paper > 0.5
         ? [Math.max(0.08, 1 - col[0]) * 2.6, Math.max(0.08, 1 - col[1]) * 2.6, Math.max(0.08, 1 - col[2]) * 2.6]
         : col;
-      const amt = on * (0.04 + v * v * 1.15) * dt * 10.5 * (0.65 + inkParam * 1.1) * (mode === 6 ? 2.2 : mode === 5 ? 1.6 : mode === 7 ? (kickHit ? 1.2 : 0.25) : 1);
+      const amt = on * (0.04 + v * v * 1.15) * dt * 10.5 * (0.65 + inkParam * 1.1) * (mode === 6 ? 2.2 : mode === 9 ? 0.16 : mode === 8 ? 0.45 : mode === 10 ? 1.3 : mode === 11 ? 0.9 : mode === 5 ? 1.6 : mode === 7 ? (kickHit ? 1.2 : 0.25) : 1);
       this.pd.set([x, y, (0.00032 + 0.00045 * v) * rad, on], i * 4);
       this.cd.set([dyeRgb[0] * amt, dyeRgb[1] * amt, dyeRgb[2] * amt, 0], i * 4);
     }
@@ -350,7 +417,7 @@ class Fluid implements ArtworkInstance {
     this.pV.use().tex('uVel', this.vel.read.tex).tex('uCurl', this.curl.tex).f('uTexel', tx, ty).f('uDt', dt).f('uK', 4 + 14 * (f.params.swirl ?? 0.5));
     blit(gl, this.vel.write); this.vel.swap();
     // buoyancy: incense smoke rises, ink drops sink
-    const buoy = mode === 4 ? 2.2 : mode === 6 ? -1.6 : 0;
+    const buoy = mode === 4 ? 2.2 : mode === 6 ? -1.6 : mode === 10 ? -1.1 : 0;
     if (buoy) {
       this.pB.use().tex('uVel', this.vel.read.tex).tex('uDye', this.dye.read.tex).f('uDt', dt).f('uB', buoy * (paper > 0.5 ? 0.6 : 1));
       blit(gl, this.vel.write); this.vel.swap();
@@ -388,12 +455,12 @@ export const fluid: ArtworkDef = {
   id: 'fluid',
   name: 'Fluid',
   collection: 'Flow',
-  blurb: 'Dye in moving water, a real fluid simulation the music stirs: nebula rings, colliding jets, incense smoke, orbiting pens, sinking ink drops, marbled paper.',
+  blurb: 'Dye in moving water, a real fluid simulation the music stirs: nebula rings, galaxies, incense smoke, sinking ink drops, inkblots, fountains, marbled paper.',
   palettes,
   roles: ['Water', 'Low', 'Mid', 'High'],
   tint: 2,
   controls: [
-    { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 7, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear', 'Incense', 'Pens', 'Ink drops', 'Pulse'][Math.round(v)] ?? '' },
+    { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 11, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear', 'Incense', 'Pens', 'Ink drops', 'Pulse', 'Galaxy', 'Inkblot', 'Fountain', 'Curtain'][Math.round(v)] ?? '' },
     { id: 'look', label: 'Look', hint: 'Glowing light, lit silk, or marbled rings', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Glow', 'Silk', 'Marbled'][Math.round(v)] ?? '' },
     { id: 'swirl', label: 'Swirl', hint: 'How much the water curls into eddies', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.55 },
@@ -413,5 +480,11 @@ export const fluid: ArtworkDef = {
     { name: 'Twin Jets', params: { mode: 1, look: 0, swirl: 0.65, ink: 0.65, linger: 0.6 }, palette: 'sea' },
     { name: 'Rose Pulse', params: { mode: 7, look: 1, swirl: 0.7, ink: 0.7, linger: 0.7 }, palette: 'rose' },
     { name: 'Marbled Nebula', params: { mode: 0, look: 2, swirl: 0.7, ink: 0.7, linger: 0.75 }, palette: 'night' },
+    { name: 'Galaxy', params: { mode: 8, look: 0, swirl: 0.55, ink: 0.65, linger: 0.75 }, palette: 'cosmos' },
+    { name: 'Inkblot', params: { mode: 9, look: 0, swirl: 0.3, ink: 0.75, linger: 0.85 }, palette: 'ink' },
+    { name: 'Fountain', params: { mode: 10, look: 1, swirl: 0.5, ink: 0.65, linger: 0.6 }, palette: 'sea' },
+    { name: 'Curtain', params: { mode: 11, look: 1, swirl: 0.45, ink: 0.6, linger: 0.5 }, palette: 'aurora' },
+    { name: 'Indigo Drops', params: { mode: 6, look: 0, swirl: 0.45, ink: 0.8, linger: 0.85 }, palette: 'indigo' },
+    { name: 'Marbled Galaxy', params: { mode: 8, look: 2, swirl: 0.5, ink: 0.7, linger: 0.8 }, palette: 'washi' },
   ],
 };
