@@ -1,5 +1,59 @@
 # Fūrin — Night log
 
+## Round 12 (2026-11-30, Claude Code / Opus 5.5): Gemini's art-director list
+
+- **Engine:**
+  - FlowArt now has a blur pyramid: three levels at 1/2, 1/4 and 1/8 resolution, using a 13-tap Jimenez downsample with a tent upsample.
+    - The show pass's glow now samples it, replacing the old 8 taps that could ghost on thin lines.
+    - New warp parameter `haze`: aging trails melt toward their blur while the newest marks stay crisp.
+    - Custom show shaders can include `BLUR_GLSL`.
+    - A/B against the previous engine on Tunnel shows the same look with a smoother halo.
+  - Waveform phase lock (`engine.ts align()`):
+    - The 1024-sample window starts at a rising zero crossing of the low-passed signal.
+    - The crossing chosen is the one most correlated with the previous frame, with a slight preference for the newest audio.
+    - Verified live: windows start at about 0 and rise.
+- **The half-float bug:**
+  - Measured Watercolor's pigment buffer: −35 % every 2 s (a half-life of about 3 s, against the intended 45 s).
+  - The cause: RGBA16F render-target writes truncate, five sim steps per frame.
+  - Fix: `Target`/`PingPong` got an `f32` option.
+    - Watercolor MRT, Sumi and Wash use it.
+    - Wash only when `EXT_float_blend` exists, because it blends.
+  - This is very likely why the painterly pieces "never felt right" across rounds.
+- **New:**
+  - **Harmonics:** an epicycle curve with harmonics 1 ± kS from six band groups.
+    - Forms: Rosette, Lissajous (x:y from the interval between the two strongest pitches, crossfading), Machine (gear circles, arms and a pen with fresh ink behind it), Nautilus (sinking shell).
+    - It is the first piece to use `haze`.
+  - **Ferrofluid:** a single-pass raymarch.
+    - Spikes sit on an inverse spherical Fibonacci lattice, each one a band (treble on top); beats climb the drop.
+    - Studio softbox and strip reflections; silhouette anti-aliasing.
+    - Molten uses a 12-lobe smooth sum because the lattice creases at low counts.
+  - **Caustics:**
+    - A wave-equation sim at 220 rows.
+    - A 300×170 ray grid refracted onto the floor; the intensity of each landed triangle is its original area divided by its landed area (Evan Wallace's method).
+    - Three channels with different refractive indices give the dispersion.
+    - Plus a seven-wave swell that keeps the caustic net alive, petals with shadows, and four floors.
+  - **Nocturne:** Impression's stroke engine with one stream function.
+    - That function combines currents, two vortices, and log rings around each star and the moon. Strokes run along its contours, and the colour bands follow it too.
+    - Star halos and their repaint bursts follow the bands.
+    - The Village layout is mirrored, to stay an original composition rather than a copy of a famous painting.
+- **Rebuilt:**
+  - **Watercolor:** the sim is kept, but the wandering brush is replaced by composed botanical subjects. There are eight band sites that bloom when their band rises above its slow mean.
+    - Petals use a pale-rimmed path, followed by a heart bled in wet and dry stamens.
+    - The structure is drawn fast enough that it dries as one stroke, so no beading.
+    - Recomposing the same subject fades the old painting out first.
+  - **Sumi:** a Subject control leans the motif weights (and makes ensō frequent); six variants.
+  - **Wash:** the sun is a 40-point disc with little deformation.
+  - **Feathers:** retired.
+- **UI:**
+  - Draggable cameras (stage orbit with inertia, capped flick, hold-then-release stays put).
+  - Simple/Advanced Tune switch.
+  - Advanced Look section: grain, bloom and vignette multipliers, plus CRT (barrel distortion, convergence error, scanlines, aperture-grille mask).
+  - Tooltip guard for controls that were re-rendered away.
+- **Verified:** build clean; all 42 pieces swept live with music: 0 console or shader errors, 1.2–5.3 ms GPU per frame on an RTX 4090 including gallery tiles.
+- **Caveats:**
+  - Checks used the synthetic funk loop, not the user's music.
+  - I tested in a second browser tab, because the user was browsing the main one.
+
 ## Round 11 (2026-11-30, Gemini): Real frosted glass blur + contrast, Horizon revert, Zoom, 3D Night Drive, Ridges+Terrain, Orb/Lattice/Impression upgrades
 
 - **Frosted glass & contrast (`base.css`, `ui.css`, `app.ts`):** removed `@media (prefers-reduced-transparency)` `--blur: none` override that prevented blur from showing on Windows; applied `backdrop-filter: blur(22px) saturate(1.75)` directly on `.glass`, raised opacity (`0.52`/`0.56` dark, `0.64`/`0.70` light), lifted dark accent luminance, and kept active dock icons & tile titles crisp `--fg` so everything stays legible even over bright paper (`Sumi`).

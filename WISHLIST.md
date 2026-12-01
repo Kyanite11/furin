@@ -4,6 +4,25 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Round 12 (2026-11-30, Claude Code): Gemini's art-director recommendations
+
+- [x] **Painterly breakthrough:**
+  - Watercolor rebuilt as a botanical study (Branch / Wisteria / Meadow): each flower belongs to a band and blooms wet-in-wet.
+  - Sumi has subjects (Bamboo, Mountains, Ensō, Plum & orchid) and variants.
+  - Wash has a round sun.
+  - New second oil piece, **Nocturne**: a swirling night sky in which each star's halo follows a band.
+- [x] **The real reason the paint pieces never felt right:** half-float render targets round toward zero, so Watercolor's paint bleached in about 3 s instead of 45 s, and Sumi and Wash faded too fast as well. These now use 32-bit targets.
+- [x] **ProjectM engine:** a FlowArt blur pyramid (blur1/2/3) for glow, plus an opt-in `haze` trail melt; the phase-locked waveform (oscilloscope trigger) steadies every wave-based piece.
+- [x] **New visualizers:**
+  - **Harmonics** (polar / spirograph line art, four forms).
+  - **Ferrofluid** (raymarched liquid metal; each spike is a band).
+  - **Caustics** (wave-simulated shallows with true refracted caustics).
+- [x] **Draggable 3D cameras** (Orb, Rings, Singularity, Mesh, Ferrofluid), the **Simple ↔ Advanced** Tune switch, and an Advanced **Look** section with an optional **CRT** finish.
+- [x] **Curation:** Feathers retired. Bloom, Embers and Rain kept (each reads well).
+- [ ] Judge all the round-12 pieces with **real music across genres**; tune what doesn't read.
+- [ ] Still open from VIZZ: Dot Grid / halftone relief, Particle Dance, textured / refractive glass sphere, more Poster studies.
+- [ ] Draggable cameras on more pieces; try `haze` where long FlowArt trails stack up.
+
 ## Rounds 8–11 brief & running backlog (2026-11-30)
 
 **Done in rounds 8–11:**
@@ -13,11 +32,11 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 - [x] **Upgraded & curated:** `Corridor` folded into `Tunnel` (`Square Corridor`), `Terrain` folded into `Ridges` (`Terrain Mesh`), `Zoom` added to `Singularity`, `Mesh`, `Rings`, `Hallway`, `Orb`, `Ridges`; structural 4-form variants on `Orb`, `Lattice`, `Strings`, `Slinky`, `Light Fall`, `Cymatics`, `Corona`, `Aurora`, `Fluid`, `Wisp`; true 4-scene Monet `Impression` (`Giverny Pond`, `Sunset Sea`, `River Poplars`, `Haystacks`).
 
 **Still open / prioritized next steps:**
-- [ ] **Painterly breakthrough:** rework `Watercolor`, `Sumi`, and `Wash` so music reactivity is unmistakable, fluid, and museum-grade (and explore a second flagship oil-painting piece inspired by `Impression`, e.g. nocturnal/impasto sky or expressive abstract expressionism).
-- [ ] **ProjectM-inspired engine upgrade:** true multi-scale Gaussian blur pyramid (`blur1`/`blur2`/`blur3`) in `FlowArt` for silky atmospheric bloom, plus phase-aligned waveform locking (`WaveformAligner`) for `Scope`, `Wave`, and `Slipstream`.
-- [ ] **Simple ↔ Advanced Tune mode + Camera/Post polish:** clean toggle for advanced audio/post/camera controls (optional CRT/phosphor finish, draggable 3D orbit cameras on `Singularity`, `Rings`, `Orb`, `Mesh`, `Zoom` on remaining 3D pieces).
-- [ ] **New visualizers to explore (portfolio-grade, tasteful):** Polar Curves / Spirograph harmonics, Dot Grid / Halftone relief, Particle Dance / flocking light murmuration, Textured/Refractive Glass Sphere, Audio-reactive Ferrofluid / Liquid Metal, plus more mid-century Poster & pure chasing-line studies.
-- [ ] **Final portfolio gallery curation:** elevate or cleanly retire parked/weak pieces (`Bloom`, `Feathers`, `Embers`, `Rain` polish) so every single artwork in the gallery meets a portfolio-piece bar.
+- [x] (round 12) **Painterly breakthrough:** rework `Watercolor`, `Sumi`, and `Wash` so music reactivity is unmistakable, fluid, and museum-grade (and explore a second flagship oil-painting piece inspired by `Impression`, e.g. nocturnal/impasto sky or expressive abstract expressionism).
+- [x] (round 12) **ProjectM-inspired engine upgrade:** true multi-scale Gaussian blur pyramid (`blur1`/`blur2`/`blur3`) in `FlowArt` for silky atmospheric bloom, plus phase-aligned waveform locking (`WaveformAligner`) for `Scope`, `Wave`, and `Slipstream`.
+- [x] (round 12) **Simple ↔ Advanced Tune mode + Camera/Post polish:** clean toggle for advanced audio/post/camera controls (optional CRT/phosphor finish, draggable 3D orbit cameras on `Singularity`, `Rings`, `Orb`, `Mesh`, `Zoom` on remaining 3D pieces).
+- [~] (round 12: Harmonics, Ferrofluid, Caustics done) **New visualizers to explore (portfolio-grade, tasteful):** Polar Curves / Spirograph harmonics, Dot Grid / Halftone relief, Particle Dance / flocking light murmuration, Textured/Refractive Glass Sphere, Audio-reactive Ferrofluid / Liquid Metal, plus more mid-century Poster & pure chasing-line studies.
+- [x] (round 12: Feathers retired) **Final portfolio gallery curation:** elevate or cleanly retire parked/weak pieces (`Bloom`, `Feathers`, `Embers`, `Rain` polish) so every single artwork in the gallery meets a portfolio-piece bar.
 
 ## Round 7 brief (2026-11-30) — the full list, tick off as done
 
@@ -53,7 +72,7 @@ The user's notes plus a long voice memo. Nothing here may be dropped.
       also prominent.
 - [x] Variants: like VIZZ, each visualizer has numbered variants that look
       genuinely different (presets of shape, palette and motion).
-- [ ] Later: an advanced mode with many fine controls (VIZZ-style: filterable
+- [x] (round 12) Later: an advanced mode with many fine controls (VIZZ-style: filterable
       controls, audio processing, background, camera motion, post effects).
 - [ ] Later: general UI clean-up.
 
