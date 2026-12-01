@@ -308,7 +308,18 @@ export class Stage {
       time: s.time, dt, realDt, audio: this.conductor.out, listening: !this.ambient,
       shared: st.shared, params, palette: shown, motion: this.reducedMotion ? 0.5 : 1,
       width: w, height: h, aspect: w / h,
-      orbit: s === this.hover ? { yaw: 0, pitch: 0 } : this.orbit,
+      orbit: this.orbitFor(s, params.camDrift),
+    };
+  }
+
+  /** The dragged camera plus, where the piece has one, its slow drift: two incommensurate sways, so it never repeats visibly. */
+  private orbitFor(s: Slot, drift: number | undefined) {
+    const base = s === this.hover ? { yaw: 0, pitch: 0 } : this.orbit;
+    if (!drift) return base;
+    const t = s.time * (this.reducedMotion ? 0.5 : 1);
+    return {
+      yaw: base.yaw + drift * (0.42 * Math.sin(t * 0.083) + 0.14 * Math.sin(t * 0.211 + 1.3)),
+      pitch: Math.max(-0.9, Math.min(0.9, base.pitch + drift * (0.13 * Math.sin(t * 0.127 + 0.7) + 0.05 * Math.sin(t * 0.29)))),
     };
   }
 

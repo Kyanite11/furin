@@ -234,6 +234,7 @@ export const orb: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.1, vignette: 0.22, lift: [0.003, 0.003, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Orb(ctx),
+  drift: 0.55,
   draggable: true,
   variants: [
     { name: 'Spiral Shell', params: { form: 2, size: 0.95, trail: 0.5 }, palette: 'orchid' },

@@ -63,5 +63,10 @@ export const ARTWORKS: ArtworkDef[] = [
   // Meters
   spectrum, studio,
 ];
+// Pieces with depth get a slow camera drift (a Drift camera control), unless they already steer their own
+for (const a of ARTWORKS) {
+  if (a.drift === undefined || a.controls.some((c) => c.label === 'Drift' || c.id === 'camDrift')) continue;
+  a.controls.push({ id: 'camDrift', label: 'Drift', hint: 'The camera drifts slowly around the scene. Drag to look around yourself', min: 0, max: 1, step: 0.01, default: a.drift, group: 'camera' });
+}
 export const COLLECTIONS = ['Flow', 'Line', 'Cosmos', 'Form', 'Painterly', 'Landscape', 'Poster', 'Meters'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);

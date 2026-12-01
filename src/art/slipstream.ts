@@ -7,7 +7,8 @@ import type { ArtContext, ArtworkDef, Frame, Palette } from './types';
 import { FlowArt, type Warp } from './lib/flow';
 import { env, SPEC_N } from '../audio/features';
 
-const SLICES = 54;   // receding history cross-sections stretching toward the horizon
+const SLICES = 100;  // history cross-sections, stretching from behind you to far up the road
+const AHEAD = 25;    // how far ahead of the camera the newest slice appears
 const RAILS = 13;    // longitudinal chasing threads
 
 const palettes: Palette[] = [
@@ -99,11 +100,13 @@ class Slipstream extends FlowArt {
     }
 
     // Chase camera flying directly behind the leading edge, looking forward along the curve!
-    const camZ = this.zHead - 10.8;
+    // the camera rides well behind the newest slice, so the whole road ahead is in view
+    const camZ = this.zHead - AHEAD;
     const [camX, camY, camBank] = this.pathAt(camZ, curveAmt);
-    const [lookX, lookY] = this.pathAt(this.zHead - 1.5, curveAmt);
+    const lookZ = camZ + 9;
+    const [lookX, lookY] = this.pathAt(lookZ, curveAmt);
 
-    let fwdX = lookX - camX, fwdY = lookY - camY, fwdZ = (this.zHead - 1.5) - camZ;
+    let fwdX = lookX - camX, fwdY = lookY - camY, fwdZ = lookZ - camZ;
     const fLen = Math.hypot(fwdX, fwdY, fwdZ) || 1;
     fwdX /= fLen; fwdY /= fLen; fwdZ /= fLen;
 
@@ -125,6 +128,11 @@ class Slipstream extends FlowArt {
       const cy0 = dx * uX + dy * uY + dz * uZ;
       return [A / 2 + ((cx0 * cr - cy0 * sr) / cz) * fov, 0.52 + ((cx0 * sr + cy0 * cr) / cz) * fov, cz];
     };
+    // the far end emerges out of the distance: lines fade in through a long haze instead of starting abruptly
+    // (far slices crowd together on screen, so they also thin out with distance or they would stack into a bright rim)
+    const haze = (cz: number) => { const t = Math.min(1, Math.max(0, (AHEAD - 1 - cz) / (AHEAD * 0.7))); return t * t * (3 - 2 * t) * Math.min(1, 7 / cz); };
+    // true perspective: lines are finer in the distance and fuller close by
+    const persp = (cz: number) => Math.min(2.1, Math.max(0.4, 4.5 / cz));
 
     // Compute world coordinates for a given rail r on slice s
     const worldPt = (s: Slice, r: number): [number, number, number, number] => {
@@ -175,11 +183,8 @@ class Slipstream extends FlowArt {
         const [sx, sy, cz] = proj(wx, wy, wz);
         if (cz < 0.25) continue;
         const nearFade = Math.min(1, (cz - 0.25) / 1.6);
-        const farFade = Math.max(0, 1 - i / (nS - 1));
-        // Head of each line (i near 0) sits farthest ahead in the distance; tail rushes right past camera!
-        const leadBright = i < 6 ? 1.35 : 1.0;
-        const hw = this.px * (0.65 + 0.95 * nearFade * (0.4 + 0.6 * v));
-        pts.push(sx, sy, hw, nearFade * (0.28 + 0.72 * Math.sin(farFade * Math.PI * 0.85)) * (0.45 + 0.9 * v) * leadBright);
+        const hw = this.px * (0.55 + 0.75 * v) * persp(cz);
+        pts.push(sx, sy, hw, nearFade * haze(cz) * (0.4 + 0.9 * v));
       }
       if (pts.length >= 8) {
         const col = lo.map((c, idx) => c + (hi[idx] - c) * m);
@@ -191,17 +196,15 @@ class Slipstream extends FlowArt {
     const ribStep = mode === 2 ? 1 : 2;
     for (let i = 0; i < nS; i += ribStep) {
       const s = this.history[i];
-      const farFrac = i / Math.max(1, nS - 1);
       const pts = this.pts;
       pts.length = 0;
       for (let r = 0; r < RAILS; r++) {
         const [wx, wy, wz, v] = worldPt(s, r);
         const [sx, sy, cz] = proj(wx, wy, wz);
         if (cz < 0.28) continue;
-        const nearFade = Math.min(1, (cz - 0.28) / 1.4);
-        const envFade = Math.sin(farFrac * Math.PI);
-        const hw = this.px * (0.55 + 0.8 * v);
-        pts.push(sx, sy, hw, nearFade * envFade * (0.18 + 0.85 * v + 0.35 * s.energy));
+        const nearFade = Math.min(1, (cz - 0.28) / 2.2);
+        const hw = this.px * (0.45 + 0.7 * v) * persp(cz);
+        pts.push(sx, sy, hw, nearFade * haze(cz) * (0.14 + 0.8 * v + 0.3 * s.energy));
       }
       if (pts.length >= 8) {
         this.line(pts, lo, hi, mode === 2 ? 0.45 : 0.32, 1.8, 0.8);

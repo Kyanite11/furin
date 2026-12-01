@@ -294,6 +294,7 @@ export const spectrum: ArtworkDef = {
   finish: { grain: 0.045, bloom: 0.08, vignette: 0.2, lift: [0.003, 0.003, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Spectrum(ctx),
+  drift: 0.5,
   draggable: true,
   variants: [
     { name: 'LED meter', params: { mode: 0, bars: 32 }, palette: 'hifi' },

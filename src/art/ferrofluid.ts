@@ -286,6 +286,7 @@ export const ferrofluid: ArtworkDef = {
   finish: { grain: 0.04, bloom: 0.06, vignette: 0.2, lift: [0.002, 0.002, 0.002], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Ferrofluid(ctx),
+  drift: 0.5,
   draggable: true,
   variants: [
     { name: 'Sphere', params: { form: 0, spikes: 0.5 }, palette: 'studio' },

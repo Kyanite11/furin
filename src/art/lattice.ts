@@ -88,6 +88,8 @@ class Lattice implements ArtworkInstance {
     const R = 0.3 * (0.75 + 0.5 * (f.params.size ?? 0.5));
     const count = form === 2 ? 42 : CIRCLES;
 
+    const cyw = Math.cos(f.orbit.yaw * 0.8), syw = Math.sin(f.orbit.yaw * 0.8);
+    const pitchOff = f.orbit.pitch * 0.6;
     for (let i = 0; i < count; i++) {
       const phi = this.spin + (i / count) * Math.PI * 2;
       const v = this.lv[i % CIRCLES];
@@ -138,6 +140,9 @@ class Lattice implements ArtworkInstance {
           tilt = 0.62;
         }
 
+        // the viewer's camera: drifting (or dragged) yaw about the vertical axis, and a little more or less tilt
+        { const xr = x * cyw - z * syw; z = x * syw + z * cyw; x = xr; }
+        tilt += pitchOff;
         const y2 = y * Math.cos(tilt) + z * Math.sin(tilt);
         const z2 = -y * Math.sin(tilt) + z * Math.cos(tilt);
         pts.push(cx + x, cy + y2, px * 0.9, 0.42 + 0.58 * Math.max(0, Math.min(1, z2 / (r * 1.2) * 0.5 + 0.5)));
@@ -167,6 +172,8 @@ export const lattice: ArtworkDef = {
   finish: { grain: 0.07, bloom: 0, vignette: 0.14, lift: [0.004, 0.004, 0.004], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,
   create: (ctx) => new Lattice(ctx),
+  drift: 0.5,
+  draggable: true,
   variants: [
     { name: 'Woven Bowl', params: { form: 0, size: 0.5 }, palette: 'dusk' },
     { name: 'Hourglass Spire', params: { form: 1, size: 0.55 }, palette: 'deco' },

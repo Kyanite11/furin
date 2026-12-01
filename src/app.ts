@@ -766,7 +766,7 @@ export class App {
       this.wanderToggle(row, c.id, c.label, c.group === 'camera', st);
       (c.group === 'camera' ? camBox : artBox).append(row);
     }
-    if (adv && camBox.childElementCount) body.append(h('div', { class: 'section-label' }, a.draggable ? 'Camera · drag the artwork to turn it' : 'Camera'), camBox);
+    if (camBox.childElementCount) body.append(h('div', { class: 'section-label' }, a.draggable ? 'Camera · drag the artwork to turn it' : 'Camera'), camBox);
     if (artBox.childElementCount) body.append(h('div', { class: 'section-label' }, 'Artwork'), artBox);
     // shared controls
     body.append(h('div', { class: 'section-label' }, 'Motion'));

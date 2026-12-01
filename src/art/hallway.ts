@@ -12,7 +12,7 @@ const HIST = 128;
 const FRAG = PRELUDE + `
 uniform sampler2D uHist;
 uniform float uAspect, uHead, uScroll, uTravel, uTime;
-uniform float uSway, uEyeY, uHalfW, uEnergy, uReflect, uFov;
+uniform float uSway, uEyeY, uHalfW, uEnergy, uReflect, uFov, uMid;
 uniform int uStyle;
 uniform vec3 uBg, uLo, uHi, uEdge;
 
@@ -50,19 +50,28 @@ vec3 wallColor(float zWorld, float y, float side, float haze) {
     float vLo = sampleHist(0.12, max(0.0, colCenter));
     float vMid = sampleHist(0.42, max(0.0, colCenter));
     float vHi = sampleHist(0.78, max(0.0, colCenter));
-    float hBar = clamp(0.10 + 0.72 * (vLo * 0.52 + vMid * 0.36 + vHi * 0.28), 0.06, 0.94);
+    // the bar is the loudness of that moment, with a wide range: quiet moments are short stubs,
+    // kicks and swells stand tall, so the rhythm reads down the whole hall
+    // across each lit bay the light's top edge is that moment's spectrum: bass at the bay's near
+    // side, treble at its far side, so every panel is a small equalizer frozen in light
+    float uB = clamp((cellZ - 0.16) / 0.68, 0.0, 1.0);
+    float vB = sampleHist(0.03 + 0.8 * uB, max(0.0, colCenter));
+    float eBar = mix(vLo * 0.55 + vMid * 0.35 + vHi * 0.25, vB * 1.1, 0.7);
+    // measured against the music's own running level, so quiet pieces read as clearly as loud ones
+    float hBar = clamp(0.04 + 0.92 * smoothstep(uMid - 0.28, uMid + 0.3, eBar), 0.04, 0.96);
 
     float fw = max(fwidth(zt), 0.015) * distSoft;
     float pillarMask = smoothstep(0.16 - fw, 0.16 + fw, cellZ) * smoothstep(0.84 + fw, 0.84 - fw, cellZ);
     // Subtle dark architectural recess between pillars
-    vec3 recess = uBg * 1.15 + uEdge * 0.018 * (1.0 - y * 0.5);
+    vec3 recess = uBg * 0.9 + uEdge * 0.012 * (1.0 - y * 0.5);
     // Lit bar rising from floor with warm inner gradient & soft top glow
     float inBar = 1.0 - smoothstep(hBar - 0.025 * distSoft, hBar + 0.025 * distSoft, y);
-    float crown = exp(-abs(y - hBar) * (16.0 / distSoft)) * (0.35 + 0.65 * vHi);
+    // a crisp lit cap on each bar, like the level mark on a meter
+    float crown = exp(-abs(y - hBar) * (26.0 / distSoft)) * (0.45 + 0.8 * vHi);
     float edgeBevel = smoothstep(0.16, 0.32, cellZ) * smoothstep(0.84, 0.68, cellZ);
     float bandT = clamp(y / max(hBar, 0.15), 0.0, 1.0);
     vec3 barCol = mix(uLo, uHi, bandT * 0.85 + vHi * 0.15);
-    float intensity = (0.18 + 1.35 * (vLo * 0.5 + vMid * 0.5)) * (0.55 + 0.45 * edgeBevel);
+    float intensity = (0.12 + 1.6 * eBar) * (0.55 + 0.45 * edgeBevel);
     // Dark structural column above the lit level
     vec3 darkPillar = uBg * 1.35 + uEdge * 0.04 * (0.4 + 0.6 * edgeBevel);
     vec3 litPillar = mix(darkPillar, barCol * intensity, inBar) + mix(uHi, vec3(1.0), 0.35) * crown * 0.75;
@@ -319,6 +328,7 @@ class Hallway implements ArtworkInstance {
   private sway = 0;
   private energy = 0;
   private kickHold = 0;
+  private mid = 0.4;
   private pal = palettes[0];
   constructor(private ctx: ArtContext) {
     this.p = ctx.program('hallway', FRAG);
@@ -356,6 +366,9 @@ class Hallway implements ArtworkInstance {
         const v = Math.pow(Math.min(1, this.sm[k] * lively * 1.3), 1.25) * 1.15 + 0.35 * kickNow * (k < 24 ? 1 : 0.5);
         this.row[k] = Math.round(Math.min(1, v) * 255);
       }
+      // the running level of what the columns show (low, mid and high mix), for the bars' scale
+      const e = (this.row[8] * 0.55 + this.row[27] * 0.35 + this.row[50] * 0.25) / 255;
+      this.mid += (e - this.mid) * 0.02;
       this.head = (this.head + 1) % HIST;
       this.totalSteps++;
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -378,7 +391,7 @@ class Hallway implements ArtworkInstance {
     this.p.use().tex('uHist', this.tex)
       .f('uAspect', f.aspect).f('uHead', this.head).f('uScroll', this.scroll).f('uTravel', travel).f('uTime', f.time)
       .f('uSway', (f.params.sway ?? 0.4) * Math.sin(this.sway))
-      .f('uEyeY', eyeY).f('uHalfW', width).f('uEnergy', Math.min(1, this.energy)).f('uReflect', reflect).f('uFov', fov)
+      .f('uEyeY', eyeY).f('uHalfW', width).f('uEnergy', Math.min(1, this.energy)).f('uReflect', reflect).f('uFov', fov).f('uMid', Math.max(0.12, this.mid))
       .i('uStyle', style)
       .v3('uBg', c[0]).v3('uLo', c[1]).v3('uHi', c[2]).v3('uEdge', c[3]);
     blit(gl, out);

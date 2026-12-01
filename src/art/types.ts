@@ -109,6 +109,8 @@ export interface ArtworkDef {
   variants?: Variant[];
   /** The viewer can drag the artwork to turn its 3D camera (reads Frame.orbit). */
   draggable?: boolean;
+  /** A slow camera drift around the scene, on by default at this amount (adds a Drift camera control). */
+  drift?: number;
 }
 
 export interface Variant {

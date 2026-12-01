@@ -49,17 +49,27 @@ vec2 plane(vec2 uv) {
   float z = 1.0 / (1.0 - 0.8 * uv.y);           // 1 at the bottom .. 5 at the top
   return vec2(0.5 + (uv.x - 0.5) * z * 0.42, (z - 1.0) / 4.0);
 }
-vec3 rainStreaks(vec2 uv) {
-  // faint falling rain in the air, slanted a little; more of it when it's loud
+vec3 rainLayer(vec2 uv, float cols, float rows, float speed, float amt, float seed) {
   vec2 p = vec2(uv.x * uAspect + uv.y * 0.12, uv.y);
-  vec2 g = vec2(p.x * 90.0, p.y * 6.0 + uTime * 9.0);
+  vec2 g = vec2(p.x * cols, p.y * rows + uTime * speed + seed);
   vec2 c = floor(g);
-  float h = hash12(c);
-  float on = step(1.0 - uRain * 0.35, h);
+  float h = hash12(c + seed);
+  float on = step(1.0 - amt, h);
   float x = abs(fract(g.x) - (0.2 + 0.6 * hash12(c + 7.0)));
   float y = fract(g.y + h * 3.0);
-  float streak = smoothstep(0.06, 0.0, x) * smoothstep(0.0, 0.3, y) * smoothstep(0.75, 0.35, y);
-  return uMist * streak * on * 0.18;
+  float streak = smoothstep(0.07, 0.0, x) * smoothstep(0.0, 0.3, y) * smoothstep(0.75, 0.35, y);
+  return mix(uMist, uMoon, 0.3) * streak * on;
+}
+vec3 rainStreaks(vec2 uv) {
+  // falling rain in the air, in two depths (fine and far, longer and near); more of it when it's loud
+  return rainLayer(uv, 140.0, 9.0, 11.0, 0.1 + uRain * 0.3, 0.0) * 0.1
+       + rainLayer(uv, 55.0, 3.5, 7.5, 0.03 + uRain * 0.2, 17.0) * 0.14;
+}
+// clouds drifting across the sky, thicker in some places than others
+float clouds(vec2 p) {
+  float c = fbm(vec2(p.x * 1.3 - uTime * 0.018, p.y * 5.0 + 3.0), 4);
+  c += 0.35 * fbm(vec2(p.x * 3.1 - uTime * 0.031, p.y * 9.0 - 1.0), 3);
+  return smoothstep(0.55, 1.05, c);
 }
 void main() {
   if (vUv.y >= HZ) {
@@ -68,10 +78,14 @@ void main() {
     vec3 col = mix(uMist * 0.9, uSky, smoothstep(HZ, 1.0, vUv.y));
     vec2 mc = vec2(uMoonX * uAspect, 0.935);
     float md = length(p - mc);
-    col = mix(col, uMoon, smoothstep(0.024, 0.021, md));
-    col += uMoon * exp(-max(md - 0.022, 0.0) * 30.0) * 0.18;
+    float cl = clouds(p);
     vec2 sp = p * 260.0;
-    col += step(0.998, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp) - 0.5))) * 0.35;
+    col += step(0.998, hash12(floor(sp))) * (1.0 - smoothstep(0.05, 0.35, length(fract(sp) - 0.5))) * 0.35 * (1.0 - cl);
+    col = mix(col, uMoon, smoothstep(0.024, 0.021, md) * (1.0 - 0.7 * cl));
+    col += uMoon * exp(-max(md - 0.022, 0.0) * 30.0) * 0.18 * (1.0 - 0.5 * cl);
+    // the clouds: dark bodies with moonlit edges where they pass near the moon
+    vec3 cloudCol = mix(uSky * 0.75 + uMist * 0.15, uMoon * 0.55, exp(-md * 9.0) * 0.8);
+    col = mix(col, cloudCol, cl * 0.85);
     float t = trees(vUv.x);
     col = mix(col, uDeep * 0.7, smoothstep(HZ + t + 0.0015, HZ + t - 0.0015, vUv.y));
     col += rainStreaks(vUv);
@@ -84,6 +98,10 @@ void main() {
   float hl = texture(uH, pu - vec2(uTexel.x, 0.0)).r, hr = texture(uH, pu + vec2(uTexel.x, 0.0)).r;
   float hd = texture(uH, pu - vec2(0.0, uTexel.y)).r, hu = texture(uH, pu + vec2(0.0, uTexel.y)).r;
   vec3 n = normalize(vec3((hl - hr) * 3.0, (hd - hu) * 3.0, 1.0));
+  // a gentle swell that never stops, so the moon's path glitters even between drops
+  float sw = wuv.y * wuv.y;
+  n = normalize(n + vec3(sin(pu.y * 70.0 + pu.x * 20.0 + uTime * 1.6) * 0.012 + sin(pu.x * 140.0 - uTime * 2.3) * 0.006,
+                         cos(pu.y * 110.0 - uTime * 1.9) * 0.01, 0.0) * sw);
   // camera low over the water looking toward the far shore
   vec3 v = normalize(vec3((vUv.x - 0.5) * uAspect * 0.6, 1.0, -mix(0.9, 0.12, wuv.y)));
   vec3 rd = reflect(v, n);
@@ -91,18 +109,23 @@ void main() {
   float mdot = max(dot(rd, md), 0.0);
   // the sky in the water: mist low, dark overhead; the moon a glade broken by ripples
   vec3 sky = mix(uMist, uSky, smoothstep(0.05, 0.6, rd.z));
-  float moon = pow(mdot, 700.0) * 3.5 + pow(mdot, 40.0) * 0.05;
+  // the drifting clouds, mirrored
+  float below0 = HZ - vUv.y;
+  float clR = clouds(vec2(vUv.x * uAspect + n.x * 0.08, HZ + below0 * 0.55 + 0.02));
+  sky = mix(sky, uSky * 0.8 + uMist * 0.1, clR * 0.6);
+  float moon = (pow(mdot, 700.0) * 3.5 + pow(mdot, 40.0) * 0.05) * (1.0 - 0.6 * clouds(vec2(uMoonX * uAspect, 0.935)));
   float fres = 0.03 + 0.97 * pow(1.0 - max(dot(-v, n), 0.0), 4.0);
   vec3 col = mix(uDeep, sky, fres) + uMoon * moon * fres;
   // near ripples catch a soft light from behind the viewer, so low hits read too
   float slope = 1.0 - n.z;
-  col += mix(uMist, uMoon, 0.35) * smoothstep(0.0015, 0.03, slope) * (1.0 - wuv.y) * 0.34;
+  col += mix(uMist, uMoon, 0.35) * sqrt(clamp(slope / 0.05, 0.0, 1.0)) * (1.0 - wuv.y) * 0.16;
   // the treeline mirrored in the water, broken by the ripples
   float below = HZ - vUv.y;
   float tr = trees(vUv.x + n.x * 0.05);
   col = mix(col, uDeep * 0.55, smoothstep(tr * 1.1 + 0.002, tr * 1.1 - 0.002, below + n.y * 0.01) * 0.8);
   // mist sits on the far water
-  col = mix(col, uMist * 0.8, smoothstep(0.75, 1.0, wuv.y) * 0.45);
+  float drift = fbm(vec2(vUv.x * 3.0 * uAspect - uTime * 0.04, wuv.y * 6.0), 3);
+  col = mix(col, uMist * 0.8, smoothstep(0.7, 1.0, wuv.y) * (0.3 + 0.35 * drift));
   col += rainStreaks(vUv);
   fragColor = vec4(col, 1.0);
 }`;
