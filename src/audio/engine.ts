@@ -26,6 +26,13 @@ export const DEMOS: DemoTrack[] = [
     source: 'The Open Goldberg Variations. Released into the public domain (CC0).',
   },
   {
+    url: 'audio/haydn-lark-allegro.mp3',
+    title: 'String Quartet Op. 64 No. 5 “The Lark”, I. Allegro moderato',
+    composer: 'Joseph Haydn',
+    performer: 'the Musopen String Quartet',
+    source: 'Musopen, via Wikimedia Commons. Public domain.',
+  },
+  {
     url: 'audio/holizna-autumn.mp3',
     title: 'Autumn',
     composer: 'HoliznaCC0',
@@ -33,11 +40,11 @@ export const DEMOS: DemoTrack[] = [
     source: 'Lo-fi beat from the Chill Beats collection on OpenGameArt. Released into the public domain (CC0).',
   },
   {
-    url: 'audio/gymnopedie-1.mp3',
-    title: 'Gymnopédie No. 1',
-    composer: 'Erik Satie',
-    performer: 'Robin Alciatore',
-    source: 'Musopen, via Wikimedia Commons. Public domain.',
+    url: 'audio/holizna-spring-at-last.mp3',
+    title: 'Spring At Last',
+    composer: 'HoliznaCC0',
+    performer: 'HoliznaCC0',
+    source: 'From the album Spring at last (LOFI TAPE) on the Free Music Archive. Released into the public domain (CC0).',
   },
 ];
 /** The default demo. */
