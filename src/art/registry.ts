@@ -3,6 +3,8 @@ import { scope } from './scope';
 import { strings } from './strings';
 import { wave } from './wave';
 import { wisp } from './wisp';
+import { harmonics } from './harmonics';
+import { ferrofluid } from './ferrofluid';
 import { slipstream } from './slipstream';
 import { bounce } from './bounce';
 import { fluid } from './fluid';
@@ -22,6 +24,7 @@ import { tunnel } from './tunnel';
 import { singularity } from './singularity';
 import { ridges } from './waterfall';
 import { rain } from './rain';
+import { caustics } from './caustics';
 import { aurora } from './aurora';
 import { nightdrive } from './nightdrive';
 import { embers } from './embers';
@@ -45,11 +48,11 @@ export const ARTWORKS: ArtworkDef[] = [
   // Cosmos
   singularity, tunnel, kaleido, lightfall, binary, corona, warp, rings, mandala, aurora, embers,
   // Signal
-  slipstream, wisp, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
+  slipstream, wisp, harmonics, ferrofluid, fluid, wave, hallway, mesh, bounce, strings, cymatics, orb, scope, contours, ridges, spectrum, studio,
   // Poster
   solstice, slinky, orbits, lattice,
   // Landscape
-  horizon, nightdrive, rain,
+  horizon, nightdrive, caustics, rain,
   // Painterly
   impression, wash, watercolor, sumi, bloom, feathers,
 ];

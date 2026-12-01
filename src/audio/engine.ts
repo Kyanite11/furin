@@ -338,12 +338,13 @@ export class AudioEngine {
     a.getFloatFrequencyData(fr);
     for (let i = 0; i < fr.length; i++) m[i] = fr[i] === -Infinity ? 0 : Math.pow(10, fr[i] / 20);
     ex.process(m, this.ctx!.sampleRate / a.fftSize, dt);
-    // waveform for scopes: the newest 1024 samples, auto-gained so quiet and
-    // loud programmes both fill the frame
+    // waveform for scopes: 1024 recent samples, auto-gained so quiet and
+    // loud programmes both fill the frame, and phase-locked like an
+    // oscilloscope trigger so a held note stands still instead of crawling
     const td = this.td ?? (this.td = new Float32Array(a.fftSize));
     a.getFloatTimeDomainData(td);
     let ss = 0;
-    const off = td.length - WAVE_N;
+    const off = this.align(td);
     for (let i = 0; i < WAVE_N; i++) ss += td[off + i] * td[off + i];
     const rms = Math.sqrt(ss / WAVE_N);
     const want = rms > 1e-4 ? 0.22 / rms : this.waveGain;
@@ -353,6 +354,41 @@ export class AudioEngine {
   }
   private td: Float32Array<ArrayBuffer> | null = null;
   private waveGain = 4;
+  private lp: Float32Array | null = null;
+  private prevWave = new Float32Array(WAVE_N);
+  private hasPrev = false;
+
+  /**
+   * Choose where the 1024-sample window starts within the 2048 available:
+   * at a rising zero crossing of the low-passed signal, picking the one whose
+   * window best matches the previous frame's (so the figure holds its phase),
+   * with a gentle preference for the newest audio. Falls back to the newest.
+   */
+  private align(td: Float32Array): number {
+    const span = td.length - WAVE_N;
+    if (span <= 0) return 0;
+    const lp = this.lp && this.lp.length === td.length ? this.lp : (this.lp = new Float32Array(td.length));
+    // two one-pole passes (~700 Hz at 48 kHz): triggers on the fundamental, not on hiss
+    let y1 = td[0], y2 = td[0];
+    for (let i = 0; i < td.length; i++) { y1 += (td[i] - y1) * 0.09; y2 += (y1 - y2) * 0.09; lp[i] = y2; }
+    let best = span, bestScore = -Infinity, found = 0;
+    const prev = this.prevWave;
+    let pn = 0;
+    if (this.hasPrev) for (let j = 0; j < WAVE_N; j += 8) pn += prev[j] * prev[j];
+    for (let i = span; i > 0 && found < 32; i--) {
+      if (!(lp[i - 1] < 0 && lp[i] >= 0)) continue;
+      found++;
+      if (!this.hasPrev || pn < 1e-9) { best = i; break; }
+      let dot = 0, n = 0;
+      for (let j = 0; j < WAVE_N; j += 8) { const v = td[i + j]; dot += v * prev[j]; n += v * v; }
+      const score = dot / Math.sqrt(n * pn + 1e-12) - 0.15 * (span - i) / span;
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (!found) best = span;
+    for (let j = 0; j < WAVE_N; j++) prev[j] = td[best + j];
+    this.hasPrev = true;
+    return best;
+  }
 
   get currentTime() { return this.media.currentTime; }
 }

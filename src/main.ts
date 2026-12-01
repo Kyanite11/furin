@@ -16,6 +16,25 @@ if (import.meta.env.DEV) {
     return app.stage.snap(name ?? id, frames);
   };
   w.art = (id: string) => app.setArtwork(byId(id)!, true);
+  // dev: apply the current artwork's i-th variant (as the Variants buttons do)
+  w.variant = (i: number) => {
+    const a = app.art, v = a.variants?.[i];
+    if (!v) return;
+    const st = app.settings.get(a.id), d = app.settings.defaults(a.id);
+    st.params = { ...d.params, ...(v.params ?? {}) };
+    if (v.palette) st.palette = v.palette;
+    st.shared = { ...st.shared, ...(v.shared ?? {}) };
+    st.variant = i;
+    app.settings.set(a.id, st);
+    return v.name;
+  };
+  // dev: one full-resolution frame, saved to .snaps/<name>.png
+  w.full = (name: string) => new Promise<void>((done) => {
+    app.stage.devCapture = (c) => {
+      app.stage.devCapture = null;
+      fetch(`/__snap?name=${encodeURIComponent(name)}`, { method: 'POST', body: c.toDataURL('image/png') }).then(() => done());
+    };
+  });
   // dev: play a test track from public/ (test-loop.wav, test-funk.wav are untracked)
   w.loop = async (name = 'test-loop.wav') => {
     app.stage.ambient = false;

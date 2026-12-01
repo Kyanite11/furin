@@ -6,7 +6,7 @@
 // legible; its history streams away behind it, which is what makes it
 // hypnotic. Pieces subclass FlowArt and decide the warp and what to draw.
 
-import { PRELUDE, PingPong, blit, type Program, type Target } from '../../gl/core';
+import { PRELUDE, PingPong, Target, blit, type Program } from '../../gl/core';
 import type { ArtContext, ArtworkInstance, Frame, Palette } from '../types';
 import { RIBBON_FRAG_HEAD, RIBBON_VERT, Ribbon, blendAdd, blendAlpha, blendOff } from './gfx';
 import { lin } from '../types';
@@ -37,10 +37,51 @@ export interface Warp {
   rippleFreq?: number;
   /** Extra soft atmospheric glow in the default show pass (0..1, default 0.16). */
   glow?: number;
+  /**
+   * ProjectM-style haze: each frame the carried-forward past is mixed toward
+   * its own blur, so trails melt into soft mist as they age while the newest
+   * marks stay crisp. Fraction per second, 0..~3 (default 0).
+   */
+  haze?: number;
 }
 
+// A small blur pyramid (blur1 = 1/2, blur2 = 1/4, blur3 = 1/8 resolution) built
+// from the feedback buffer once a frame, after the new marks are drawn. The
+// show pass samples it for glow; the next frame's warp samples it for haze.
+// 13-tap downsample (Jimenez, "Next generation post processing in COD:AW"):
+// smooth, no blockiness, no ghost taps.
+const PYR_DOWN = PRELUDE + `
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+void main() {
+  vec2 o = uTexel;
+  vec3 a = texture(uSrc, vUv + vec2(-2.0, -2.0) * o).rgb, b = texture(uSrc, vUv + vec2(0.0, -2.0) * o).rgb, c = texture(uSrc, vUv + vec2(2.0, -2.0) * o).rgb;
+  vec3 d = texture(uSrc, vUv + vec2(-2.0, 0.0) * o).rgb, e = texture(uSrc, vUv).rgb, f = texture(uSrc, vUv + vec2(2.0, 0.0) * o).rgb;
+  vec3 g = texture(uSrc, vUv + vec2(-2.0, 2.0) * o).rgb, h = texture(uSrc, vUv + vec2(0.0, 2.0) * o).rgb, i = texture(uSrc, vUv + vec2(2.0, 2.0) * o).rgb;
+  vec3 j = texture(uSrc, vUv + vec2(-1.0, -1.0) * o).rgb, k = texture(uSrc, vUv + vec2(1.0, -1.0) * o).rgb;
+  vec3 l = texture(uSrc, vUv + vec2(-1.0, 1.0) * o).rgb, m = texture(uSrc, vUv + vec2(1.0, 1.0) * o).rgb;
+  vec3 s = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+  if (any(isnan(s)) || any(isinf(s))) s = vec3(0.0);
+  fragColor = vec4(min(s, vec3(12.0)), 1.0);
+}`;
+
+/** GLSL helpers for shaders that read the pyramid: a 9-tap tent upsample keeps the coarse levels smooth. */
+export const BLUR_GLSL = `
+uniform sampler2D uBlur1, uBlur2, uBlur3;
+uniform vec2 uBlurTexel1, uBlurTexel2, uBlurTexel3;
+vec3 tent(sampler2D t, vec2 uv, vec2 o) {
+  return (texture(t, uv).rgb * 4.0
+    + (texture(t, uv + vec2(o.x, 0.0)).rgb + texture(t, uv - vec2(o.x, 0.0)).rgb + texture(t, uv + vec2(0.0, o.y)).rgb + texture(t, uv - vec2(0.0, o.y)).rgb) * 2.0
+    + texture(t, uv + o).rgb + texture(t, uv - o).rgb + texture(t, uv + vec2(o.x, -o.y)).rgb + texture(t, uv + vec2(-o.x, o.y)).rgb) / 16.0;
+}
+vec3 blur1(vec2 uv) { return texture(uBlur1, uv).rgb; }
+vec3 blur2(vec2 uv) { return tent(uBlur2, uv, uBlurTexel2); }
+vec3 blur3(vec2 uv) { return tent(uBlur3, uv, uBlurTexel3); }
+`;
+
 const WARP = PRELUDE + `
-uniform sampler2D uPrev;
+uniform sampler2D uPrev, uHaze;
+uniform float uHazeAmt;
 uniform float uAspect, uTime, uDt;
 uniform float uZoom, uRot, uFlow, uFlowScale, uKeep, uSoften;
 uniform float uSwirl, uRipple, uRippleFreq;
@@ -84,6 +125,11 @@ void main() {
     if (any(isnan(s4)) || any(isinf(s4))) s4 = c;
     c = mix(c, (s1 + s2 + s3 + s4) * 0.25, uSoften);
   }
+  if (uHazeAmt > 0.0) {
+    // the past melts toward its own blur (the newest marks were drawn after the last pyramid, so they stay crisp)
+    vec3 hz = texture(uHaze, uv).rgb;
+    if (!(any(isnan(hz)) || any(isinf(hz)))) c = mix(c, hz, uHazeAmt);
+  }
   // smooth border fade so zooming/drifting never cuts a hard edge
   vec2 e = uTexel * 3.0;
   float inside = smoothstep(0.0, e.x, uv.x) * smoothstep(0.0, e.x, 1.0 - uv.x)
@@ -105,7 +151,7 @@ void main() {
   fragColor = vec4(col * a * vData.z * uGain, 1.0);
 }`;
 
-const SHOW = PRELUDE + `
+const SHOW = PRELUDE + BLUR_GLSL + `
 uniform sampler2D uSrc;
 uniform vec3 uBg;
 uniform float uExposure, uGlow;
@@ -113,12 +159,9 @@ uniform vec2 uTexel;
 void main() {
   vec3 c = texture(uSrc, vUv).rgb * uExposure;
   if (uGlow > 0.001) {
-    vec2 r1 = uTexel * 2.5, r2 = uTexel * 5.5;
-    vec3 h = texture(uSrc, vUv + vec2(r1.x, r1.y)).rgb + texture(uSrc, vUv + vec2(-r1.x, r1.y)).rgb
-           + texture(uSrc, vUv + vec2(r1.x, -r1.y)).rgb + texture(uSrc, vUv + vec2(-r1.x, -r1.y)).rgb
-           + (texture(uSrc, vUv + vec2(r2.x, 0.0)).rgb + texture(uSrc, vUv - vec2(r2.x, 0.0)).rgb
-           +  texture(uSrc, vUv + vec2(0.0, r2.y)).rgb + texture(uSrc, vUv - vec2(0.0, r2.y)).rgb) * 0.65;
-    c += (h / 6.6) * uExposure * uGlow;
+    // a close halo, a wider bloom and a faint atmospheric breath, from the pyramid
+    vec3 h = blur1(vUv) * 0.5 + blur2(vUv) * 0.32 + blur3(vUv) * 0.18;
+    c += h * uExposure * uGlow;
   }
   // light added over a background, rolled off softly so highlights never clip harshly
   c = uBg + c / (1.0 + max(c - 0.62, 0.0) * 0.85);
@@ -127,6 +170,9 @@ void main() {
 
 export abstract class FlowArt implements ArtworkInstance {
   protected fb!: PingPong;
+  /** blur1, blur2, blur3 of the feedback buffer (1/2, 1/4, 1/8 resolution), rebuilt every frame. */
+  protected pyr: Target[] = [];
+  private pDown: Program;
   protected w = 0;
   protected h = 0;
   protected pxPerCss = 1;
@@ -141,6 +187,7 @@ export abstract class FlowArt implements ArtworkInstance {
     this.pWarp = ctx.program(`${name}.warp`, WARP);
     this.pShow = ctx.program(`${name}.show`, show);
     this.pLine = ctx.program(`${name}.line`, GLOW_LINE, RIBBON_VERT);
+    this.pDown = ctx.program('flow.pyramid', PYR_DOWN);
     this.ribbon = new Ribbon(ctx.gl, maxVerts);
     this.pal = palette;
   }
@@ -149,6 +196,15 @@ export abstract class FlowArt implements ArtworkInstance {
     this.fb?.dispose();
     this.fb = new PingPong(this.ctx.gl, w, h, this.ctx.caps.floatRT);
     this.fb.clear();
+    for (const t of this.pyr) t.dispose();
+    this.pyr = [];
+    let bw = w, bh = h;
+    for (let i = 0; i < 3; i++) {
+      bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1);
+      const t = new Target(this.ctx.gl, bw, bh, this.ctx.caps.floatRT);
+      t.clear();
+      this.pyr.push(t);
+    }
     this.w = w; this.h = h; this.pxPerCss = pxPerCss; this.aspect = w / h;
   }
   setPalette(p: Palette) { this.pal = p; }
@@ -175,7 +231,8 @@ export abstract class FlowArt implements ArtworkInstance {
       .f('uFlow', wp.flow).f('uFlowScale', wp.flowScale).f('uKeep', wp.keep)
       .f('uC', wp.cx ?? this.aspect / 2, wp.cy ?? 0.5).f('uSoften', wp.soften ?? 0)
       .f('uSwirl', wp.swirl ?? 0).f('uRipple', wp.ripple ?? 0).f('uRippleFreq', wp.rippleFreq ?? 18)
-      .f('uTexel', 1 / this.w, 1 / this.h);
+      .f('uTexel', 1 / this.w, 1 / this.h)
+      .tex('uHaze', this.pyr[0].tex).f('uHazeAmt', Math.min(0.9, (wp.haze ?? 0) * Math.max(f.dt, 1e-4)));
     blit(gl, this.fb.write);
     this.fb.swap();
     // 2. draw the music as it is now
@@ -183,10 +240,20 @@ export abstract class FlowArt implements ArtworkInstance {
     blendAdd(gl);
     this.draw(f);
     blendOff(gl);
-    // 3. show it
+    // 3. blur pyramid of what is now on the canvas
+    let src: Target = this.fb.read;
+    for (const t of this.pyr) {
+      this.pDown.use().tex('uSrc', src.tex).f('uTexel', 1 / src.w, 1 / src.h);
+      blit(gl, t);
+      src = t;
+    }
+    // 4. show it
     const bg = this.bg();
+    const [b1, b2, b3] = this.pyr;
     this.pShow.use().tex('uSrc', this.fb.read.tex).f('uBg', bg[0], bg[1], bg[2])
-      .f('uExposure', this.exposure(f)).f('uGlow', wp.glow ?? 0.16).f('uTexel', 1 / this.w, 1 / this.h);
+      .f('uExposure', this.exposure(f)).f('uGlow', wp.glow ?? 0.16).f('uTexel', 1 / this.w, 1 / this.h)
+      .tex('uBlur1', b1.tex).tex('uBlur2', b2.tex).tex('uBlur3', b3.tex)
+      .f('uBlurTexel1', 1 / b1.w, 1 / b1.h).f('uBlurTexel2', 1 / b2.w, 1 / b2.h).f('uBlurTexel3', 1 / b3.w, 1 / b3.h);
     this.showExtra();
     blit(gl, out);
   }
@@ -217,6 +284,7 @@ export abstract class FlowArt implements ArtworkInstance {
 
   dispose() {
     this.fb?.dispose();
+    for (const t of this.pyr) t.dispose();
     this.ribbon.dispose();
   }
 }
