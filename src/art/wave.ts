@@ -12,6 +12,7 @@ const PTS = 140;
 
 const palettes: Palette[] = [
   // background, centre line, outer lines
+  { id: 'dawn', name: 'Dawn', colors: ['#0d0f1e', '#ffd2b0', '#8a7fd6'], dark: true },
   { id: 'outer', name: 'Outer', colors: ['#0e0b0a', '#ff5a36', '#c2361b'], dark: true },
   { id: 'cream', name: 'Cream', colors: ['#14120f', '#f3e6c8', '#9c8a66'], dark: true },
   { id: 'cyan', name: 'Signal', colors: ['#07090b', '#9ff0ff', '#2f7fa0'], dark: true },
@@ -76,14 +77,21 @@ class Wave extends FlowArt {
         const k = amp * (1 - d * 0.65);
         const pts = this.pts;
         pts.length = 0;
+        // below the centre line is a reflection, as if on still water: dimmer, finer, shimmering
+        const mirror = side < 0 && j > 0;
         for (let i = 0; i < PTS; i++) {
           const u = i / (PTS - 1);
           const taper = Math.sin(Math.PI * u);
-          const v = Math.max(0, this.shape(spec, u) - 0.1) * 1.15;
-          const y = y0 + (j === 0 ? 1 : side) * v * k * taper * (j === 0 ? 0.6 : 1);
-          pts.push(margin + (A - 2 * margin) * u, y, this.px * (j === 0 ? 2.4 : 1.9), 1);
+          // softened peaks: a little blur across neighbours, rounded tops
+          const sv = (this.shape(spec, Math.max(0, u - 0.012)) + 2 * this.shape(spec, u) + this.shape(spec, Math.min(1, u + 0.012))) / 4;
+          const v = Math.pow(Math.max(0, sv - 0.1) * 1.15, 1.25);
+          const shimmer = mirror ? 0.0025 * d * Math.sin(u * 46 + this.t * 1.7 + j) : 0;
+          const y = y0 + (j === 0 ? 1 : side) * v * k * taper * (j === 0 ? 0.6 : mirror ? 0.8 : 1) + shimmer;
+          // the line's ends fade out instead of stopping
+          const endFade = Math.min(1, u / 0.07, (1 - u) / 0.07);
+          pts.push(margin + (A - 2 * margin) * u, y, this.px * (j === 0 ? 2.4 : mirror ? 1.3 : 1.9), endFade * endFade);
         }
-        const fade = j === 0 ? 1 : Math.pow(1 - d, 1.1) * (1 - Math.max(0, d - 0.8) * 5);
+        const fade = (j === 0 ? 1 : Math.pow(1 - d, 1.1) * (1 - Math.max(0, d - 0.8) * 5)) * (mirror ? 0.42 : 1);
         const c = c1.map((x, i) => x + (c2[i] - x) * Math.min(1, d * 1.4));
         if (this.persp > 0.001) {
           // tilt the plane: lines above the centre recede, those below come toward you
@@ -107,7 +115,7 @@ export const wave: ArtworkDef = {
   id: 'wave',
   name: 'Wave',
   collection: 'Signal',
-  blurb: 'The music as one line across the middle; every past moment drifts outward from it, up and down, like ripples leaving a string.',
+  blurb: 'The music as one line across the middle; every past moment drifts upward from it like ripples leaving a string, reflected below as if on still water.',
   palettes,
   roles: ['Background', 'Center line', 'Outer lines'],
   tint: 1,
@@ -122,6 +130,7 @@ export const wave: ArtworkDef = {
   ambientFps: 30,
   create: (ctx) => new Wave(ctx),
   variants: [
+    { name: 'Dawn', params: { glow: 0.3, trails: 0, persp: 0 }, palette: 'dawn' },
     { name: 'Print', params: { glow: 0.1, trails: 0, persp: 0 }, palette: 'outer' },
     { name: 'Haze', params: { glow: 0.8, trails: 0.55, persp: 0 }, palette: 'cyan' },
     { name: 'Landscape', params: { glow: 0.35, trails: 0, persp: 0.85, height: 0.7 }, palette: 'gold' },

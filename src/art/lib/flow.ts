@@ -134,7 +134,8 @@ void main() {
   vec2 e = uTexel * 3.0;
   float inside = smoothstep(0.0, e.x, uv.x) * smoothstep(0.0, e.x, 1.0 - uv.x)
                * smoothstep(0.0, e.y, uv.y) * smoothstep(0.0, e.y, 1.0 - uv.y);
-  vec3 outC = max(c, vec3(0.0)) * pow(max(uKeep, 1e-6), uDt) * inside;
+  // keep = 0 means no trail at all (pow of a tiny clamp would still keep ~80% a frame)
+  vec3 outC = max(c, vec3(0.0)) * (uKeep <= 0.0 ? 0.0 : pow(max(uKeep, 1e-6), uDt)) * inside;
   fragColor = vec4(min(outC, vec3(12.0)), 1.0);
 }`;
 
