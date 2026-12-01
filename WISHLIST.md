@@ -5,7 +5,8 @@ top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
 ## Round 14b follow-up (2026-12-01), tick off as done
-- [x] Get the new demo music (Haydn "Lark" quartet; HoliznaCC0 "Spring At Last"). Gymnopédie removed.
+- [x] New demo music: Haydn "Lark" quartet, and "Chillwave Nightdrive" by Bogart VGM (CC BY 3.0, credited). Spring At Last dropped (the user disliked it). Gymnopédie removed. Bach plays first.
+- [x] Ferrofluid: no more stair-stepped edges where the liquid meets the plate.
 - [x] Fluid Curtain turned upside down into a Waterfall.
 - [x] Evolve: no panel shift when toggled (toggles always shown); round state dots.
 - [x] Evolve: camera sliders (zoom, drift) evolve by default; option toggles (scenes, compositions, shapes, counts) are opt-in and dissolve smoothly when they change; variant clicks dissolve too.

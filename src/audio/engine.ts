@@ -40,11 +40,11 @@ export const DEMOS: DemoTrack[] = [
     source: 'Lo-fi beat from the Chill Beats collection on OpenGameArt. Released into the public domain (CC0).',
   },
   {
-    url: 'audio/holizna-spring-at-last.mp3',
-    title: 'Spring At Last',
-    composer: 'HoliznaCC0',
-    performer: 'HoliznaCC0',
-    source: 'From the album Spring at last (LOFI TAPE) on the Free Music Archive. Released into the public domain (CC0).',
+    url: 'audio/bogart-chillwave-nightdrive.mp3',
+    title: 'Chillwave Nightdrive',
+    composer: 'Bogart VGM',
+    performer: 'Bogart VGM',
+    source: 'Chill synthwave from OpenGameArt, licensed CC BY 3.0. Music by Bogart VGM: facebook.com/BogartVGM',
   },
 ];
 /** The default demo. */

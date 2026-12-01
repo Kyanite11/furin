@@ -174,7 +174,8 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
 
 ## Latest session
 - **2026-12-01 · Claude Code (Opus 5.5):** Round 14b, the user's follow-up.
-  - New demo music (Haydn "Lark", HoliznaCC0 "Spring At Last").
+  - New demo music: Haydn "Lark", and "Chillwave Nightdrive" by Bogart VGM (CC BY 3.0; credit and a link to facebook.com/BogartVGM are in the demo's source line). Spring At Last was dropped (the user disliked it). Bach's Goldberg always plays first.
+  - Ferrofluid's stair-stepped rim is fixed: the march now always tests the last sample exactly at the plate, plus coverage AA.
   - Evolve: dissolves, opt-in options, no shift.
   - Drift zoom.
   - Rebuilt: Ferrofluid AA plus spheres, Rain perspective, Cymatics sand, Watercolor growth.
