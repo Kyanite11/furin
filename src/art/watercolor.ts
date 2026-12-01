@@ -172,6 +172,8 @@ const palettes: Palette[] = [
 
 /** One brush movement: a path of [x, y, radius, concentration] that is laid down at `rate` points per second. */
 interface Job {
+  /** a branch or vine: drawn at the pace the music sets, and the sites along it wait for it */
+  structure?: boolean;
   pts: number[][];
   i: number;
   acc: number;
@@ -188,6 +190,8 @@ interface Site {
   band: number;            // 0..7, low to high
   kind: 'blossom' | 'raceme' | 'stem';
   gate: number;            // structure path index that must be painted first (−1 = none)
+  job: Job | null;         // the branch or vine it grows on
+  born: number;            // when it was laid out (old sites are forgotten once their paint has faded)
   painted: number;         // time it was last painted (−1e9 = never)
   angle: number;           // growth direction (racemes, stems)
   grown: number;           // racemes / stems: how far grown 0..1
@@ -216,10 +220,7 @@ class Watercolor implements ArtworkInstance {
   private dirty = true;
   private jobs: Job[] = [];
   private sites: Site[] = [];
-  private structure: Job | null = null;
   private form = -1;
-  private composedAt = -1e9;
-  private side = 1;
   private lv = new Float32Array(BANDS);
   private slow = new Float32Array(BANDS);
   private cool = new Float32Array(BANDS);
@@ -272,121 +273,163 @@ class Watercolor implements ArtworkInstance {
     return pts;
   }
 
-  /** A new composition: the structure (branch, vine, ground) and the sites the music will paint. */
+  /**
+   * The painting grows continuously: a new subject (form) starts on a fresh sheet with a sky wash and
+   * two elements; after that, a new element (a branch, a vine, a cluster of stems) is added every
+   * twelve to twenty seconds in the emptiest part of the sheet, while older paint slowly breathes
+   * back into the paper. The sheet fills, breathes and renews, never cramped and never finished.
+   */
   private clearAt = -1;
   private holdUntil = 0;
+  private nextGrow = 0;
+  private centres: { x: number; y: number; t: number }[] = [];
   private compose(f: Frame) {
     const r = this.rng, A = f.aspect;
-    const changed = this.form !== Math.round(f.params.form ?? 0);
     this.form = Math.round(f.params.form ?? 0);
-    this.composedAt = this.t;
+
     this.jobs = [];
-    // a new subject starts on a fresh sheet; a new composition of the same subject lets the old one breathe out first
-    if (changed) this.clearAt = this.t;
-    this.holdUntil = changed || !this.sites.length ? this.t : this.t + 10;
     this.sites = [];
-    this.side = r.sign();
-    const L = (x: number) => (this.side > 0 ? x : A - x);   // mirror the composition
+    this.centres = [];
+    this.clearAt = this.t;
+    this.holdUntil = this.t;
     const sky = this.pigment(3, 0.2);
     // a pale wet sky wash first, laid in a few broad horizontal sweeps (most of the sheet stays paper)
     const yTop = this.form === 2 ? 0.55 : 0.6;
-    // two loose sweeps, each fading out as the brush runs dry; very wet, so they bloom and soften
     for (let k = 0; k < 2; k++) {
       const y = yTop + 0.16 * k + r.range(-0.03, 0.03);
       const x0 = A * r.range(-0.05, 0.25), span = A * r.range(0.45, 0.75);
       const pts: number[][] = [];
       for (let i = 0; i <= 14; i++) {
         const t = i / 14;
-        pts.push([L(x0 + span * t), y + 0.035 * Math.sin(t * 4 + k * 2 + this.seed) , 0.05 + 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.3)), Math.pow(1 - t, 1.5)]);
+        pts.push([x0 + span * t, y + 0.035 * Math.sin(t * 4 + k * 2 + this.seed), 0.05 + 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.3)), Math.pow(1 - t, 1.5)]);
       }
       this.job(pts, sky.map((v) => v * (1 - 0.3 * k)), 1.6, 16, k * 0.8);
     }
-    if (this.form === 0) {
-      // a branch reaching in from one edge, with twigs; blossoms along it, bass near the trunk, treble at the tips
-      const pts: number[][] = [];
-      let x = L(-0.02), y = r.range(0.12, 0.35), ang = (this.side > 0 ? 0 : Math.PI) + this.side * r.range(0.25, 0.5);
-      const N = 120;
-      for (let i = 0; i <= N; i++) {
-        const t = i / N;
-        pts.push([x, y, 0.0105 * (1 - 0.75 * t) + 0.002, 1 - 0.25 * t]);
-        ang += this.side * (noise1(i * 0.07 + this.seed, 5) - 0.5) * 0.11;
-        x += Math.cos(ang) * A * 0.85 / N; y += Math.sin(ang) * 0.85 / N;
-      }
-      this.structure = this.job(pts, this.wood(1.7), 0.6, 50, 1.5, 0);
-      // twigs and sites
-      let band = 0;
-      const twigAt = [30, 52, 72, 94];
-      for (const ti of twigAt) {
-        const [bx, by] = pts[ti];
-        const up = r.chance(0.6) ? 1 : -1;
-        const tang = (this.side > 0 ? 0 : Math.PI) + this.side * up * r.range(0.6, 1.1);
-        const tl = r.range(0.1, 0.2);
-        const tw: number[][] = [];
-        for (let i = 0; i <= 20; i++) { const t = i / 20; tw.push([bx + Math.cos(tang + this.side * 0.3 * t) * tl * t, by + Math.sin(tang + this.side * 0.3 * t) * tl * t, 0.005 * (1 - 0.7 * t) + 0.0015, 1]); }
-        this.job(tw, this.wood(1.5), 0.55, 45, 1.5 + ti / 45 + 1.5, 0);
-        // leaves along the twig
-        for (let k = 0; k < 2; k++) {
-          const lp = tw[7 + k * 6];
-          this.siteLeaf(lp[0], lp[1], tang + (k ? 0.9 : -0.9) * this.side, ti / 45 + 3 + k);
-        }
-        // a blossom at the twig's tip and one beside it
-        const tip = tw[20];
-        this.sites.push(this.site(tip[0], tip[1], Math.min(BANDS - 1, band++), 'blossom', ti));
-        const mid = tw[12];
-        this.sites.push(this.site(mid[0] + r.range(-0.02, 0.02), mid[1] + r.range(0.01, 0.03), Math.min(BANDS - 1, band++), 'blossom', ti));
-      }
-      // the bass blossom sits at the heart of the branch
-      const h0 = pts[16];
-      this.sites.unshift(this.site(h0[0], h0[1] + 0.025, 0, 'blossom', 16));
-      this.sites.forEach((s, i) => { s.band = Math.min(BANDS - 1, Math.floor(i * BANDS / this.sites.length)); });
-      // the tip of the branch holds the highest band
-      const end = pts[N - 4];
-      this.sites.push(this.site(end[0], end[1], BANDS - 1, 'blossom', N - 4));
-    } else if (this.form === 1) {
-      // a vine along the top; racemes hang from it, one band each
-      const pts: number[][] = [];
-      const N = 60;
-      for (let i = 0; i <= N; i++) {
-        const t = i / N;
-        pts.push([L(-0.02 + t * A * 0.78), 0.95 - 0.07 * Math.sin(t * 3.4 + this.seed) - 0.05 * t, 0.0065 * (1 - 0.6 * t) + 0.0015, 1]);
-      }
-      this.structure = this.job(pts, this.wood(1.6), 0.55, 40, 1.2, 0.2);
-      for (let k = 0; k < BANDS; k++) {
-        const pi = 6 + Math.round(k * (N - 12) / (BANDS - 1));
-        const [x, y] = pts[pi];
-        const s = this.site(x + r.range(-0.01, 0.01), y - 0.01, k, 'raceme', pi);
-        s.angle = -Math.PI / 2 + r.range(-0.12, 0.12);
-        s.len = r.range(0.28, 0.5) * (1 - 0.25 * Math.abs(k / (BANDS - 1) - 0.4));
-        this.sites.push(s);
-        if (k % 2 === 0) this.siteLeaf(x, y - 0.005, -Math.PI / 2 + this.side * r.range(0.5, 1.0), 2 + k * 0.4);
-      }
-    } else {
-      // a meadow: a ground wash, and stems that grow with their band and flower at the top
+    if (this.form === 2) {
+      // the meadow's ground wash
       const g = this.pigment(2, 0.32);
       for (let k = 0; k < 2; k++) {
         const pts: number[][] = [];
         for (let i = 0; i <= 12; i++) pts.push([A * (-0.02 + 1.04 * i / 12), 0.06 + 0.06 * k + 0.02 * Math.sin(i * 0.8 + k * 2), 0.06, 1]);
         this.job(pts, g.map((v) => v * (1 - 0.3 * k)), 1.3, 12, 0.3 + k * 0.5);
       }
-      this.structure = null;
-      const n = BANDS + 3;
+    }
+    this.grow(f);
+    this.nextGrow = this.t + 7;
+  }
+
+  /** The emptiest spot on the sheet: the candidate furthest from everything painted recently. */
+  private freeSpot(A: number, y0: number, y1: number): [number, number] {
+    const r = this.rng;
+    let best: [number, number] = [A * 0.5, (y0 + y1) / 2], bestD = -1;
+    for (let k = 0; k < 14; k++) {
+      const x = A * r.range(0.1, 0.9), y = r.range(y0, y1);
+      let d = 9;
+      for (const c of this.centres) if (this.t - c.t < 70) d = Math.min(d, Math.hypot(x - c.x, (y - c.y) * 1.3));
+      if (d > bestD) { bestD = d; best = [x, y]; }
+    }
+    return best;
+  }
+
+  /** Add one element of the current subject in the emptiest part of the sheet. */
+  private grow(f: Frame) {
+    const r = this.rng, A = f.aspect;
+    this.centres = this.centres.filter((c) => this.t - c.t < 90);
+    // forget sites whose paint has long since faded
+    this.sites = this.sites.filter((s) => this.t - s.born < 80);
+    if (this.form === 0) {
+      // a branch reaching in from an edge toward the free spot, with twigs; blossoms along it,
+      // bass near where it enters, treble at the tips
+      const [tx, ty] = this.freeSpot(A, 0.18, 0.82);
+      const fromLeft = tx < A / 2 ? r.chance(0.75) : r.chance(0.25);
+      const fromBottom = r.chance(0.3);
+      let x = fromBottom ? tx + r.range(-0.25, 0.25) * A : fromLeft ? -0.02 : A + 0.02;
+      let y = fromBottom ? -0.02 : Math.min(0.9, Math.max(0.08, ty + r.range(-0.25, 0.25)));
+      const side = fromBottom ? (tx > x ? 1 : -1) : fromLeft ? 1 : -1;
+      let ang = Math.atan2(ty - y, tx - x);
+      const L = Math.min(A * 0.9, Math.hypot(tx - x, ty - y) * 1.35);
+      const N = 100;
+      const pts: number[][] = [];
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        pts.push([x, y, 0.0095 * (1 - 0.75 * t) + 0.002, 1 - 0.25 * t]);
+        ang += side * (noise1(i * 0.07 + this.seed + this.t, 5) - 0.5) * 0.11;
+        x += Math.cos(ang) * L / N; y += Math.sin(ang) * L / N;
+      }
+      const st = this.job(pts, this.wood(1.7), 0.6, 50, 0.5, 0);
+      st.structure = true;
+      const sites: Site[] = [];
+      for (const ti of [28, 48, 68, 88]) {
+        const [bx, by] = pts[ti];
+        const up = r.chance(0.6) ? 1 : -1;
+        const base = Math.atan2(pts[ti + 1][1] - by, pts[ti + 1][0] - bx);
+        const tang = base + up * r.range(0.6, 1.1);
+        const tl = r.range(0.08, 0.17);
+        const tw: number[][] = [];
+        for (let i = 0; i <= 20; i++) { const t = i / 20; tw.push([bx + Math.cos(tang + 0.3 * t * up) * tl * t, by + Math.sin(tang + 0.3 * t * up) * tl * t, 0.005 * (1 - 0.7 * t) + 0.0015, 1]); }
+        this.job(tw, this.wood(1.5), 0.55, 45, 0.5 + ti / 45 + 1.0, 0);
+        for (let k = 0; k < 2; k++) {
+          const lp = tw[7 + k * 6];
+          this.siteLeaf(lp[0], lp[1], tang + (k ? 0.9 : -0.9), ti / 45 + 2 + k);
+        }
+        const tip = tw[20], mid = tw[12];
+        sites.push(this.site(tip[0], tip[1], 0, 'blossom', ti, st));
+        sites.push(this.site(mid[0] + r.range(-0.02, 0.02), mid[1] + r.range(0.01, 0.03), 0, 'blossom', ti, st));
+      }
+      const h0 = pts[14];
+      sites.unshift(this.site(h0[0], h0[1] + 0.02, 0, 'blossom', 14, st));
+      const end = pts[N - 4];
+      sites.push(this.site(end[0], end[1], 0, 'blossom', N - 4, st));
+      sites.forEach((s, i) => { s.band = Math.min(BANDS - 1, Math.floor(i * BANDS / sites.length)); });
+      this.sites.push(...sites);
+      this.centres.push({ x: tx, y: ty, t: this.t });
+    } else if (this.form === 1) {
+      // a vine across the upper sheet, racemes hanging from it, one band each
+      const [tx] = this.freeSpot(A, 0.6, 0.9);
+      const dir = r.sign();
+      const len = A * r.range(0.35, 0.6);
+      const x0 = Math.min(A + 0.02, Math.max(-0.02, tx - dir * len * 0.5));
+      const yv = r.range(0.8, 0.96);
+      const pts: number[][] = [];
+      const N = 50;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        pts.push([x0 + dir * t * len, yv - 0.06 * Math.sin(t * 3.4 + this.seed + this.t) - 0.04 * t, 0.0062 * (1 - 0.6 * t) + 0.0015, 1]);
+      }
+      const st = this.job(pts, this.wood(1.6), 0.55, 40, 0.5, 0.2);
+      st.structure = true;
+      const n = r.int(5, 7);
+      const b0 = r.int(0, BANDS - n);
       for (let k = 0; k < n; k++) {
-        const u = (k + 0.5) / n;
-        const x = A * (0.06 + 0.88 * u) + r.range(-0.03, 0.03);
-        const s = this.site(x, r.range(0.05, 0.12), Math.min(BANDS - 1, Math.floor(r.next() * BANDS)), 'stem', -1);
-        s.angle = Math.PI / 2 + r.range(-0.2, 0.2);
-        s.len = r.range(0.3, 0.62);
+        const pi = 5 + Math.round(k * (N - 10) / (n - 1));
+        const [x, y] = pts[pi];
+        const s = this.site(x + r.range(-0.01, 0.01), y - 0.01, Math.min(BANDS - 1, b0 + k), 'raceme', pi, st);
+        s.angle = -Math.PI / 2 + r.range(-0.12, 0.12);
+        s.len = r.range(0.22, 0.42);
+        this.sites.push(s);
+        if (k % 2 === 0) this.siteLeaf(x, y - 0.005, -Math.PI / 2 + dir * r.range(0.5, 1.0), 1.5 + k * 0.4);
+      }
+      this.centres.push({ x: x0 + dir * len * 0.5, y: 0.75, t: this.t });
+    } else {
+      // a cluster of stems growing from the ground, each flowering at its top, plus grasses
+      const [tx] = this.freeSpot(A, 0.3, 0.6);
+      const n = r.int(3, 5);
+      for (let k = 0; k < n; k++) {
+        const x = tx + r.range(-0.12, 0.12) * A * 0.5;
+        const s = this.site(x, r.range(0.05, 0.12), Math.min(BANDS - 1, Math.floor(r.next() * BANDS)), 'stem', -1, null);
+        s.angle = Math.PI / 2 + r.range(-0.22, 0.22);
+        s.len = r.range(0.28, 0.6);
         this.sites.push(s);
       }
-      // grasses
-      for (let k = 0; k < 14; k++) {
-        const x = r.range(0, A);
-        this.job(this.tapered(x, 0.04, Math.PI / 2 + r.range(-0.35, 0.35), r.range(0.08, 0.2), 0.004, r.range(-0.4, 0.4), 6, 0.5), this.pigment(2, r.range(0.5, 0.9)), 0.5, 10, 1 + r.range(0, 6), 0.3);
+      for (let k = 0; k < 6; k++) {
+        const x = tx + r.range(-0.2, 0.2) * A * 0.5;
+        this.job(this.tapered(x, 0.04, Math.PI / 2 + r.range(-0.35, 0.35), r.range(0.08, 0.2), 0.004, r.range(-0.4, 0.4), 6, 0.5), this.pigment(2, r.range(0.5, 0.9)), 0.5, 10, r.range(0, 4), 0.3);
       }
+      this.centres.push({ x: tx, y: 0.4, t: this.t });
     }
   }
-  private site(x: number, y: number, band: number, kind: Site['kind'], gate: number): Site {
-    return { x, y, band, kind, gate, painted: -1e9, angle: 0, grown: 0, len: 0, scale: this.rng.range(0.85, 1.15), lastFloret: 0 };
+  private site(x: number, y: number, band: number, kind: Site['kind'], gate: number, job: Job | null): Site {
+    return { x, y, band, kind, gate, job, born: this.t, painted: -1e9, angle: 0, grown: 0, len: 0, scale: this.rng.range(0.85, 1.15), lastFloret: 0 };
   }
   private siteLeaf(x: number, y: number, ang: number, delay: number) {
     const r = this.rng;
@@ -478,9 +521,12 @@ class Watercolor implements ArtworkInstance {
     if (this.dirty) { this.pPaper.use().f('uPx', this.px).f('uSeed', Math.random() * 10); blit(gl, this.paper); this.dirty = false; }
     // a new composition when the form changes, or once the old one has bloomed and is fading
     const form = Math.round(f.params.form ?? 0);
-    const allDone = this.sites.length > 0 && this.sites.every((s) => s.painted > -1e8 || (s.kind !== 'blossom' && s.grown >= 1));
-    // the painting never stops: a fresh composition every minute and a half (the old one breathes out first)
-    if (form !== this.form || (allDone && this.t - this.composedAt > 75) || this.t - this.composedAt > 100) this.compose(f);
+    // a new subject starts a fresh sheet; otherwise the painting keeps growing, an element at a time
+    if (form !== this.form) this.compose(f);
+    else if (this.t > this.nextGrow) {
+      this.grow(f);
+      this.nextGrow = this.t + 11 + 8 * this.rng.next() - 4 * Math.min(1, a.energySlow);
+    }
 
     // the music: eight bands, each with a fast level and a slow mean; a band "arrives" when it rises above its mean
     for (let k = 0; k < BANDS; k++) {
@@ -492,7 +538,7 @@ class Watercolor implements ArtworkInstance {
       this.slow[k] = env(this.slow[k], v, f.realDt, 2.5, 4);
       this.cool[k] = Math.max(0, this.cool[k] - f.dt);
     }
-    const gateOk = (s: Site) => s.gate < 0 || !this.structure || this.structure.i >= s.gate;
+    const gateOk = (s: Site) => s.gate < 0 || !s.job || s.job.i >= s.gate;
     const silent = a.silence > 0.6 || this.t < this.holdUntil;
     for (const s of this.sites) {
       if (!gateOk(s) || silent) continue;
@@ -534,7 +580,7 @@ class Watercolor implements ArtworkInstance {
     for (const j of this.jobs) {
       if (this.t < this.holdUntil) break;
       if (j.delay > 0) { j.delay -= f.dt; continue; }
-      j.acc += f.dt * j.rate * (j === this.structure ? pace : 1);
+      j.acc += f.dt * j.rate * (j.structure ? pace : 1);
       while (j.acc >= 1 && j.i < j.pts.length - 1) {
         j.acc -= 1;
         const p = j.pts[j.i], q = j.pts[j.i + 1];
@@ -543,7 +589,7 @@ class Watercolor implements ArtworkInstance {
         j.i++;
       }
     }
-    this.jobs = this.jobs.filter((j) => j.i < j.pts.length - 1 || j === this.structure);
+    this.jobs = this.jobs.filter((j) => j.i < j.pts.length - 1);
 
     const steps = this.ctx.preview ? 3 : 5;
     const stepDt = f.dt / steps;

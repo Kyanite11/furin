@@ -19,7 +19,6 @@ import { slinky } from './slinky';
 import { lattice } from './lattice';
 import { solstice } from './solstice';
 import { deco } from './deco';
-import { wash } from './wash';
 import { orb } from './orb';
 import { cymatics } from './cymatics';
 import { contours } from './contours';
@@ -43,9 +42,8 @@ import { impression } from './impression';
 import { nocturne } from './nocturne';
 import { sumi } from './sumi';
 import { watercolor } from './watercolor';
-import { bloom } from './bloom';
 
-// Retired (code kept): calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 → Tunnel), terrain (round 11 → Ridges Terrain Mesh), feathers (round 12: thin, and the music barely showed).
+// Retired (code kept): bloom and wash (round 14: they never read well), calligraphy, codex, murmuration (round 3), harmonograph (round 5), corridor (round 10 → Tunnel), terrain (round 11 → Ridges Terrain Mesh), feathers (round 12: thin, and the music barely showed).
 // Gallery order: groups from the most loved and most alive down to the analyzers; favourites lead each group.
 export const ARTWORKS: ArtworkDef[] = [
   // Flow
@@ -57,7 +55,7 @@ export const ARTWORKS: ArtworkDef[] = [
   // Form
   orb, ferrofluid, bounce, hallway,
   // Painterly
-  impression, nocturne, watercolor, wash, sumi, bloom,
+  impression, nocturne, watercolor, sumi,
   // Landscape
   horizon, aurora, caustics, nightdrive, rain,
   // Poster
