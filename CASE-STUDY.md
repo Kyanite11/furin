@@ -62,7 +62,7 @@ Most music visualizers fall into two camps: bar charts, or strobing psychedelia.
 
 **Then came curation.** More than fifty pieces were built and nine were retired or folded into others, including most of the original ten. Pieces that were liked were pushed further; pieces that were merely fine were rebuilt or cut. The gallery was reordered around what people should see first.
 
-**The last stretch was polish.** A two-pixel jagged edge on a ferrofluid pool. Dots in a settings panel that were not perfectly round. Paintings that kept moving after the music paused. None of these would stop someone using it. All of them would stop someone believing in it.
+**The last stretch was polish.** A stair-stepped edge on a ferrofluid pool. Dots in a settings panel that were not perfectly round. Paintings that kept moving after the music paused. None of these would stop someone using it. All of them would stop someone believing in it.
 
 ## 6. The hard parts
 
