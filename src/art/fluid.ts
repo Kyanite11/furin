@@ -251,13 +251,15 @@ class Fluid implements ArtworkInstance {
       if (mode === 0) {
         // 0: Nebula ring: emitters ride a turning ring and push along it, so the dye winds into a
         // rotating ring with arms; beats throw a gust inward across it
-        const R = 0.3 + 0.03 * Math.sin(this.spin * 0.7 + u * 12.566);
+        const hole = 0.05 + 0.3 * Math.max(0.5, f.params.ring ?? 0.7);
+        const push = hole / 0.3;   // the current slows with the ring, so a smaller one doesn't spin faster
+        const R = hole * (1 + 0.1 * Math.sin(this.spin * 0.7 + u * 12.566));
         const th = u * Math.PI * 2 + this.spin * 1.4;
         x = 0.5 + Math.cos(th) * R / this.aspect;
         y = 0.5 + Math.sin(th) * R;
         const inward = kickHit ? 0.9 : 0.12;
-        vx = -Math.sin(th) * 1.1 - Math.cos(th) * inward;
-        vy = Math.cos(th) * 1.1 - Math.sin(th) * inward;
+        vx = (-Math.sin(th) * 1.1 - Math.cos(th) * inward) * push;
+        vy = (Math.cos(th) * 1.1 - Math.sin(th) * inward) * push;
       } else if (mode === 1) {
         // 1: Twin colliding jets: left & right streams slamming into the center
         const right = i >= NE / 2;
@@ -462,9 +464,10 @@ export const fluid: ArtworkDef = {
   controls: [
     { id: 'mode', label: 'Current', hint: 'Emitter geometry stirring the fluid', min: 0, max: 11, step: 1, default: 0, hidden: true, format: (v) => ['Ring', 'Twin jets', 'Vortex', 'Shear', 'Incense', 'Pens', 'Ink drops', 'Pulse', 'Galaxy', 'Inkblot', 'Fountain', 'Waterfall'][Math.round(v)] ?? '' },
     { id: 'look', label: 'Look', hint: 'Glowing light, lit silk, or marbled rings', min: 0, max: 2, step: 1, default: 0, format: (v) => ['Glow', 'Silk', 'Marbled'][Math.round(v)] ?? '' },
-    { id: 'swirl', label: 'Swirl', hint: 'How much the water curls into eddies', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.55 },
-    { id: 'linger', label: 'Linger', hint: 'How long the color stays before it clears', min: 0, max: 1, step: 0.01, default: 0.55 },
+    { id: 'ring', label: 'Ring center', hint: 'How wide the dark center of the ring is', min: 0.5, max: 1, step: 0.01, default: 0.7, when: (p) => Math.round(p.mode ?? 0) === 0 },
+    { id: 'swirl', label: 'Swirl', hint: 'How much the water curls into eddies', min: 0, max: 1, step: 0.01, default: 0.6 },
+    { id: 'ink', label: 'Dye', hint: 'How much color each band pours', min: 0, max: 1, step: 0.01, default: 0.75 },
+    { id: 'linger', label: 'Linger', hint: 'How long the color stays before it clears', min: 0, max: 1, step: 0.01, default: 0.6 },
   ],
   finish: { grain: 0.04, bloom: 0.06, vignette: 0.2, lift: [0.002, 0.002, 0.003], gain: [1, 1, 1], gamma: 1, saturation: 1 },
   ambientFps: 30,

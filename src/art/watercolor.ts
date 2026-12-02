@@ -523,7 +523,7 @@ class Watercolor implements ArtworkInstance {
     const form = Math.round(f.params.form ?? 0);
     // a new subject starts a fresh sheet; otherwise the painting keeps growing, an element at a time
     if (form !== this.form) this.compose(f);
-    else if (this.t > this.nextGrow) {
+    else if (this.t > this.nextGrow && (f.rest ?? 0) < 0.5) {
       this.grow(f);
       this.nextGrow = this.t + 11 + 8 * this.rng.next() - 4 * Math.min(1, a.energySlow);
     }
@@ -600,7 +600,8 @@ class Watercolor implements ArtworkInstance {
       this.clearAt = -1;
       for (const m of [this.a, this.b]) { m.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     }
-    const fade = 1 - Math.pow(0.5, f.dt / half);
+    // paused, the sheet stays exactly as it is
+    const fade = 1 - Math.pow(0.5, (f.dt * (1 - (f.rest ?? 0))) / half);
     for (let s = 0; s < steps; s++) {
       const n = s === 0 ? Math.min(MAXB, this.pending.length) : 0;
       for (let i = 0; i < n; i++) {

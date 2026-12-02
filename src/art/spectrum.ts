@@ -21,13 +21,14 @@ float bar(float x) {
   float fx = clamp(x, 0.0, 0.9999) * uBars;
   float i = floor(fx);
   // each bar reads its share of the 64 bands
-  float k = (i + 0.5) / uBars * ${SPEC_N.toFixed(1)};
+  // (the top few bands are nearly always silent: leave them out so no bar is dead)
+  float k = (i + 0.5) / uBars * ${(SPEC_N - 5).toFixed(1)};
   int ki = int(min(k, ${(SPEC_N - 1).toFixed(1)}));
   return uV[ki];
 }
 float peak(float x) {
   float fx = clamp(x, 0.0, 0.9999) * uBars;
-  float k = (floor(fx) + 0.5) / uBars * ${SPEC_N.toFixed(1)};
+  float k = (floor(fx) + 0.5) / uBars * ${(SPEC_N - 5).toFixed(1)};
   return uPk[int(min(k, ${(SPEC_N - 1).toFixed(1)}))];
 }
 vec3 ramp(float h) { h = clamp(h, 0.0, 1.0); return h < 0.5 ? mix(uLo, uMid, h * 2.0) : mix(uMid, uHi, h * 2.0 - 1.0); }
@@ -131,23 +132,30 @@ void main() {
     a = mod(a + 3.14159, 6.28318) - 3.14159;
     float m = abs(a) / 3.14159;
     float R0 = 0.17;
-    float fx = m * uBars;
-    float ci = floor(fx);
-    float v = bar(m), pk = peak(m);
-    float ac = (ci + 0.5) / uBars * 3.14159 * sign(a);
-    vec2 dir = vec2(sin(ac - uTurn), -cos(ac - uTurn));
-    vec2 nrm = vec2(-dir.y, dir.x);
-    float along = dot(d, dir), across = abs(dot(d, nrm));
-    float len = 0.28 * v;
-    float halfW = 3.14159 / uBars * (R0 + 0.5 * len) * 0.36;
-    float t = clamp((along - R0) / max(len, 1e-4), 0.0, 1.0);
-    float cap = length(vec2(across, along - (R0 + clamp(along - R0, 0.0, len)))) - halfW;
+    // each petal is drawn with its neighbours, so glows overlap instead of ending at a hard ray
+    float slot = floor(a / 3.14159 * uBars);
     float aa = fwidth(r) * 1.3 + 1e-5;
-    float lit = (1.0 - smoothstep(-aa, aa, cap)) * step(R0 - halfW, along);
-    col += ramp(m) * 0.16 * exp(-max(cap, 0.0) * 40.0) * step(0.02, v);
-    col = mix(col, ramp(m) * (0.5 + 0.6 * t), lit);
-    float pd = length(d - dir * (R0 + 0.28 * pk + 0.02)) - halfW * 0.7;
-    col = mix(col, uCap, (1.0 - smoothstep(-aa, aa, pd)) * step(0.03, pk));
+    vec3 glow = vec3(0.0);
+    for (int j = -2; j <= 2; j++) {
+      float k = slot + float(j);
+      float ci = k >= 0.0 ? k : -k - 1.0;
+      if (ci >= uBars) ci = 2.0 * uBars - 1.0 - ci;      // past the top, onto the other side
+      float mk = (ci + 0.5) / uBars;
+      float v = bar(mk), pk = peak(mk);
+      float ac = (k + 0.5) / uBars * 3.14159 - uTurn;
+      vec2 dir = vec2(sin(ac), -cos(ac));
+      float along = dot(d, dir), across = abs(dot(d, vec2(-dir.y, dir.x)));
+      float len = 0.28 * v;
+      float halfW = 3.14159 / uBars * (R0 + 0.5 * len) * 0.36;
+      float t = clamp((along - R0) / max(len, 1e-4), 0.0, 1.0);
+      float cap = length(vec2(across, along - (R0 + clamp(along - R0, 0.0, len)))) - halfW;
+      vec3 c3 = ramp(mk);
+      glow = max(glow, c3 * 0.16 * exp(-max(cap, 0.0) * 40.0) * step(0.02, v));
+      col = mix(col, c3 * (0.5 + 0.6 * t), (1.0 - smoothstep(-aa, aa, cap)) * step(R0 - halfW, along));
+      float pd = length(d - dir * (R0 + 0.28 * pk + 0.02)) - halfW * 0.7;
+      col = mix(col, uCap, (1.0 - smoothstep(-aa, aa, pd)) * step(0.03, pk));
+    }
+    col += glow * smoothstep(R0 - 0.03, R0, r);
     // mirrored round the ring (like the petals) so the trace meets itself with no seam
     float ws = (atan(d.x, -d.y) + 3.14159) / 6.28318;
     float wa = (1.0 - abs(2.0 * ws - 1.0)) * 63.0;

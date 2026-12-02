@@ -333,6 +333,7 @@ export class Stage {
     return {
       time: s.time, dt, realDt, audio: this.conductor.out, listening: !this.ambient,
       shared: st.shared, params, palette: shown, motion: this.reducedMotion ? 0.5 : 1,
+      rest: this.ambient ? 0 : 1 - this.conductor.playing,
       width: w, height: h, aspect: w / h,
       orbit: this.orbitFor(s, params.camDrift),
     };

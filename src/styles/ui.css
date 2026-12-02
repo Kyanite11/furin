@@ -39,8 +39,8 @@ body:not(.idle) .chrome { transition-duration: 160ms; }
 .ib:active { background: var(--wash-strong); }
 .ib[aria-pressed='true'] { color: var(--fg); background: var(--wash-strong); }
 .ib[aria-pressed='true']::after {
-  content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
-  border-radius: 50%; background: var(--accent);
+  content: ''; position: absolute; bottom: 2px; left: 50%; width: 8px; height: 8px; margin-left: -4px;
+  background: radial-gradient(circle 4px at center, var(--accent) 1.7px, transparent 2.3px);
 }
 @media (pointer: coarse) { .ib { width: 44px; height: 44px; } }
 
@@ -236,11 +236,8 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 10px; font-weight: 500; letter-spacing: 0.04em; text-transform: none; color: var(--fg-2);
 }
-.live-badge::before {
-  content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--fg-3);
-}
+.live-badge span { min-width: 32px; }
 .live.is-live .live-badge { color: var(--accent); }
-.live.is-live .live-badge::before { background: var(--accent); }
 .live-sub { font-size: 11.5px; color: var(--fg-2); line-height: 1.35; }
 
 .live-grid {
@@ -251,12 +248,8 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
   border-radius: var(--r-control); font-size: 12px; color: var(--fg-1);
   background: var(--wash);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out);
-}
-.live-pill::before {
-  content: ''; width: 7px; height: 7px; min-width: 7px; aspect-ratio: 1; border-radius: 50%; flex: 0 0 7px;
-  background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3);
-  transition: background-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: color var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out);
 }
 .live-pill:hover { color: var(--fg); background: var(--wash-strong); }
 .live-pill[aria-pressed='true'] {
@@ -264,9 +257,14 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
   background: color-mix(in oklab, var(--accent) 30%, var(--wash));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 50%, transparent);
 }
-.live-pill[aria-pressed='true']::before {
-  background: var(--accent); box-shadow: none;
-}
+/* The state dot, shared by every toggle: hollow when off, filled when on. Drawn with circular
+   gradients inside a larger box, so fractional pixels and browser zoom can't squash it. */
+.dot { position: relative; flex: none; width: 10px; height: 10px; display: inline-block; }
+.dot::before, .dot::after { content: ''; position: absolute; inset: 0; transition: opacity var(--t-base) var(--ease-out); }
+.dot::before { background: radial-gradient(circle 5px at center, transparent 2.5px, var(--fg-2) 3px, var(--fg-2) 3.5px, transparent 4px); }
+.dot::after { background: radial-gradient(circle 5px at center, var(--accent) 3.4px, transparent 4px); opacity: 0; }
+[aria-pressed='true'] > .dot::before, .is-live .live-badge > .dot::before { opacity: 0; }
+[aria-pressed='true'] > .dot::after, .is-live .live-badge > .dot::after { opacity: 1; }
 
 .live-div { height: var(--hair); background: var(--line); margin: 10px 0; }
 
@@ -284,20 +282,8 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 .lock-row {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;
 }
-.lock-chip {
-  display: flex; align-items: center; justify-content: center; gap: 5px;
-  height: 26px; border-radius: 6px; font-size: 11.5px; color: var(--fg-2);
-  background: transparent;
-  transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out);
-}
-.lock-chip:hover { color: var(--fg); background: var(--wash); }
-.lock-chip[aria-pressed='true'] {
-  color: var(--fg);
-  background: var(--wash);
-}
-.lock-chip[aria-pressed='true']::before {
-  content: ''; width: 5px; height: 5px; min-width: 5px; aspect-ratio: 1; border-radius: 50%; background: var(--accent); flex: 0 0 5px;
-}
+/* what Shuffle includes: the same toggle, a little smaller */
+.live-pill.small { height: 30px; padding: 0 6px; gap: 5px; justify-content: center; font-size: 11.5px; }
 
 /* ---------- evolve wander icon ---------- */
 .wander {
@@ -316,9 +302,13 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 /* Evolve off: the toggles stay in place (no layout shift), quiet until Evolve is on */
 .wander.idle { opacity: 0.32; background: transparent; box-shadow: none; color: var(--fg-3); }
 .wander.idle:hover { opacity: 0.8; }
-.sl.wandering .sl-label::after, .seg-row.wandering .sl-label::after {
-  content: 'evolving'; margin-left: 7px; font-size: 10px; letter-spacing: 0.04em; color: var(--accent); opacity: 0.85;
+/* the word is always there and only fades, so nothing moves when Evolve is switched */
+.sl .sl-label::after, .seg-row .sl-label::after {
+  content: 'evolving'; margin-left: 7px; font-size: 10px; letter-spacing: 0.04em; color: var(--accent); opacity: 0;
+  transition: opacity var(--t-base) var(--ease-out);
 }
+.sl:not(:has(.wander)) .sl-label::after { content: none; }
+.sl.wandering .sl-label::after, .seg-row.wandering .sl-label::after { opacity: 0.85; }
 
 /* ---------- text buttons ---------- */
 .tb {
@@ -491,6 +481,40 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
   font: 300 italic 15px var(--font-display); color: var(--fg-1); letter-spacing: 0.01em;
   pointer-events: none; text-align: center; white-space: nowrap;
 }
+/* (the shared pop animation ends in transform: none, which pushed this off center) */
+.hint.pop { transform: translate(-50%, 6px); }
+.hint.pop[data-open] { transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .hint.pop { transform: translate(-50%, 0) !important; } }
+@media (max-width: 600px) { .hint { white-space: normal; width: calc(100vw - 48px); } }
+
+/* ---------- the first visit ---------- */
+.welcome-wrap {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; overflow-y: auto;
+  opacity: 0; transition: opacity 300ms var(--ease-out);
+}
+.welcome-wrap[hidden] { display: none; }
+.welcome-wrap[data-open] { opacity: 1; }
+.welcome {
+  width: min(400px, 100%); padding: 32px 32px 22px; text-align: center; background: var(--surface-strong); color: var(--fg);
+  transform: translateY(8px); transition: transform 300ms var(--ease-out);
+}
+.welcome-wrap[data-open] .welcome { transform: none; }
+.w-bell { color: var(--fg); height: 30px; }
+.w-bell svg { display: inline-block; }
+.welcome h1 { font: 300 30px/1.15 var(--font-display); letter-spacing: 0.005em; margin: 14px 0 8px; }
+.w-lead { margin: 0 auto; max-width: 31ch; font-size: 14px; line-height: 1.5; color: var(--fg-1); text-wrap: balance; }
+.welcome ul { list-style: none; margin: 22px 0; padding: 18px 0; display: grid; gap: 14px; text-align: left; border-block: var(--hair) solid var(--line); }
+.welcome li { display: flex; align-items: center; gap: 14px; }
+.w-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--wash); color: var(--fg-1); }
+.welcome li strong { display: block; font-size: 13px; font-weight: 500; }
+.welcome li span:last-child { font-size: 12.5px; line-height: 1.4; color: var(--fg-2); }
+.w-begin {
+  width: 100%; height: 42px; border-radius: var(--r-control); font-size: 14px; font-weight: 500;
+  background: var(--fg); color: var(--surface-solid); text-shadow: none; transition: opacity var(--t-fast) var(--ease-out);
+}
+.w-begin:hover { opacity: 0.88; }
+.w-foot { margin: 12px 0 0; font-size: 11.5px; color: var(--fg-2); }
+@media (prefers-reduced-motion: reduce) { .welcome { transform: none; transition: none; } }
 
 .panel:focus, .sheet:focus, .gallery:focus { outline: none; }
 

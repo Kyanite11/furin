@@ -423,6 +423,8 @@ class Sumi implements ArtworkInstance {
     // one brush: next stroke starts when the previous ends, on an onset (or after a breath)
     const busy = this.live.some((l) => !l.done && l.spec.duration > 0.1);
     if (busy) return;
+    // the music stopped: finish the stroke, lift the brush, wait
+    if ((f.rest ?? 0) > 0.6) return;
     if (!this.queue.length) {
       if (this.sealPending && this.motif && this.palette.colors[2]) {
         this.sealPending = false;
@@ -474,7 +476,7 @@ class Sumi implements ArtworkInstance {
     // decay composition weights in step with the shader fade
     const a = f.audio;
     const half = (a.silence > 0.5 ? 28 : 50) / (this.coverage() > 3 ? 1.8 : 1);
-    const fade = 1 - Math.pow(0.5, f.dt / half);
+    const fade = 1 - Math.pow(0.5, (f.dt * (1 - (f.rest ?? 0))) / half);
     for (const p of this.placed) p.w *= 1 - fade;
     this.placed = this.placed.filter((p) => p.w > 0.08);
 

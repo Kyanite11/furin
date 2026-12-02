@@ -40,7 +40,11 @@ export class Settings {
     const d = this.defs.get(id);
     const params: Record<string, number> = {};
     for (const c of d?.controls ?? []) params[c.id] = c.default;
-    return { palette: d?.palettes[0]?.id ?? '', params, shared: { ...DEFAULT_SHARED } };
+    const palette = d?.palettes[0]?.id ?? '';
+    // when the shipped settings are exactly the first variant, say so in Tune
+    const v = d?.variants?.[0];
+    const isFirst = !!v && !v.shared && (v.palette ?? palette) === palette && Object.entries(v.params ?? {}).every(([k, x]) => params[k] === x);
+    return { palette, params, shared: { ...DEFAULT_SHARED }, ...(isFirst ? { variant: 0 } : {}) };
   }
   get(id: string): ArtSettings {
     let s = this.all[id];

@@ -327,7 +327,9 @@ class Nocturne implements ArtworkInstance {
     if (scene !== this.lastScene) { this.primed = 0; this.placeStars(scene, A); }
     this.lastScene = scene;
     // the sky turns slowly; the music leans on it rather than shaking it
-    this.time += f.dt * (0.25 + 0.5 * a.energySlow);
+    // and when the music stops, the night holds still
+    const awake = 1 - (f.rest ?? 0);
+    this.time += f.dt * (0.12 + 0.65 * a.energySlow) * awake;
     this.swirl = env(this.swirl, (0.35 + 0.9 * a.energySlow * lively) * (0.4 + 1.2 * (f.params.swirl ?? 0.5)), f.realDt, 1.5, 4);
     this.warm = env(this.warm, a.centroid, f.realDt, 1.5, 3);
     // stars: each listens to one band
@@ -346,7 +348,7 @@ class Nocturne implements ArtworkInstance {
 
     const ss = f.params.stroke ?? 0.6;
     // the painter works at the pace of the phrase, not of each hit
-    const pace = (0.15 + 1.1 * a.energySlow * lively) * (f.params.pace ?? 1) * f.motion;
+    const pace = (0.08 + 1.2 * a.energySlow * lively) * (f.params.pace ?? 1) * f.motion * awake;
     this.acc.bind();
     blendAlpha(gl);
     if (this.primed < 3) {
@@ -362,10 +364,10 @@ class Nocturne implements ArtworkInstance {
     // halos are repainted while their band plays: the music moves across the sky
     for (let i = 0; i < STARS; i++) {
       const s = this.stars.subarray(i * 4, i * 4 + 4);
-      const n = 26 * s[3] * s[3] * lively * f.dt * 60 / 4;
+      const n = 26 * s[3] * s[3] * lively * awake * f.dt * 60 / 4;
       if (n >= 1) this.strokes(f, scene, n, 0.012 * ss, 0.5, [s[0], s[1], s[2] * 9 + 0.02]);
     }
-    if (this.moonHalo > 0.05) {
+    if (this.moonHalo * awake > 0.05) {
       const m = this.moonPos(scene, A);
       this.strokes(f, scene, 24 * this.moonHalo, 0.014 * ss, 0.5, [m[0], m[1], 0.16]);
     }

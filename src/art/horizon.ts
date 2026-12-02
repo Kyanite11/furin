@@ -7,6 +7,8 @@ import { lin, type ArtContext, type ArtworkDef, type ArtworkInstance, type Frame
 import type { Target } from '../gl/core';
 import { env } from '../audio/features';
 
+const HIST = 96;
+
 const FRAG = PRELUDE + `
 uniform vec2 uRes;
 uniform float uAspect;
@@ -27,46 +29,8 @@ uniform float uSpec[64];  // spectrum, bass at the centre of the skyline
 uniform float uKick;      // low hit envelope
 uniform float uSnap;      // bright hit envelope
 uniform float uEnergy;
-uniform float uPalms, uRoad, uSway;
-float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
-// a palm in silhouette: a curving, tapering trunk and a crown of drooping fronds
-float palm(vec2 p, vec2 base, float H, float lean, float sway) {
-  float d = 1e3;
-  vec2 prev = base;
-  for (int i = 1; i <= 7; i++) {
-    float t = float(i) / 7.0;
-    vec2 q = base + vec2((lean + sway) * t * t * H, t * H);
-    d = min(d, segD(p, prev, q) - mix(0.03, 0.017, t) * H);
-    prev = q;
-  }
-  vec2 top = prev;
-  // fronds: broad leaves that rise, arch and droop, thick at the stem and feathered along the edge
-  for (int k = 0; k < 8; k++) {
-    float a = -0.35 + float(k) * 0.55 + sway * 1.5;
-    vec2 dir = vec2(cos(a), 0.0);
-    float side = abs(cos(a));
-    float len = H * (0.5 + 0.06 * sin(float(k) * 2.3));
-    vec2 c1 = top + vec2(dir.x * len * 0.5, H * (0.1 + 0.12 * sin(a)));
-    vec2 e = top + vec2(dir.x * len * 0.95, -H * (0.08 + 0.2 * side) + H * 0.14 * sin(a));
-    vec2 q0 = top;
-    for (int j = 1; j <= 6; j++) {
-      float t = float(j) / 6.0;
-      vec2 q1 = mix(mix(top, c1, t), mix(c1, e, t), t);
-      float tm = t - 0.5 / 6.0;
-      // a frond is widest mid-way, with a comb of leaflets hanging from its stem
-      float w = H * 0.075 * pow(sin(3.14159 * min(tm * 1.1, 1.0)), 0.7);
-      vec2 tdir = normalize(q1 - q0), nrm = vec2(-tdir.y, tdir.x);
-      if (nrm.y > 0.0) nrm = -nrm;
-      float hang = dot(p - q0, nrm);
-      float along = dot(p - q0, tdir) / max(length(q1 - q0), 1e-4);
-      float comb = 0.25 + 0.75 * smoothstep(0.0, 0.55, fract((tm + along / 6.0) * 15.0 + float(k) * 0.3));
-      float ww = hang > 0.0 ? w * comb : w * 0.22;
-      d = min(d, segD(p, q0, q1) - max(ww, H * 0.006));
-      q0 = q1;
-    }
-  }
-  return d;
-}
+uniform float uRoad, uLanes, uHead;
+uniform sampler2D uHist;   // the last seconds of the spectrum, one row each 1/40 s
 
 // smooth spectrum lookup: x 0..1 → bar value (Catmull-free, cosine blend)
 float spec(float x) {
@@ -161,7 +125,6 @@ void main() {
   col = mix(col, nearCol, smoothstep(nearR + 0.0015, nearR - 0.0015, p.y) * step(hz, p.y));
 
   // --- ground and grid
-  vec3 palmCol = mix(uLand * 0.55, uSkyLo, 0.08);
   if (p.y < hz) {
     float depth = hz - p.y;                    // 0 at horizon
     float z = 0.12 / max(depth, 1e-4);         // distance into the scene
@@ -187,22 +150,23 @@ void main() {
       float dash = (1.0 - smoothstep(0.0, gw.x * 1.5, rx - 0.035)) * step(0.5, fract(w.y * 0.5));
       col = mix(col, mix(uLines, uSunCol, 0.5), dash * fade * uRoad * (0.35 + 0.65 * far2));
     }
+    // the grid plays the music: each lane line carries its band (bass in the middle, treble to the
+    // sides), leaving the horizon as it sounds and running toward you over the next two seconds
+    if (uLanes > 0.01) {
+      float lane = abs(floor(w.x + 0.5));
+      float bandL = pow(clamp(lane / 11.0, 0.0, 1.0), 0.75);
+      float age = pow(clamp(depth / hz, 0.0, 1.0), 0.65) * 80.0;
+      float v = texture(uHist, vec2(0.02 + 0.9 * bandL, (uHead - age + 0.5) / ${HIST.toFixed(1)})).r;
+      float lit = smoothstep(0.22, 0.85, v);
+      float core = 1.0 - min(gl.x, 1.0), halo = exp(-gl.x * 0.16) * 0.4;
+      vec3 lc = mix(uLines, uSunCol, 0.8);
+      col = mix(col, lc, min(1.0, (core + halo) * lit * uLanes * smoothstep(0.004, 0.05, depth) * (1.0 - 0.35 * depth / hz)));
+    }
     // sun reflection: a soft vertical smear on the ground
     float refl = exp(-abs(p.x - sc.x) * 9.0) * exp(-depth * 7.0) * 0.22;
     col += uSunCol * refl;
     // haze where the ground meets the sky
     col = mix(col, mix(uSkyLo, uSunCol, 0.25), exp(-depth * 40.0) * (0.5 + 0.3 * uHaze));
-  }
-  // palms framing the view, standing on the near ground and leaning in; the bass sways them a little
-  if (uPalms > 0.01) {
-    float aaP = fwidth(p.y) * 1.2;
-    float sw = uSway;
-    float d1 = palm(p, vec2(uAspect * 0.07, hz - 0.2), 0.5, 0.18, sw);
-    float d2 = palm(p, vec2(uAspect * 0.19, hz - 0.08), 0.32, 0.1, sw * 0.8);
-    float d3 = palm(p, vec2(uAspect * 0.94, hz - 0.16), 0.44, -0.2, -sw * 0.9);
-    float dd = min(min(d1, d2), d3);
-    if (uPalms < 0.5) dd = min(d1, d3);
-    col = mix(col, palmCol, (1.0 - smoothstep(-aaP, aaP, dd)) * min(1.0, uPalms * 2.0));
   }
   fragColor = vec4(col, 1.0);
 }`;
@@ -227,7 +191,20 @@ class Horizon implements ArtworkInstance {
   private meteor = -1; private meteorNext = 12; private mx = 0; private my = 0;
   private pal = palettes[0];
   private w = 1; private h = 1;
-  constructor(private ctx: ArtContext) { this.p = ctx.program('horizon', FRAG); }
+  private hist: WebGLTexture;
+  private row = new Uint8Array(64);
+  private head = 0; private acc = 0;
+  constructor(private ctx: ArtContext) {
+    this.p = ctx.program('horizon', FRAG);
+    const gl = ctx.gl;
+    this.hist = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.hist);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 64, HIST, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(64 * HIST));
+  }
   resize(w: number, h: number) { this.w = w; this.h = h; }
   setPalette(p: Palette) { this.pal = p; }
   render(f: Frame, out: Target) {
@@ -241,6 +218,20 @@ class Horizon implements ArtworkInstance {
     this.pulse = env(this.pulse, a.bands[0] * 0.6 + a.bands[1] * 0.4, f.realDt, 0.08, 0.6);
     if (a.onset && a.onsetStrength > 0.15 && (this.wave < 0 || this.wave > 0.45)) { this.wave = 0; this.waveAmp = 0.35 + 0.6 * a.onsetStrength * f.shared.lively; }
     if (this.wave >= 0) { this.wave += f.realDt * 0.7; if (this.wave > 1) this.wave = -1; }
+    // the spectrum's last two seconds, for the light running down the lanes (silent rows while it rests)
+    const gl = this.ctx.gl, awake = 1 - (f.rest ?? 0);
+    this.acc = Math.min(this.acc + f.realDt * 40, 8);
+    if (this.acc >= 1) {
+      for (let k = 0; k < 64; k++) this.row[k] = Math.round(Math.min(1, a.spectrum[k] * (0.6 + 0.5 * lively) * awake) * 255);
+      gl.bindTexture(gl.TEXTURE_2D, this.hist);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      while (this.acc >= 1) {
+        this.acc -= 1;
+        this.head = (this.head + 1) % HIST;
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.head, 64, 1, gl.RED, gl.UNSIGNED_BYTE, this.row);
+      }
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    }
     this.lift = env(this.lift, a.bigMoment ? 1 : 0, f.realDt, 0.15, 3);
     // the sun sinks and rises again over a few minutes
     this.clock += f.dt;
@@ -255,21 +246,20 @@ class Horizon implements ArtworkInstance {
       .f('uRes', this.w, this.h).f('uAspect', f.aspect).f('uTime', f.time)
       .f('uScroll', this.scroll).f('uSunPulse', this.pulse * lively).f('uStripe', this.stripe)
       .f('uWave', this.wave).f('uWaveAmp', this.waveAmp * (1 - Math.max(0, this.wave)))
-      .f('uPalms', f.params.palms ?? 0.7).f('uRoad', f.params.road ?? 0)
-      .f('uSway', 0.03 * Math.sin(f.time * 0.5) + 0.015 * Math.sin(f.time * 1.3) + 0.04 * Math.min(1, a.kick * lively))
+      .tex('uHist', this.hist).f('uHead', this.head + this.acc - 1).f('uLanes', f.params.lanes ?? 0.7).f('uRoad', f.params.road ?? 0)
       .f('uGrid', f.params.grid ?? 0.5).f('uSun', f.params.sun ?? 0.5).f('uHaze', f.params.haze ?? 0.5).f('uLift', this.lift)
       .fv('uSpec', a.spectrum).f('uKick', a.kick * lively).f('uSnap', a.snap * lively).f('uEnergy', a.energyFast * lively)
       .v3('uSkyHi', lin(c[0])).v3('uSkyLo', lin(c[1])).v3('uSunCol', lin(c[2])).v3('uLand', lin(c[3])).v3('uLines', lin(c[4]));
     blit(this.ctx.gl, out);
   }
-  dispose() {}
+  dispose() { this.ctx.gl.deleteTexture(this.hist); }
 }
 
 export const horizon: ArtworkDef = {
   id: 'horizon',
   name: 'Horizon',
   collection: 'Landscape',
-  blurb: 'An airbrushed dusk. The far range is the spectrum; the grid runs with the beat.',
+  blurb: 'An airbrushed dusk. The far range is the spectrum, and the same music runs down the grid toward you.',
   palettes,
   roles: ['Sky high', 'Sky low', 'Sun', 'Land', 'Lines'],
   tint: 2,
@@ -277,7 +267,7 @@ export const horizon: ArtworkDef = {
     { id: 'grid', label: 'Grid', hint: 'How strongly the grid lines show', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'sun', label: 'Sun', hint: 'Size of the sun', min: 0, max: 1, step: 0.01, default: 0.5 },
     { id: 'clouds', label: 'Clouds', hint: 'Long flat clouds drifting across the sun', min: 0, max: 1, step: 0.01, default: 0.6 },
-    { id: 'palms', label: 'Palms', hint: 'Palm silhouettes framing the view (two, three, or none)', min: 0, max: 1, step: 0.01, default: 0.7 },
+    { id: 'lanes', label: 'Lane light', hint: 'The music running down the grid lines toward you', min: 0, max: 1, step: 0.01, default: 0.7 },
     { id: 'road', label: 'Road', hint: 'A road running to the sun across the grid', min: 0, max: 1, step: 0.01, default: 0 },
     { id: 'sunset', label: 'Sunset', hint: 'How far the sun sinks and rises over the minutes', min: 0, max: 1, step: 0.01, default: 0.5, group: 'camera' },
     { id: 'haze', label: 'Haze', hint: 'Warm haze along the horizon', min: 0, max: 1, step: 0.01, default: 0.5 },
@@ -285,5 +275,5 @@ export const horizon: ArtworkDef = {
   finish: { grain: 0.06, bloom: 0.05, vignette: 0.2, lift: [0.012, 0.008, 0.014], gain: [1, 0.98, 0.95], gamma: 1, saturation: 0.9 },
   ambientFps: 30,
   create: (ctx) => new Horizon(ctx),
-  variants: [{ name: 'Faded print', palette: 'faded' }, { name: 'Desert noon', palette: 'desert', params: { clouds: 0.2, haze: 0.8 } }, { name: 'Teal hour', palette: 'teal', params: { grid: 0.9, clouds: 0.8 } }, { name: 'Mono', palette: 'mono', params: { sun: 0.9, clouds: 0, palms: 0 } }, { name: 'Outrun', palette: 'faded', params: { road: 1, palms: 1, grid: 0.7 } }, { name: 'Open plain', palette: 'teal', params: { palms: 0, road: 0, clouds: 0.4 } }],
+  variants: [{ name: 'Faded print', palette: 'faded' }, { name: 'Desert noon', palette: 'desert', params: { clouds: 0.2, haze: 0.8 } }, { name: 'Teal hour', palette: 'teal', params: { grid: 0.9, clouds: 0.8 } }, { name: 'Mono', palette: 'mono', params: { sun: 0.9, clouds: 0 } }, { name: 'Outrun', palette: 'faded', params: { road: 1, grid: 0.7, lanes: 0.9 } }, { name: 'Open plain', palette: 'teal', params: { lanes: 0.3, clouds: 0.4, haze: 0.8, sun: 0.2 } }],
 };

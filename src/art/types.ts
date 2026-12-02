@@ -27,6 +27,8 @@ export interface ControlDef {
   group?: 'camera';
   /** Controlled via named Variants rather than shown as a duplicate Tune row. */
   hidden?: boolean;
+  /** Show (and evolve) this control only while it means something for the current settings. */
+  when?: (params: Record<string, number>) => boolean;
 }
 
 export interface FinishParams {
@@ -60,6 +62,8 @@ export interface Frame {
   palette: Palette;
   /** Reduced motion: scale motion amplitudes by this. */
   motion: number;
+  /** 0 while music plays (or in Ambient), easing to 1 when it stops. The paintings hold still at 1. */
+  rest?: number;
   width: number;  // target width in px
   height: number;
   aspect: number;

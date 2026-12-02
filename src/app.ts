@@ -105,7 +105,8 @@ export class App {
   private onReady() {
     this.veil.setAttribute('data-gone', '');
     setTimeout(() => this.veil.remove(), 1000);
-    this.showStartHint();
+    const first = !this.wallpaper && (!prefs.get('welcomed', false) || new URLSearchParams(location.search).has('welcome'));
+    if (first) this.showWelcome(); else this.showStartHint();
     // returning visitors who last used the demo get it straight away if the browser allows
     if (this.wallpaper) return;
     if (prefs.get<InputKind>('input', 'demo') === 'demo' && !this.stage.ambient) {
@@ -113,6 +114,42 @@ export class App {
       this.audio.playDemo().then((ok) => { if (ok) this.started = true; this.syncStartHint(); });
     }
     this.armIdle();
+  }
+  /** The first visit: a short welcome over the living picture. Any click, Enter or Esc begins. */
+  private showWelcome() {
+    const icon = (n: keyof typeof icons) => { const s = h('span', { class: 'w-icon', 'aria-hidden': 'true' }); s.append(svg(icons[n])); return s; };
+    const item = (n: keyof typeof icons, t: string, d: string) => h('li', {}, icon(n), h('div', {}, h('strong', {}, t), h('span', {}, d)));
+    const begin = h('button', { class: 'w-begin', type: 'button' }, 'Start listening');
+    const card = h('section', { class: 'welcome glass', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'welcome-title' },
+      h('div', { class: 'w-bell', html: bellGlyph(30), 'aria-hidden': 'true' }),
+      h('h1', { id: 'welcome-title' }, 'Welcome to Fūrin'),
+      h('p', { class: 'w-lead' }, `Play any music and watch it become a living artwork. There are ${ARTWORKS.length} to explore.`),
+      h('ul', {},
+        item('gallery', 'Gallery, on the left', 'Find an artwork you like.'),
+        item('tune', 'Tune, on the right', 'Change its form, colors and motion.'),
+        item('note', 'Your own music', 'Click the track name in the bar below.')),
+      begin,
+      h('p', { class: 'w-foot' }, 'Press ? for the full guide.'));
+    const wrap = h('div', { class: 'welcome-wrap', hidden: true }, card);
+    const release = trapFocus(card);
+    const done = () => {
+      document.removeEventListener('keydown', key, true);
+      prefs.set('welcomed', true);
+      release();
+      setOpen(wrap, false);
+      setTimeout(() => wrap.remove(), 320);
+      if (!this.started && !this.stage.ambient) this.startListening();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.stopPropagation();
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); done(); }
+    };
+    document.addEventListener('keydown', key, true);
+    wrap.addEventListener('click', done);
+    this.root.appendChild(wrap);
+    setOpen(wrap, true);
+    begin.focus({ preventScroll: true });
   }
   private showStartHint() {
     if (this.started || this.stage.ambient) return;
@@ -216,6 +253,9 @@ export class App {
    * switch between whole options (a scene, a composition, a count of objects) only when opted in,
    * because they change the picture's structure. Those changes dissolve instead of jumping.
    */
+  /** Updaters for everything the Live card touches, so a toggle never rebuilds (or shifts) the panel. */
+  private liveSync: (() => void)[] = [];
+  private syncLive() { for (const s of this.liveSync) s(); }
   private evolving(ev: NonNullable<ArtSettings['evolve']>, id: string, optIn: boolean) {
     return optIn ? !!ev.incl?.includes(id) : !ev.off.includes(id);
   }
@@ -224,13 +264,20 @@ export class App {
   /** The evolve toggle for one Tune row. */
   private wanderToggle(row: HTMLElement, id: string, label: string, camera: boolean, st: ArtSettings) {
     // always present, so turning Evolve on or off never shifts the panel; dim while Evolve is off
-    const ev = st.evolve ?? { on: false, off: [], palettes: false };
-    const included = this.evolving(ev, id, camera);
-    const tip = !ev.on ? (included ? 'Will evolve when Evolve sliders is on' : 'Held still when Evolve sliders is on. Click to include it')
-      : included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve';
-    const w = h('button', { class: `wander${ev.on ? '' : ' idle'}`, type: 'button', 'aria-pressed': String(included), 'aria-label': `Let ${label} evolve`, 'data-tip': tip });
+    const w = h('button', { class: 'wander', type: 'button', 'aria-label': `Let ${label} evolve` });
     w.append(svg(icons.shuffle));
+    const sync = () => {
+      const ev = st.evolve ?? { on: false, off: [], palettes: false };
+      const included = this.evolving(ev, id, camera);
+      w.classList.toggle('idle', !ev.on);
+      w.setAttribute('aria-pressed', String(included));
+      w.setAttribute('data-tip', !ev.on ? (included ? 'Will evolve when Evolve sliders is on' : 'Held still when Evolve sliders is on. Click to include it')
+        : included ? 'Evolving. Click to hold it still' : 'Held still. Click to let it evolve');
+      row.classList.toggle('wandering', included && ev.on);
+    };
+    this.liveSync.push(sync);
     w.addEventListener('click', () => {
+      const ev = st.evolve ?? { on: false, off: [], palettes: false };
       if (camera) {
         const s = new Set(ev.incl ?? []);
         if (s.has(id)) s.delete(id); else s.add(id);
@@ -241,11 +288,11 @@ export class App {
         st.evolve = { ...ev, off: [...off] };
       }
       this.settings.set(this.art.id, st);
-      this.renderTune();
+      sync();
     });
     const head = row.querySelector('.sl-head')!;
     head.insertBefore(w, head.lastChild === head.firstChild ? null : head.lastChild);
-    if (included && ev.on) row.classList.add('wandering');
+    sync();
   }
   /** Evolve: chosen controls drift toward new random values; palettes may cycle. */
   private evolve(f: Frame) {
@@ -273,7 +320,7 @@ export class App {
       }
       for (const c of a.controls) {
         // hidden controls are the piece's structure, owned by its variants: evolving them swapped whole forms
-        if (c.hidden || !this.evolving(ev, c.id, this.isStructural(c))) continue;
+        if (c.hidden || (c.when && !c.when(st.params)) || !this.evolving(ev, c.id, this.isStructural(c))) continue;
         if ((E.held[c.id] ?? 0) > E.clock) continue;
         const span = c.max - c.min;
         const discrete = c.step === 1 && !!c.format && span <= 4;
@@ -643,6 +690,7 @@ export class App {
     const st = this.settings.get(a.id);
     const save = () => this.settings.set(a.id, st);
     const body = h('div', { class: 'panel-body' });
+    this.liveSync = [];
     el.replaceChildren(this.head(a.name, a.blurb, () => this.closeSurface('tune')), body);
 
     // Simple shows what most people reach for; Advanced adds camera, motion, look and presets
@@ -678,43 +726,46 @@ export class App {
       body.append(h('div', { class: 'section-label' }, 'Variants'), vr);
     }
 
-    const ev = st.evolve ?? { on: false, off: [], palettes: false };
-    // Live section: cohesive 2x2 toggle grid + unified Shuffle bar (zero widows)
+    // Live section: a 2×2 grid of toggles and the Shuffle bar. Every toggle looks and behaves the same:
+    // a round dot, hollow when off and filled when on, updated in place so nothing moves.
     {
-      const lock = ev.lock ?? {};
-      const colorsLocked = !!(lock.colors ?? lock.colours);
-      const tourOn = prefs.get('tour', false);
-      const anyLive = !!(ev.on || ev.drift || ev.palettes || tourOn);
-      const pill = (label: string, tip: string, on: boolean, flip: () => void) => {
-        const b = h('button', { class: 'live-pill', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
-        b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
+      const evo = () => st.evolve ?? { on: false, off: [], palettes: false };
+      const lock = () => evo().lock ?? {};
+      const toggle = (cls: string, label: string, tip: string, isOn: () => boolean, flip: () => void) => {
+        const b = h('button', { class: `live-pill ${cls}`, type: 'button', 'data-tip': tip }, h('i', { class: 'dot', 'aria-hidden': 'true' }), h('span', {}, label));
+        this.liveSync.push(() => b.setAttribute('aria-pressed', String(isOn())));
+        b.addEventListener('click', () => { flip(); save(); this.syncLive(); });
         return b;
       };
-      const chip = (label: string, tip: string, on: boolean, flip: () => void) => {
-        const b = h('button', { class: 'lock-chip', type: 'button', 'aria-pressed': String(on), 'data-tip': tip }, label);
-        b.addEventListener('click', () => { flip(); save(); this.renderTune(); });
-        return b;
-      };
+      const pill = (label: string, tip: string, isOn: () => boolean, flip: () => void) => toggle('', label, tip, isOn, flip);
+      const chip = (label: string, tip: string, isOn: () => boolean, flip: () => void) => toggle('small', label, tip, isOn, flip);
       const shuffle = h('button', { class: 'shuffle-btn', type: 'button', 'data-tip': 'Randomize everything selected below' });
       shuffle.append(svg(icons.shuffle), 'Shuffle');
       shuffle.addEventListener('click', () => this.shuffle());
-
-      body.append(h('div', { class: `live${anyLive ? ' is-live' : ''}` },
+      const badgeText = h('span', {}, 'Off');
+      const card = h('div', { class: 'live' },
         h('div', { class: 'live-head' },
-          h('div', { class: 'live-title' }, 'Live', h('span', { class: 'live-badge' }, anyLive ? 'Active' : 'Off')),
+          h('div', { class: 'live-title' }, 'Live', h('span', { class: 'live-badge' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), badgeText)),
           h('div', { class: 'live-sub' }, 'Keep the artwork evolving while music plays')),
         h('div', { class: 'live-grid' },
-          pill('Evolve sliders', 'Every slider except the Look drifts smoothly while music plays. Each slider has its own on/off', ev.on, () => { st.evolve = { ...ev, on: !ev.on }; }),
-          pill('Drift colors', 'Colors slowly invent and glide to new schemes', !!ev.drift, () => { st.evolve = { ...ev, drift: !ev.drift }; if (ev.drift) this.stage.previewPalette(null); }),
-          pill('Cycle palettes', 'Step smoothly through built-in palettes over time', ev.palettes, () => { st.evolve = { ...ev, palettes: !ev.palettes }; }),
-          pill('Auto tour', 'Switch to another artwork every few minutes on a big moment', tourOn, () => { prefs.set('tour', !tourOn); this.tourAt = 0; })),
+          pill('Evolve sliders', 'Every slider except the Look drifts smoothly while music plays. Each slider has its own on/off', () => evo().on, () => { st.evolve = { ...evo(), on: !evo().on }; }),
+          pill('Drift colors', 'Colors slowly invent and glide to new schemes', () => !!evo().drift, () => { const was = !!evo().drift; st.evolve = { ...evo(), drift: !was }; if (was) this.stage.previewPalette(null); }),
+          pill('Cycle palettes', 'Step smoothly through built-in palettes over time', () => !!evo().palettes, () => { st.evolve = { ...evo(), palettes: !evo().palettes }; }),
+          pill('Auto tour', 'Switch to another artwork every few minutes on a big moment', () => prefs.get('tour', false), () => { prefs.set('tour', !prefs.get('tour', false)); this.tourAt = 0; })),
         h('div', { class: 'live-div' }),
         h('div', { class: 'live-shuffle' },
           shuffle,
           h('div', { class: 'lock-row' },
-            chip('Colors', 'Include colors when shuffling', !colorsLocked, () => { st.evolve = { ...ev, lock: { ...lock, colors: !colorsLocked, colours: undefined } }; }),
-            chip('Artwork', 'Include artwork sliders when shuffling', !lock.artwork, () => { st.evolve = { ...ev, lock: { ...lock, artwork: !lock.artwork } }; }),
-            chip('Motion', 'Include Calm ↔ Lively and Speed when shuffling', !lock.motion, () => { st.evolve = { ...ev, lock: { ...lock, motion: !lock.motion } }; })))));
+            chip('Colors', 'Include colors when shuffling', () => !(lock().colors ?? lock().colours), () => { const l = lock(), locked = !!(l.colors ?? l.colours); st.evolve = { ...evo(), lock: { ...l, colors: !locked, colours: undefined } }; }),
+            chip('Artwork', 'Include artwork sliders when shuffling', () => !lock().artwork, () => { st.evolve = { ...evo(), lock: { ...lock(), artwork: !lock().artwork } }; }),
+            chip('Motion', 'Include Reactivity and Speed when shuffling', () => !lock().motion, () => { st.evolve = { ...evo(), lock: { ...lock(), motion: !lock().motion } }; }))));
+      this.liveSync.push(() => {
+        const any = !!(evo().on || evo().drift || evo().palettes || prefs.get('tour', false));
+        card.classList.toggle('is-live', any);
+        badgeText.textContent = any ? 'Active' : 'Off';
+      });
+      this.syncLive();
+      body.append(card);
     }
 
     // palette: hover previews live, click commits
@@ -756,7 +807,7 @@ export class App {
     const artBox = h('div'), camBox = h('div');
     this.tuneSliders = {};
     for (const c of a.controls) {
-      if (c.hidden) continue;
+      if (c.hidden || (c.when && !c.when(st.params))) continue;
       const val = st.params[c.id] ?? c.default;
       let row: HTMLElement;
       const options = c.step === 1 && !!c.format && c.max - c.min <= 4;
@@ -863,6 +914,7 @@ export class App {
   }
   /** Shuffle: randomize every unlocked group, truly random rather than near the defaults. */
   shuffle() {
+    this.stage.holdAndFade();
     const a = this.art;
     const st = this.settings.get(a.id);
     const lock = st.evolve?.lock ?? {};
@@ -888,6 +940,7 @@ export class App {
 
   /** Random but tasteful: curated palette, values near the defaults. */
   surprise() {
+    this.stage.holdAndFade();
     const a = this.art, rng = new Rng();
     const st = this.settings.get(a.id);
     const others = a.palettes.filter((p) => p.id !== st.palette);

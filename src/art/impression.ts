@@ -335,10 +335,12 @@ class Impression implements ArtworkInstance {
     if (this.lastScene !== -1 && this.lastScene !== sceneId) this.primed = 0;
     this.lastScene = sceneId;
 
-    this.time += f.dt * (0.4 + 1.2 * a.energySlow);
+    // the painter works only while there is music (or in Ambient): paused, the canvas holds still
+    const awake = 1 - (f.rest ?? 0);
+    this.time += f.dt * (0.12 + 1.4 * a.energySlow) * awake;
     const wander = (f.params.wander ?? 0.5);
     this.wAng += f.dt * 0.03 * (noise1(this.time * 0.02, 41) - 0.5);
-    const ws = f.dt * 0.006 * wander * (0.4 + 1.2 * a.energySlow);
+    const ws = f.dt * 0.006 * wander * (0.12 + 1.4 * a.energySlow) * awake;
     this.world[0] += Math.cos(this.wAng) * ws; this.world[1] += Math.sin(this.wAng) * ws;
     this.warm = env(this.warm, a.centroid, f.realDt, 1.2, 2.5);
     this.glint = Math.max(this.glint * Math.exp(-f.realDt / 0.22), a.snap * lively);
@@ -371,7 +373,8 @@ class Impression implements ArtworkInstance {
       this.strokes(f, sceneId, 4000 * area, 0.017 * ss, 0.9);
       this.primed++;
     }
-    const pace = (0.04 + 1.65 * a.energyFast * lively) * k * f.motion;
+    // quiet passages get a stroke here and there, loud ones a flurry
+    const pace = (0.02 + 2.1 * Math.pow(Math.max(0, a.energyFast), 1.7) * lively) * k * f.motion * awake;
     this.fAng += f.dt * (noise1(this.time * 0.2, 4) - 0.5) * 3;
     const fs = 0.05 + 0.25 * a.energyFast;
     this.fx += Math.cos(this.fAng) * fs * f.dt; this.fy += Math.sin(this.fAng) * fs * f.dt * 0.7;

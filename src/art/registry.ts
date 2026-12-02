@@ -56,10 +56,10 @@ export const ARTWORKS: ArtworkDef[] = [
   orb, ferrofluid, bounce, hallway,
   // Painterly
   impression, nocturne, watercolor, sumi,
-  // Landscape
-  horizon, aurora, caustics, nightdrive, rain,
   // Poster
   slinky, deco, solstice, orbits, lattice,
+  // Landscape
+  horizon, aurora, caustics, nightdrive, rain,
   // Meters
   spectrum, studio,
 ];
@@ -68,5 +68,5 @@ for (const a of ARTWORKS) {
   if (a.drift === undefined || a.controls.some((c) => c.label === 'Drift' || c.id === 'camDrift')) continue;
   a.controls.push({ id: 'camDrift', label: 'Drift', hint: 'The camera drifts slowly around the scene. Drag to look around yourself', min: 0, max: 1, step: 0.01, default: a.drift, group: 'camera' });
 }
-export const COLLECTIONS = ['Flow', 'Line', 'Cosmos', 'Form', 'Painterly', 'Landscape', 'Poster', 'Meters'] as const;
+export const COLLECTIONS = ['Flow', 'Line', 'Cosmos', 'Form', 'Painterly', 'Poster', 'Landscape', 'Meters'] as const;
 export const byId = (id: string) => ARTWORKS.find((a) => a.id === id);
