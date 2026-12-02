@@ -147,3 +147,7 @@ Rules
   for shortcut in `--paper-2`, no arrow.
 - **Notice:** one line, appears above the bar, no stacking; replaces the
   previous one.
+
+## On and selected states (round 15b)
+
+Everything that is on or selected uses `--on`: a tint of the current artwork's color. No stroke, no white fills. Resting buttons use `--wash`, hover uses `--wash-strong`. The one primary action (Start listening) is the same tint, stronger.

@@ -149,7 +149,8 @@ export class App {
     wrap.addEventListener('click', done);
     this.root.appendChild(wrap);
     setOpen(wrap, true);
-    begin.focus({ preventScroll: true });
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
   }
   private showStartHint() {
     if (this.started || this.stage.ambient) return;
@@ -980,24 +981,28 @@ export class App {
     const s = this.audio.support;
     const cur = this.audio.kind;
     const mac = /Mac/i.test(navigator.platform);
-    type Opt = { kind: InputKind | 'file'; icon: keyof typeof icons; name: string; desc: string; ok: boolean; run: () => void };
+    type Opt = { kind: InputKind | 'file'; icon: keyof typeof icons; name: string; desc: string; ok: boolean; run: () => void; demo?: number };
     const opts: Opt[] = [
       { kind: 'tab', icon: 'tab', name: 'A browser tab', desc: s.tab ? 'Spotify, YouTube, SoundCloud. Keep “Share tab audio” on.' : 'Needs Chrome or Edge on a computer.', ok: s.tab, run: () => this.useInput('tab') },
       { kind: 'system', icon: 'screen', name: 'Your whole computer', desc: s.system ? 'Any app. Share the entire screen with “Share system audio” on.' : s.systemMaybe ? 'Any app. Share your entire screen with system audio on (macOS 14.2 or later).' : mac ? 'Needs Chrome on macOS 14.2 or later.' : 'Needs Chrome or Edge on Windows or ChromeOS.', ok: s.system || s.systemMaybe, run: () => this.useInput('system') },
       { kind: 'mic', icon: 'mic', name: 'The room', desc: s.mic ? 'The microphone. For speakers, a TV or a record player.' : 'No microphone is available here.', ok: s.mic, run: () => this.useInput('mic') },
       { kind: 'file', icon: 'file', name: 'A file', desc: 'Pick an audio file, or drop one anywhere.', ok: true, run: () => this.pickFile() },
-      ...DEMOS.map((d, i): Opt => ({ kind: 'demo', icon: 'note', name: `${d.composer}, ${d.title}`, desc: `Demo music, performed by ${d.performer}.`, ok: true, run: () => this.useInput('demo', i) })),
     ];
+    const demos = DEMOS.map((d, i): Opt => ({ kind: 'demo', icon: 'note', name: `${d.composer}, ${d.title}`, desc: d.style ?? `Performed by ${d.performer}.`, ok: true, demo: i, run: () => this.useInput('demo', i) }));
     // best first for this browser: supported options keep their order, unsupported sink
     const sorted = [...opts.filter((o) => o.ok), ...opts.filter((o) => !o.ok)];
-    ul.replaceChildren(...sorted.map((o, i) => {
-      const active = cur === o.kind && this.audio.state === 'playing';
-      const b = h('button', { class: `inp${i === 0 && o.ok ? ' best' : ''}`, type: 'button', disabled: !o.ok, 'aria-current': String(active) },
-        svg(icons[o.icon]), h('span', { class: 'inp-name' }, o.name), h('span', { class: 'inp-state' }, active ? 'Listening' : ''), h('span', { class: 'inp-desc' }, o.desc));
+    // your own sources first, then the demo tracks; only the one actually playing is marked
+    const row = (o: Opt, i: number) => {
+      const active = cur === o.kind && this.audio.state === 'playing' && (o.demo === undefined || o.demo === this.audio.demoIndex);
+      const state = !active ? '' : o.kind === 'demo' || o.kind === 'file' ? 'Playing' : 'Listening';
+      const b = h('button', { class: `inp${i === 0 && o.ok && o.demo === undefined ? ' best' : ''}`, type: 'button', disabled: !o.ok, 'aria-current': String(active) },
+        svg(icons[o.icon]), h('span', { class: 'inp-name' }, o.name), h('span', { class: 'inp-state' }, state), h('span', { class: 'inp-desc' }, o.desc));
       b.addEventListener('click', o.run);
-      if (i === 0) b.setAttribute('data-autofocus', '');
+      if (i === 0 && o.demo === undefined) b.setAttribute('data-autofocus', '');
       return h('li', {}, b);
-    }));
+    };
+    const head = (t: string) => h('li', { class: 'section-label' }, t);
+    ul.replaceChildren(head('Your music'), ...sorted.map(row), head('Demo music'), ...demos.map(row));
   }
 
   // ---- help, screens, about
@@ -1262,7 +1267,7 @@ export class App {
   private armIdle() {
     clearTimeout(this.idleTimer);
     this.idleTimer = window.setTimeout(() => {
-      if (this.hasOpenSurface || this.menuEl) { this.armIdle(); return; }
+      if (this.hasOpenSurface || this.menuEl || this.root.querySelector('.welcome-wrap')) { this.armIdle(); return; }
       if (this.bar.matches(':hover') || this.bar.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')) { this.armIdle(); return; }
       this.tips.hide();
       document.body.classList.add('idle');

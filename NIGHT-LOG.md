@@ -1,5 +1,11 @@
 # Fūrin — Night log
 
+## Round 15b (2026-12-02): last UI polish
+
+- **Listen to:** split into "Your music" and "Demo music". Only the source actually in use is marked ("Playing" for a track, "Listening" for a tab, the computer or the room). Every demo used to be marked.
+- **One token for on / selected,** `--on` in `base.css` (a tint of the artwork's color, no stroke). Variants, Live toggles, segmented buttons, text toggles and the evolve icons all use it. Shuffle has the same resting color as its neighbours.
+- **Welcome:** the button is tinted from the artwork's color, with no outline (keyboard users still get a focus ring on Tab). The bottom bar stays visible while the card is open.
+
 ## Round 15, the shipping round (2026-12-02, Claude Code / Opus 5.5)
 
 - **Welcome screen** on the first visit (`App.showWelcome`, pref `welcomed`; add `?welcome` to the URL to see it again). Any click, Enter or Esc begins.

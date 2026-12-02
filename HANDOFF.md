@@ -176,7 +176,7 @@ The user considers Fūrin finished for the portfolio. Favour fixes over features
 3. Optional later: one more painterly piece, only if it can be really good.
 
 ## Latest session
-- **2026-12-02 · Claude Code (Opus 5.5):** Round 15, the shipping round. Welcome screen, centered hint, round dots and in-place toggles, paintings rest without music, Fluid ring slider, Horizon lane light (palms removed), seamless Radial, service worker fix, `CASE-STUDY.md`. Next: deploy; test other devices.
+- **2026-12-02 · Claude Code (Opus 5.5):** Round 15, the shipping round. Welcome screen, centered hint, round dots and in-place toggles, paintings rest without music, Fluid ring slider, Horizon lane light (palms removed), seamless Radial, service worker fix, `CASE-STUDY.md`. 15b: the Listen list is split into your music and demos, one `--on` token for every selected state (no strokes), and a tinted Welcome button. Next: deploy; test other devices.
 
 <!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
 

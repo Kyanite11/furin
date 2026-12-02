@@ -16,7 +16,7 @@ export interface InputSupport {
   demo: true;
 }
 
-export interface DemoTrack { url: string; title: string; composer: string; performer: string; source: string }
+export interface DemoTrack { url: string; title: string; composer: string; performer: string; source: string; /** Shown in the list when composer and performer are the same. */ style?: string }
 export const DEMOS: DemoTrack[] = [
   {
     url: 'audio/goldberg-var1.mp3',
@@ -37,6 +37,7 @@ export const DEMOS: DemoTrack[] = [
     title: 'Autumn',
     composer: 'HoliznaCC0',
     performer: 'HoliznaCC0',
+    style: 'Lo-fi hip hop.',
     source: 'Lo-fi beat from the Chill Beats collection on OpenGameArt. Released into the public domain (CC0).',
   },
   {
@@ -44,6 +45,7 @@ export const DEMOS: DemoTrack[] = [
     title: 'Chillwave Nightdrive',
     composer: 'Bogart VGM',
     performer: 'Bogart VGM',
+    style: 'Chill synthwave.',
     source: 'Chill synthwave from OpenGameArt, licensed CC BY 3.0. Music by Bogart VGM: facebook.com/BogartVGM',
   },
 ];

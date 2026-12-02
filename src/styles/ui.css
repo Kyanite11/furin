@@ -187,7 +187,7 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 .seg-row { padding: 6px 0 9px; }
 .seg {
   display: flex; gap: 3px; padding: 3px; border-radius: var(--r-control);
-  background: var(--wash); box-shadow: inset 0 0 0 var(--hair) var(--line); margin-top: 5px;
+  background: var(--wash); margin-top: 5px;
 }
 .seg button {
   flex: 1; height: 27px; padding: 0 6px; border-radius: calc(var(--r-control) - 2px);
@@ -196,8 +196,7 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 }
 .seg button:hover { color: var(--fg); }
 .seg button[aria-checked='true'] {
-  color: var(--fg); background: var(--wash-strong);
-  box-shadow: inset 0 0 0 var(--hair) var(--line-strong);
+  color: var(--fg); background: var(--on);
 }
 
 /* Simple | Advanced: sits at the top of Tune, quieter than the variants below it */
@@ -218,7 +217,7 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 .variants button:hover { color: var(--fg); background: var(--wash-strong); }
 .variants button[aria-checked='true'] {
   color: var(--fg); font-weight: 500;
-  background: color-mix(in oklab, var(--accent) 26%, var(--wash));
+  background: var(--on);
 }
 .variants.odd button:last-child { grid-column: 1 / -1; }
 
@@ -248,14 +247,12 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
   border-radius: var(--r-control); font-size: 12px; color: var(--fg-1);
   background: var(--wash);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  box-shadow: inset 0 0 0 1px transparent;
-  transition: color var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out);
+  transition: color var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out);
 }
 .live-pill:hover { color: var(--fg); background: var(--wash-strong); }
 .live-pill[aria-pressed='true'] {
   color: var(--fg);
-  background: color-mix(in oklab, var(--accent) 30%, var(--wash));
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 50%, transparent);
+  background: var(--on);
 }
 /* The state dot, shared by every toggle: hollow when off, filled when on. Drawn with circular
    gradients inside a larger box, so fractional pixels and browser zoom can't squash it. */
@@ -272,11 +269,12 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 .shuffle-btn {
   display: flex; align-items: center; justify-content: center; gap: 7px;
   width: 100%; height: 32px; border-radius: var(--r-control);
-  font-size: 12.5px; font-weight: 500; color: var(--fg);
-  background: var(--wash-strong);
+  font-size: 12px; font-weight: 500; color: var(--fg);
+  background: var(--wash);
   transition: background-color var(--t-fast) var(--ease-out);
 }
-.shuffle-btn:hover { background: color-mix(in oklab, var(--accent) 24%, var(--wash-strong)); }
+.shuffle-btn:hover { background: var(--wash-strong); }
+.shuffle-btn:active { background: var(--on); }
 .shuffle-btn svg { width: 15px; height: 15px; color: var(--accent); }
 
 .lock-row {
@@ -295,8 +293,7 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 /* evolving: the icon sits in a small lit well, clearly different from held-still */
 .wander[aria-pressed='true'] {
   color: var(--accent); opacity: 1;
-  background: color-mix(in oklab, var(--accent) 20%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent);
+  background: var(--on);
 }
 .sl.wandering .sl-fill { opacity: 0.65; }
 /* Evolve off: the toggles stay in place (no layout shift), quiet until Evolve is on */
@@ -342,6 +339,8 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 .inp[disabled] { cursor: default; opacity: 0.55; }
 .inp[disabled] .inp-name { color: var(--fg-2); }
 .inp.best .inp-name::after { content: 'Best here'; margin-left: 8px; font-size: 11px; color: var(--accent); }
+.inputs .section-label { margin: 8px 0 4px; }
+.inputs li + .section-label { margin-top: 12px; padding-top: 18px; border-top: var(--hair) solid var(--line); }
 .sheet-note { margin: 14px 0 0; font-size: 12px; color: var(--fg-2); }
 .sheet-note a, .text-link { color: var(--fg-1); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
 .sheet-note a:hover, .text-link:hover { color: var(--fg); }
@@ -510,9 +509,11 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 .welcome li span:last-child { font-size: 12.5px; line-height: 1.4; color: var(--fg-2); }
 .w-begin {
   width: 100%; height: 42px; border-radius: var(--r-control); font-size: 14px; font-weight: 500;
-  background: var(--fg); color: var(--surface-solid); text-shadow: none; transition: opacity var(--t-fast) var(--ease-out);
+  color: var(--fg); background: color-mix(in oklab, var(--accent) 42%, var(--wash));   /* the artwork's own color, a little stronger than a selected button */
+  transition: background-color var(--t-base) var(--ease-out);
 }
-.w-begin:hover { opacity: 0.88; }
+.w-begin:hover { background: color-mix(in oklab, var(--accent) 56%, var(--wash)); }
+.welcome:focus { outline: none; }
 .w-foot { margin: 12px 0 0; font-size: 11.5px; color: var(--fg-2); }
 @media (prefers-reduced-motion: reduce) { .welcome { transform: none; transition: none; } }
 
