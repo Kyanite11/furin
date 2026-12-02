@@ -263,9 +263,8 @@ canvas.meter { width: 44px; height: 12px; flex: none; margin-left: auto; opacity
 [aria-pressed='true'] > .dot::before, .is-live .live-badge > .dot::before { opacity: 0; }
 [aria-pressed='true'] > .dot::after, .is-live .live-badge > .dot::after { opacity: 1; }
 
-.live-div { height: var(--hair); background: var(--line); margin: 10px 0; }
-
-.live-shuffle { display: flex; flex-direction: column; gap: 6px; }
+.live + .live { margin-top: -6px; }   /* 8px between the Live and Shuffle cards */
+.live-shuffle { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .shuffle-btn {
   display: flex; align-items: center; justify-content: center; gap: 7px;
   width: 100%; height: 32px; border-radius: var(--r-control);

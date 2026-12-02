@@ -752,8 +752,10 @@ export class App {
           pill('Evolve sliders', 'Every slider except the Look drifts smoothly while music plays. Each slider has its own on/off', () => evo().on, () => { st.evolve = { ...evo(), on: !evo().on }; }),
           pill('Drift colors', 'Colors slowly invent and glide to new schemes', () => !!evo().drift, () => { const was = !!evo().drift; st.evolve = { ...evo(), drift: !was }; if (was) this.stage.previewPalette(null); }),
           pill('Cycle palettes', 'Step smoothly through built-in palettes over time', () => !!evo().palettes, () => { st.evolve = { ...evo(), palettes: !evo().palettes }; }),
-          pill('Auto tour', 'Switch to another artwork every few minutes on a big moment', () => prefs.get('tour', false), () => { prefs.set('tour', !prefs.get('tour', false)); this.tourAt = 0; })),
-        h('div', { class: 'live-div' }),
+          pill('Auto tour', 'Switch to another artwork every few minutes on a big moment', () => prefs.get('tour', false), () => { prefs.set('tour', !prefs.get('tour', false)); this.tourAt = 0; })));
+      // Shuffle is a one-time action, separate from Live: its own card
+      const shuffleCard = h('div', { class: 'live' },
+        h('div', { class: 'live-sub' }, 'Randomize the parts you pick'),
         h('div', { class: 'live-shuffle' },
           shuffle,
           h('div', { class: 'lock-row' },
@@ -766,7 +768,7 @@ export class App {
         badgeText.textContent = any ? 'Active' : 'Off';
       });
       this.syncLive();
-      body.append(card);
+      body.append(card, shuffleCard);
     }
 
     // palette: hover previews live, click commits
