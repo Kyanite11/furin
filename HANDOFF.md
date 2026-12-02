@@ -41,15 +41,18 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `NIGHT-LOG.md`: a detailed log for each round.
   - `BRIEF.md`: the original brief.
 
-## Current state (end of round 14b)
+## Status: ready to ship (round 15)
+The user considers Fūrin finished for the portfolio. Favour fixes over features. `CASE-STUDY.md` holds the portfolio and résumé material. Before relying on it in public, test phones, Safari and a low-end laptop (not done).
+
+## Current state (end of round 14b, plus round 15 in NIGHT-LOG)
 - There are **43 active artworks** in eight groups:
   - Flow 6: fluid, lightfall, kaleido, mandala, cymatics, embers
   - Line 11: harmonics, loom, currents, wisp, strings, slipstream, wave, ridges, contours, mesh, scope
   - Cosmos 6: tunnel, rings, singularity, binary, corona, warp
   - Form 4: orb, ferrofluid, bounce, hallway
   - Painterly 4: impression, nocturne, watercolor, sumi
-  - Landscape 5: horizon, aurora, caustics, nightdrive, rain
   - Poster 5: slinky, Voyage (id `deco`), solstice, orbits, lattice
+  - Landscape 5: horizon, aurora, caustics, nightdrive, rain
   - Meters 2: spectrum, studio
 - Retired (code kept): bloom, wash (round 14b), calligraphy, codex, murmuration, harmonograph, corridor, terrain, feathers.
 - **Round 14b** (details in NIGHT-LOG):
@@ -168,11 +171,16 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - `full(name)` saves one full-resolution frame to `.snaps/`; `strip(...)` saves a contact sheet
 
 ## Open next steps (details in WISHLIST.md)
-1. **More painterly pieces** as strong as Impression and Nocturne, only if they can be really good (ideas: Pointillist park, Woodblock sea, Color fields, Gouache garden).
-2. The user is wrapping up for a portfolio presentation: favour polish, smoothness and anti-aliasing over new features. Look for jaggies and abrupt changes everywhere.
-3. Judge everything with real music across genres (especially Watercolor's continuous growth, Cymatics sand, Rain).
+1. Deploy `dist/` to the portfolio site (static files; needs HTTPS for tab, system and microphone audio).
+2. Test on phones, Safari and a low-end laptop.
+3. Optional later: one more painterly piece, only if it can be really good.
 
 ## Latest session
+- **2026-12-02 · Claude Code (Opus 5.5):** Round 15, the shipping round. Welcome screen, centered hint, round dots and in-place toggles, paintings rest without music, Fluid ring slider, Horizon lane light (palms removed), seamless Radial, service worker fix, `CASE-STUDY.md`. Next: deploy; test other devices.
+
+<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
+
+## History
 - **2026-12-01 · Claude Code (Opus 5.5):** Round 14b, the user's follow-up.
   - New demo music: Haydn "Lark", and "Chillwave Nightdrive" by Bogart VGM (CC BY 3.0; credit and a link to facebook.com/BogartVGM are in the demo's source line). Spring At Last was dropped (the user disliked it). Bach's Goldberg always plays first.
   - Ferrofluid's stair-stepped rim is fixed: the march now always tests the last sample exactly at the plate, plus coverage AA.
@@ -182,10 +190,6 @@ Ask the user before adding any dependency. Run it with `npm run dev`; build with
   - Horizon palms and road; Binary 3 and 4 stars; Wisp particles; Slipstream stars; Fluid Waterfall.
   - Bloom and Wash retired.
   - Next: polish for the portfolio and a possible painterly piece.
-
-<!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
-
-## History
 - **2026-12-01 · Claude Code (Opus 5.5):** Round 14, the user's long list.
   - Regrouped and reordered gallery, bottom-bar relayout, music fade-in, Evolve on every non-Look slider.
   - Palette-hover fix, camera drift.

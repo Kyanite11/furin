@@ -1,5 +1,20 @@
 # Fūrin — Night log
 
+## Round 15, the shipping round (2026-12-02, Claude Code / Opus 5.5)
+
+- **Welcome screen** on the first visit (`App.showWelcome`, pref `welcomed`; add `?welcome` to the URL to see it again). Any click, Enter or Esc begins.
+- **Start hint** is centered (the shared `.pop` animation's `transform: none` had cancelled its centering).
+- **Live card:** one shared `.dot` (hollow off, filled on), drawn with circular gradients so fractional pixels can't squash it. The Colors, Artwork and Motion chips are the same toggle as the ones above. Toggles update in place through `liveSync`; measured: nothing else in the panel moves. Shuffle and Surprise dissolve.
+- **Groups:** Painterly, Poster, Landscape, Meters (Poster now comes before Landscape).
+- **Paintings rest:** new `Frame.rest` (0 while music plays or in Ambient, easing to 1 when it stops). Impression, Nocturne, Watercolor and Sumi hold still at 1. Measured with the grain off: the change over 4 s when paused equals the capture noise. Impression's stroke rate also follows loudness more steeply.
+- **Fluid:** "Ring center" slider (param `ring`, 0.50 to 1.00, default 0.70), shown only for the ring current through the new `ControlDef.when`. The push scales with the ring's size, so it doesn't spin faster when smaller. Fluid's defaults equal the Nebula Ring variant, which Tune now highlights on a first visit.
+- **Horizon:** palms removed. The last two seconds of the spectrum run down the grid lines toward the viewer ("Lane light").
+- **Spectrum:** Radial petals are drawn with their neighbours (no hard glow rays), and no style has dead bars at the treble end.
+- **Service worker:** it still listed the deleted Gymnopédie file, which would have made its install fail in production. Fixed, version bumped to v3. **Update `SHELL` in `public/sw.js` whenever a demo track changes.**
+- The build now removes the local `test-*.wav` files from `dist/`.
+- Verified: build clean, all 43 artworks load with 0 errors. The items left unchecked in round 14b (Waterfall, Radial ring, Voyage fan, Slipstream stars, Bounce, Evolve panel) were checked.
+- **Testing tip:** use `http://furin-test.localhost:5178/?drive`. It is a separate origin, so tests can't change the user's saved settings.
+
 ## Round 14b (2026-12-01, Claude Code / Opus 5.5): the user's follow-up notes
 
 - **Demo music:** Gymnopédie is replaced by Haydn's String Quartet Op. 64 No. 5 "The Lark", I. Allegro moderato (Musopen String Quartet, public domain). It is the 8.4 MB mp3 that Wikimedia Commons transcodes from its FLAC master, `public/audio/haydn-lark-allegro.mp3`. There is a new lo-fi track, "Spring At Last" by HoliznaCC0 (CC0, Free Music Archive, 320 kbps), `public/audio/holizna-spring-at-last.mp3`.

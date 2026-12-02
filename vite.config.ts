@@ -23,10 +23,17 @@ const snaps = () => ({
   },
 });
 
+// local test tracks live in public/ untracked: never ship them
+const dropTests = () => ({
+  name: 'furin-drop-tests',
+  apply: 'build' as const,
+  closeBundle() { for (const f of ['test-loop.wav', 'test-funk.wav']) fs.rmSync(path.resolve('dist', f), { force: true }); },
+});
+
 // base './' so the build also runs from a folder (Wallpaper Engine, Lively, file://)
 export default defineConfig({
   base: './',
-  plugins: [snaps()],
+  plugins: [snaps(), dropTests()],
   server: { host: true, allowedHosts: true },
   build: { target: 'es2022', assetsInlineLimit: 0 },
 });

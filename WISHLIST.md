@@ -4,6 +4,17 @@ A living list so work can pick up after a context reset. Newest notes at the
 top of each section. See also RETHINK.md (rules and diagnosis) and NIGHT-LOG.md
 (what was built when).
 
+## Round 15, shipping (2026-12-02): done
+- [x] Welcome screen; centered "Click anywhere to listen"; Fluid stays the first artwork.
+- [x] Round, consistent toggle dots; Shuffle chips follow the same rules; nothing jumps.
+- [x] Impression (and the other paintings) hold still when the music stops.
+- [x] Nebula Ring: "Ring center" slider, default 0.70, minimum 0.50.
+- [x] Horizon: palms removed, music on the grid lines instead.
+- [x] Poster group before Landscape.
+- [x] Case study material: `CASE-STUDY.md`.
+
+**Ideas for later (not needed to ship):** a pointillist park, a woodblock sea, color fields; a pen plotter drawing one continuous line; Hallway's other styles as legible as Cathedral; testing on phones, Safari and a low-end laptop.
+
 ## Round 14b follow-up (2026-12-01), tick off as done
 - [x] New demo music: Haydn "Lark" quartet, and "Chillwave Nightdrive" by Bogart VGM (CC BY 3.0, credited). Spring At Last dropped (the user disliked it). Gymnopédie removed. Bach plays first.
 - [x] Ferrofluid: no more stair-stepped edges where the liquid meets the plate.
