@@ -1,6 +1,11 @@
 // Live miniature previews for the gallery: ONE extra WebGL2 context that exists
 // only while the gallery is open. Tiles are rendered round-robin into it and
 // copied to each tile's 2D canvas (one drawImage per tile per update).
+//
+// Phones and tablets (coarse pointer, the same test Stage uses) take a lighter path,
+// so the desktop is untouched: an artwork is only built when its tile scrolls near,
+// one at a time (never 43 shader compiles at once), at most LITE_MAX are kept alive
+// (a tile that scrolled away keeps its last picture), and one tile is drawn per ~16 ms.
 
 import { createContext, Program, Target, type GL, type GLCaps } from '../gl/core';
 import { Finisher } from '../core/finish';
@@ -18,9 +23,13 @@ interface Tile {
   time: number;
   last: number;
   visible: boolean;
+  near: boolean;
+  seen: number;
 }
 
 const W = 336, H = 210;
+const LITE = matchMedia('(pointer: coarse)').matches;
+const LITE_MAX = 8;
 
 export class PreviewRenderer {
   private canvas = document.createElement('canvas');
@@ -32,9 +41,11 @@ export class PreviewRenderer {
   private raf = 0;
   private rr = 0;
   private io: IntersectionObserver;
+  private nearIo: IntersectionObserver | null = null;
+  private lastDraw = 0;
   focus: string | null = null;
 
-  constructor(private features: () => AudioFeatures, private settingsFor: (id: string) => ArtSettings, private resolvePalette: (d: ArtworkDef, s: ArtSettings) => any) {
+  constructor(private features: () => AudioFeatures, private settingsFor: (id: string) => ArtSettings, private resolvePalette: (d: ArtworkDef, s: ArtSettings) => any, scroller?: Element) {
     this.canvas.width = W;
     this.canvas.height = H;
     this.io = new IntersectionObserver((es) => {
@@ -43,6 +54,13 @@ export class PreviewRenderer {
         if (t) t.visible = e.isIntersecting;
       }
     });
+    // lite: "near" means within about a row of the gallery's scrolled view
+    if (LITE) this.nearIo = new IntersectionObserver((es) => {
+      for (const e of es) {
+        const t = this.tiles.find((x) => x.ctx2d.canvas === e.target);
+        if (t) t.near = e.isIntersecting;
+      }
+    }, { root: scroller ?? null, rootMargin: '160px 0px' });
     const r = createContext(this.canvas);
     if (!r) return;
     this.gl = r.gl;
@@ -59,17 +77,43 @@ export class PreviewRenderer {
     const pal = this.resolvePalette(def, this.settingsFor(def.id));
     ctx2d.fillStyle = pal.colors[0];
     ctx2d.fillRect(0, 0, W, H);
-    const t: Tile = { def, ctx2d, inst: null, progs: [], out: null, ready: false, time: 0, last: performance.now(), visible: false };
+    const t: Tile = { def, ctx2d, inst: null, progs: [], out: null, ready: false, time: 0, last: performance.now(), visible: false, near: false, seen: 0 };
     this.tiles.push(t);
     this.io.observe(canvas);
+    if (this.nearIo) { this.nearIo.observe(canvas); return; }   // lite: built on demand in frame()
     // create instances lazily, one per idle moment, so opening the gallery never stalls
-    const make = () => {
-      if (!this.gl || t.inst) return;
-      t.inst = def.create({ gl: this.gl, caps: this.caps, tier: 0, preview: true, seed: Math.random(), program: (n, s, v) => { const p = new Program(this.gl!, n, s, v); t.progs.push(p); return p; } });
-      t.out = new Target(this.gl, W, H, this.caps.floatRT);
-      t.inst.resize(W, H, W / 210);
-    };
-    (window.requestIdleCallback ?? ((f: any) => setTimeout(f, 30)))(make);
+    (window.requestIdleCallback ?? ((f: any) => setTimeout(f, 30)))(() => this.build(t));
+  }
+
+  private build(t: Tile) {
+    const def = t.def;
+    if (!this.gl || t.inst) return;
+    t.inst = def.create({ gl: this.gl, caps: this.caps, tier: 0, preview: true, seed: Math.random(), program: (n, s, v) => { const p = new Program(this.gl!, n, s, v); t.progs.push(p); return p; } });
+    t.out = new Target(this.gl, W, H, this.caps.floatRT);
+    t.inst.resize(W, H, W / 210);
+  }
+
+  /** Lite: free a tile's GPU work; its canvas keeps the last frame drawn. */
+  private release(t: Tile) {
+    t.inst?.dispose();
+    t.out?.dispose();
+    for (const p of t.progs) p.dispose();
+    t.inst = null; t.out = null; t.progs = []; t.ready = false;
+  }
+
+  /** Lite: build at most one artwork at a time, nearest first, within the cap. */
+  private manage(now: number) {
+    for (const t of this.tiles) if (t.near) t.seen = now;
+    if (this.tiles.some((t) => t.inst && !t.ready && !t.progs.some((p) => p.failed))) return;   // one compile in flight
+    const want = this.tiles.find((t) => t.visible && !t.inst) ?? this.tiles.find((t) => t.near && !t.inst);
+    if (!want) return;
+    const alive = this.tiles.filter((t) => t.inst);
+    if (alive.length >= LITE_MAX) {
+      const old = alive.filter((t) => !t.near).sort((a, b) => a.seen - b.seen)[0];
+      if (!old) return;
+      this.release(old);
+    }
+    this.build(want);
   }
 
   start() {
@@ -85,17 +129,22 @@ export class PreviewRenderer {
     if (!gl || !this.fin || gl.isContextLost()) return;
     for (const p of this.finProgs) p.poll(this.caps);
     if (!this.finProgs.every((p) => p.ok)) return;
+    if (LITE) {
+      this.manage(now);
+      if (now - this.lastDraw < 15) return;   // 120 Hz screens: still one tile per ~16 ms
+    }
     for (const t of this.tiles) {
       if (t.ready || !t.inst) continue;
       if (t.progs.every((p) => p.poll(this.caps)) && t.progs.every((p) => p.ok)) t.ready = true;
     }
     const live = this.tiles.filter((t) => t.ready && t.visible);
     if (!live.length) return;
-    // two tiles per frame, the focused one every frame
+    // two tiles per frame (one on phones), the focused one every frame
+    this.lastDraw = now;
     const picks = new Set<Tile>();
     const f = live.find((t) => t.def.id === this.focus);
     if (f) picks.add(f);
-    while (picks.size < Math.min(2, live.length)) { picks.add(live[this.rr % live.length]); this.rr++; }
+    while (picks.size < Math.min(LITE ? 1 : 2, live.length)) { picks.add(live[this.rr % live.length]); this.rr++; }
     for (const t of picks) this.renderTile(t, now);
   }
 
@@ -121,11 +170,8 @@ export class PreviewRenderer {
   destroy() {
     cancelAnimationFrame(this.raf);
     this.io.disconnect();
-    for (const t of this.tiles) {
-      t.inst?.dispose();
-      t.out?.dispose();
-      for (const p of t.progs) p.dispose();
-    }
+    this.nearIo?.disconnect();
+    for (const t of this.tiles) this.release(t);
     this.fin?.dispose();
     for (const p of this.finProgs) p.dispose();
     this.caps?.lose?.loseContext();

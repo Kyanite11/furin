@@ -176,11 +176,12 @@ The user considers Fūrin finished for the portfolio. Favour fixes over features
 3. Optional later: one more painterly piece, only if it can be really good.
 
 ## Latest session
-- **2026-12-02 · Claude Code (Opus 5.5), from the portfolio session:** Fūrin never starts music on its own. `onReady()` used to try `playDemo()` for returning visitors; opened from the case study the browser allowed it and it played at once. Now it opens silent with the welcome (or "Click anywhere to listen") and starts on a click or key. Capture scripts must start it themselves.
+- **2026-12-03 · Claude Code (Opus 5.5):** Phones were slow with the gallery open, because every thumbnail built its artwork and compiled its shaders at once. `src/ui/previews.ts` now has a phone and tablet path (coarse pointer, the same test Stage uses): an artwork is built only when its tile scrolls near, one at a time, at most 8 are kept alive (a tile that scrolled away keeps its last picture), and one tile is drawn per ~16 ms. Desktop is unchanged (checked: all 43 still build and run). Next: try it on a real phone.
 
 <!-- Next agent: replace the line above with your own entry (date · tool/model · what you did · what's next), and push the previous one into the history below. -->
 
 ## History
+- **2026-12-02 · Claude Code (Opus 5.5), from the portfolio session:** Fūrin never starts music on its own. `onReady()` used to try `playDemo()` for returning visitors; opened from the case study the browser allowed it and it played at once. Now it opens silent with the welcome (or "Click anywhere to listen") and starts on a click or key. Capture scripts must start it themselves.
 - **2026-12-02 · Claude Code (Opus 5.5):** Round 15, the shipping round. Welcome screen, centered hint, round dots and in-place toggles, paintings rest without music, Fluid ring slider, Horizon lane light (palms removed), seamless Radial, service worker fix, `CASE-STUDY.md`. 15b: the Listen list is split into your music and demos, one `--on` token for every selected state (no strokes), and a tinted Welcome button. Next: deploy; test other devices.
 - **2026-12-01 · Claude Code (Opus 5.5):** Round 14b, the user's follow-up.
   - New demo music: Haydn "Lark", and "Chillwave Nightdrive" by Bogart VGM (CC BY 3.0; credit and a link to facebook.com/BogartVGM are in the demo's source line). Spring At Last was dropped (the user disliked it). Bach's Goldberg always plays first.

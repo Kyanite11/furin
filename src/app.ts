@@ -629,7 +629,7 @@ export class App {
     const el = h('section', { class: 'gallery glass pop from-left', role: 'dialog', 'aria-label': 'Gallery', hidden: true });
     const body = h('div', { class: 'gallery-body' });
     el.append(this.head('Gallery', 'Hover to preview · Click canvas to toggle panels', () => this.closeSurface('gallery')), body);
-    this.previews = new PreviewRenderer(() => (this.stage.conductor.playing > 0.5 ? this.stage.conductor.out : this.stage.conductor.ambient.f), (id) => this.settings.get(id), (d, st) => this.stage.resolvePalette(d, st));
+    this.previews = new PreviewRenderer(() => (this.stage.conductor.playing > 0.5 ? this.stage.conductor.out : this.stage.conductor.ambient.f), (id) => this.settings.get(id), (d, st) => this.stage.resolvePalette(d, st), body);
     const tiles: HTMLButtonElement[] = [];
     for (const coll of COLLECTIONS) {
       const arts = ARTWORKS.filter((a) => a.collection === coll);

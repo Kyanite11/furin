@@ -1,5 +1,13 @@
 # Fūrin — Night log
 
+## Round 16 (2026-12-03): lighter gallery on phones
+
+- The user found phones slow with the gallery open. Cause: opening it built all 43 artworks and compiled all their shaders at once, then kept them all in GPU memory.
+- `PreviewRenderer` takes a lite path when `(pointer: coarse)` matches: tiles are built only within 160 px of the gallery's scrolled view (an IntersectionObserver rooted on `.gallery-body`), one compile at a time, at most `LITE_MAX = 8` alive. The tile seen longest ago is released first, and its canvas keeps the last frame. One tile is drawn per ~16 ms, also on 120 Hz screens.
+- Desktop takes the old path unchanged.
+- Checked at 375×812 with touch emulation: never more than 8 alive, scrolling builds the new tiles within a few seconds, no console errors. Checked on desktop: all 43 build and get ready.
+- Testing note: in the browser pane, `requestIdleCallback` never fires with `?drive`, so desktop thumbnails stay blank there. Test the desktop gallery without `?drive`, in a fronted tab.
+
 ## Round 15b (2026-12-02): last UI polish
 
 - **Listen to:** split into "Your music" and "Demo music". Only the source actually in use is marked ("Playing" for a track, "Listening" for a tab, the computer or the room). Every demo used to be marked.
