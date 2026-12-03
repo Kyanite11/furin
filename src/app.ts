@@ -107,13 +107,8 @@ export class App {
     setTimeout(() => this.veil.remove(), 1000);
     const first = !this.wallpaper && (!prefs.get('welcomed', false) || new URLSearchParams(location.search).has('welcome'));
     if (first) this.showWelcome(); else this.showStartHint();
-    // returning visitors who last used the demo get it straight away if the browser allows
-    if (this.wallpaper) return;
-    if (prefs.get<InputKind>('input', 'demo') === 'demo' && !this.stage.ambient) {
-      this.audio.fadeIn(4);
-      this.audio.playDemo().then((ok) => { if (ok) this.started = true; this.syncStartHint(); });
-    }
-    this.armIdle();
+    // Silent until asked. Never try to play here: opened from a link on the same site, the browser allows it.
+    if (!this.wallpaper) this.armIdle();
   }
   /** The first visit: a short welcome over the living picture. Any click, Enter or Esc begins. */
   private showWelcome() {
