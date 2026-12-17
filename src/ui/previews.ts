@@ -80,9 +80,8 @@ export class PreviewRenderer {
     const t: Tile = { def, ctx2d, inst: null, progs: [], out: null, ready: false, time: 0, last: performance.now(), visible: false, near: false, seen: 0 };
     this.tiles.push(t);
     this.io.observe(canvas);
-    if (this.nearIo) { this.nearIo.observe(canvas); return; }   // lite: built on demand in frame()
-    // create instances lazily, one per idle moment, so opening the gallery never stalls
-    (window.requestIdleCallback ?? ((f: any) => setTimeout(f, 30)))(() => this.build(t));
+    this.nearIo?.observe(canvas);
+    // artworks are built in frame(), a few per frame, so opening the gallery never stalls
   }
 
   private build(t: Tile) {
@@ -99,6 +98,17 @@ export class PreviewRenderer {
     t.out?.dispose();
     for (const p of t.progs) p.dispose();
     t.inst = null; t.out = null; t.progs = []; t.ready = false;
+  }
+
+  /** Desktop: build two artworks per frame, visible tiles first. This used to wait for
+   *  requestIdleCallback, but a busy page (a large or fullscreen artwork) has no idle time,
+   *  so tiles stayed blank for a long while after the gallery was reopened. */
+  private fill() {
+    for (let n = 0; n < 2; n++) {
+      const t = this.tiles.find((x) => x.visible && !x.inst) ?? this.tiles.find((x) => !x.inst);
+      if (!t) return;
+      this.build(t);
+    }
   }
 
   /** Lite: build at most one artwork at a time, nearest first, within the cap. */
@@ -129,7 +139,8 @@ export class PreviewRenderer {
     if (!gl || !this.fin || gl.isContextLost()) return;
     for (const p of this.finProgs) p.poll(this.caps);
     if (!this.finProgs.every((p) => p.ok)) return;
-    if (LITE) {
+    if (!LITE) this.fill();
+    else {
       this.manage(now);
       if (now - this.lastDraw < 15) return;   // 120 Hz screens: still one tile per ~16 ms
     }

@@ -1,5 +1,13 @@
 # Fūrin — Night log
 
+## Round 16b (2026-12-16): blank gallery thumbnails after fullscreen
+
+- The user saw blank thumbnails for a long time after fullscreen, or after hiding the panels with a canvas click and bringing them back.
+- Cause: every reopen builds a new `PreviewRenderer`, and the desktop path built each artwork in `requestIdleCallback` (no timeout). A busy page, such as a fullscreen artwork, has almost no idle time, so builds trickled in. The `?drive` test mode showed the same: idle callbacks never fired there.
+- Fix: `PreviewRenderer.fill()` builds two artworks per frame from the frame loop, visible tiles first. The phone path (`manage()`) is unchanged.
+- Measured on a page with no idle time, after closing and reopening the gallery with canvas clicks: the 6 visible tiles were ready after 0.3 s, all 43 built after 0.6 s, no failures, no console errors. Before: 0 built after 13 s.
+- The site copy (stefantilke-site `site/public/lab/furin/`) was refreshed with `node tools/lab/furin.mjs`.
+
 ## Round 16 (2026-12-03): lighter gallery on phones
 
 - The user found phones slow with the gallery open. Cause: opening it built all 43 artworks and compiled all their shaders at once, then kept them all in GPU memory.
